@@ -571,7 +571,9 @@
         ${overviewHtml}
       </div>
       <div class="modal-tabpane" data-pane="questions" hidden>
-        ${questionsBlockHtml(m, isNew)}
+        ${questionsBlockHtml('mf', isNew ? null : m.questions,
+          { rewards: true, rewardsValue: m && m.qRewards, pending: isNew,
+            note: 'Ces questions s\'appliquent à TOUS les éléments du module. Pour une question différente selon l\'élément (une par image, par exemple), ouvrez la ligne : chaque onglet de la ligne a son propre bloc « Questions », qui remplace celles-ci pour l\'élément de cette ligne.' })}
       </div>
       <div class="form-actions">
         <button type="submit" class="btn primary" id="mf-save">${isNew ? 'Ajouter' : 'Enregistrer'}</button>
@@ -593,39 +595,45 @@
      visualisation du module (réponse simple ou choix multiple,
      points attribués par le prof à chaque question).
      ========================================================= */
-  /* Bloc de l'onglet : interrupteur + éditeur inline + récompense visuelle. */
-  function questionsBlockHtml(m, isNew) {
-    const qs = (m && Array.isArray(m.questions)) ? m.questions : [];
-    const on = !!(m && qs.length);
-    const editor = isNew
-      ? '<p class="hint">Enregistrez d\'abord le module (bouton « Ajouter ») pour pouvoir rédiger ses questions.</p>'
-      : questionsEditorHtml(qs);
-    const rw = (m && m.qRewards) || 'correct';
+  /* Bloc questions — réutilisé par la fenêtre module (clé « mf ») et par
+     chaque onglet d'une ligne (clé « row-<module> ») : les questions d'une
+     ligne sont propres à l'élément issu de cette ligne et REMPLACENT les
+     questions générales du module pour cet élément. */
+  function questionsBlockHtml(key, qs, opts) {
+    opts = opts || {};
+    const list = Array.isArray(qs) ? qs : [];
+    const on = list.length > 0;
+    const editor = opts.pending
+      ? '<p class="hint">Enregistrez d\'abord (bouton « Ajouter ») pour pouvoir rédiger les questions.</p>'
+      : questionsEditorHtml(key, list);
     return `
       <label class="inline" style="gap:.45rem">
-        <input id="mf-questions-on" type="checkbox" ${on ? 'checked' : ''}>
-        Ajouter des questions à la fenêtre de visualisation de ce module
-        (chez l'élève, un bouton « Question(s) » y pulsera tant qu'il n'a pas répondu)
+        <input id="q-on-${esc(key)}" type="checkbox" ${on ? 'checked' : ''}>
+        ${esc(opts.label || 'Ajouter des questions à la fenêtre de visualisation de ce module\n        (chez l\'élève, un bouton « Question(s) » y pulsera tant qu\'il n\'a pas répondu)')}
       </label>
-      <div id="mf-q-body" ${on ? '' : 'hidden'}>
+      <div id="q-body-${esc(key)}" ${on ? '' : 'hidden'}>
         ${editor}
       </div>
-      <div class="field" id="mf-q-rewards-row">
-        <label>Récompense visuelle après la réponse (si les effets sont activés dans la Grille)</label>
-        <select id="mf-q-rewards">
-          <option value="correct" ${rw !== 'none' && rw !== 'answer' ? 'selected' : ''}>Seulement si la réponse est bonne</option>
-          <option value="answer" ${rw === 'answer' ? 'selected' : ''}>À chaque réponse envoyée</option>
-          <option value="none" ${rw === 'none' ? 'selected' : ''}>Aucune récompense</option>
-        </select>
-      </div>`;
+      ${opts.rewards ? (() => {
+        const rw = opts.rewardsValue || 'correct';
+        return `<div class="field" id="q-rewards-row-${esc(key)}">
+          <label>Récompense visuelle après la réponse (si les effets sont activés dans la Grille)</label>
+          <select id="q-rewards-${esc(key)}">
+            <option value="correct" ${rw !== 'none' && rw !== 'answer' ? 'selected' : ''}>Seulement si la réponse est bonne</option>
+            <option value="answer" ${rw === 'answer' ? 'selected' : ''}>À chaque réponse envoyée</option>
+            <option value="none" ${rw === 'none' ? 'selected' : ''}>Aucune récompense</option>
+          </select>
+        </div>`;
+      })() : ''}
+      ${opts.note ? `<p class="hint">${esc(opts.note)}</p>` : ''}`;
   }
 
   /* Éditeur inline : une question = texte enrichi + type + barème. */
-  function questionsEditorHtml(qs) {
+  function questionsEditorHtml(key, qs) {
     return `
-      <div id="mf-q-editor">${(qs || []).map((q, i) => qItemHtml(q, i)).join('')}</div>
+      <div id="q-editor-${esc(key)}">${(qs || []).map((q, i) => qItemHtml(q, i)).join('')}</div>
       <div class="form-actions" style="justify-content:flex-start">
-        <button type="button" class="btn" id="mf-q-add">＋ Ajouter une question</button>
+        <button type="button" class="btn" id="q-add-${esc(key)}">＋ Ajouter une question</button>
       </div>
       <p class="hint">Réponse simple : comparaison souple (majuscules, accents et espaces ignorés) ;
         réponse attendue vide = toute réponse compte. Choix multiple : c'est vous qui cochez
@@ -679,8 +687,8 @@
   }
 
   /* Lecture de l'éditeur → questions à enregistrer (HTML sanitisé ici). */
-  function collectQuestions() {
-    const wrap = document.getElementById('mf-q-editor');
+  function collectQuestions(key) {
+    const wrap = document.getElementById('q-editor-' + key);
     if (!wrap) return [];
     const out = [];
     wrap.querySelectorAll('.mf-q-item').forEach((it) => {
@@ -713,17 +721,17 @@
 
   /* Modification structurelle (ajout/suppression) : on lit d'abord l'état
      du DOM (sinon le texte saisi serait perdu), puis on reconstruit. */
-  function qStructural(fn) {
-    const cur = collectQuestions();
+  function qStructural(key, fn) {
+    const cur = collectQuestions(key);
     const next = (typeof fn === 'function') ? fn(cur) : cur;
-    const ed = document.getElementById('mf-q-editor');
+    const ed = document.getElementById('q-editor-' + key);
     if (ed) ed.innerHTML = (next || []).map((q, i) => qItemHtml(q, i)).join('');
   }
 
-  /* Câblage de l'onglet Questions (délégué sur #mf-q-body). */
-  function bindQuestions() {
-    const body = document.getElementById('mf-q-body');
-    const qOn = document.getElementById('mf-questions-on');
+  /* Câblage d'un bloc questions (délégué sur #q-body-<key>). */
+  function bindQuestions(key) {
+    const body = document.getElementById('q-body-' + key);
+    const qOn = document.getElementById('q-on-' + key);
     if (qOn && body) qOn.addEventListener('change', () => { body.hidden = !qOn.checked; });
     if (!body) return;
     body.addEventListener('change', (e) => {
@@ -737,9 +745,9 @@
       if (choice) choice.hidden = !mc.checked;
     });
     body.addEventListener('click', (e) => {
-      const add = e.target.closest('#mf-q-add');
+      const add = e.target.closest('#q-add-' + key);
       if (add) {
-        qStructural((cur) => {
+        qStructural(key, (cur) => {
           cur.push({ html: '', type: 'simple', expected: '', options: [], points: 1 });
           return cur;
         });
@@ -747,7 +755,7 @@
       }
       const del = e.target.closest('[data-q-del]');
       if (del) {
-        qStructural((cur) => {
+        qStructural(key, (cur) => {
           cur.splice(Number(del.dataset.qDel), 1);
           return cur;
         });
@@ -755,7 +763,7 @@
       }
       const optAdd = e.target.closest('[data-q-opt-add]');
       if (optAdd) {
-        qStructural((cur) => {
+        qStructural(key, (cur) => {
           const q = cur[Number(optAdd.dataset.qOptAdd)];
           if (q) { q.type = 'choice'; q.options.push({ text: '', correct: false }); }
           return cur;
@@ -775,7 +783,7 @@
        « Questions » sont dans le formulaire, les gestionnaires communs
        (barre d'outils, couleurs, images) s'y appliquent tels quels. */
     bindFieldEvents(document.getElementById('module-form'));
-    bindQuestions();
+    bindQuestions('mf');
     /* Navigation entre onglets (Module / Présentation / Contenu du pool / Questions). */
     const tabs = document.getElementById('mf-tabs');
     if (tabs) tabs.addEventListener('click', (e) => {
@@ -930,9 +938,9 @@
       /* Questions de la fenêtre de visualisation : enregistrées telles quelles
          (déjà sanitisées à la collecte). Pour un module neuf, l'onglet
          demande d'abord d'enregistrer — questions éditables ensuite. */
-      questions: (!isNew && document.getElementById('mf-questions-on') &&
-        document.getElementById('mf-questions-on').checked) ? collectQuestions() : [],
-      qRewards: (document.getElementById('mf-q-rewards') || {}).value || 'correct' };
+      questions: (!isNew && document.getElementById('q-on-mf') &&
+        document.getElementById('q-on-mf').checked) ? collectQuestions('mf') : [],
+      qRewards: (document.getElementById('q-rewards-mf') || {}).value || 'correct' };
 
     if (editingModuleId == null) {
       const zoneEl = document.getElementById('mf-zone');
@@ -1385,15 +1393,30 @@ function onToggleFlattenAll() {
       alert('Créez d\'abord au moins un module « à associer » (dans la maquette).');
       return;
     }
-    const formFields = mods.map((m) => {
+    /* Un onglet par module : contenu de l'élément + questions propres à
+       CETTE ligne (elles remplacent les questions générales du module pour
+       l'élément issu de cette ligne — une question différente par image…). */
+    const rowTabs = mods.map((m, i) =>
+      `<button type="button" class="modal-tab${i === 0 ? ' is-active' : ''}" data-tab="m-${esc(m.id)}">${esc(m.label || m.id)}</button>`).join('');
+    const formFields = mods.map((m, i) => {
       const currentValue = row ? row.cells[m.id] : App.schema.Types[m.kind].createEmpty();
-      return renderModuleFieldset(m, currentValue);
+      const rq = (row && row.questions && row.questions[m.id]) || [];
+      return `
+        <div class="modal-tabpane${i === 0 ? ' is-active' : ''}" data-pane="m-${esc(m.id)}"${i === 0 ? '' : ' hidden'}>
+          ${renderModuleFieldset(m, currentValue)}
+          ${questionsBlockHtml('row-' + m.id, rq, {
+            label: 'Ajouter des questions pour l\'élément « ' + (m.label || m.id) +
+                   ' » de CETTE ligne (elles remplacent, pour cet élément seulement, ' +
+                   'les questions générales du module)'
+          })}
+        </div>`;
     }).join('');
 
     App.modal.open({
       title: row ? 'Modifier la ligne' : 'Nouvelle ligne',
       html: `
         <form id="row-form" novalidate>
+          <div class="modal-tabs" id="row-tabs" role="tablist">${rowTabs}</div>
           ${formFields}
           <div class="form-actions">
             <button type="submit" class="btn primary">${row ? 'Enregistrer' : 'Ajouter'}</button>
@@ -1406,6 +1429,19 @@ function onToggleFlattenAll() {
     document.getElementById('row-cancel').addEventListener('click', hideRowForm);
     form.addEventListener('submit', onSubmitRow);
     bindFieldEvents(form);
+    /* Navigation entre onglets + câblage du bloc questions de chaque module. */
+    const tabs = document.getElementById('row-tabs');
+    if (tabs) tabs.addEventListener('click', (e) => {
+      const b = e.target.closest('.modal-tab');
+      if (!b) return;
+      tabs.querySelectorAll('.modal-tab').forEach((x) => x.classList.toggle('is-active', x === b));
+      form.querySelectorAll('.modal-tabpane').forEach((p) => {
+        const active = p.dataset.pane === b.dataset.tab;
+        p.classList.toggle('is-active', active);
+        p.hidden = !active;
+      });
+    });
+    mods.forEach((m) => bindQuestions('row-' + m.id));
   }
 
   function hideRowForm() {
@@ -2231,12 +2267,22 @@ function applyRteLineHeight(editor, lineHeightVal) {
       );
       if (!ok) return;
     }
+    /* Questions propres à la ligne : lues dans chaque onglet de module
+       (liste vide quand la case est décochée → les questions générales
+       du module s'appliquent à nouveau). */
+    const rowQuestions = {};
+    mods.forEach((m) => {
+      const onEl = document.getElementById('q-on-row-' + m.id);
+      if (onEl && onEl.checked) rowQuestions[m.id] = collectQuestions('row-' + m.id);
+    });
     if (editingRowId) {
-      App.state.updateRow(editingRowId, cells);
+      App.state.updateRow(editingRowId, cells, rowQuestions);
       selectedRowId = editingRowId;
     } else {
       const newId = App.utils.uid('r');
-      App.state.addRow({ id: newId, cells });
+      const newRow = { id: newId, cells };
+      if (Object.keys(rowQuestions).length) newRow.questions = rowQuestions;
+      App.state.addRow(newRow);
       selectedRowId = newId;
     }
     hideRowForm();

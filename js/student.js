@@ -827,7 +827,7 @@
     App.modal.open({ title: infoTitle, titleHtml, html: body || '<p>—</p>', wide: m.kind === 'url',
       titleColor: (m.kind === 'richtext' && v && v.titleColor) || '' });
     /* Un panneau d'information peut lui aussi porter des questions. */
-    injectQuestionsBadge(m.id);
+    injectQuestionsBadge(m.id, null);
   }
 
   /* =========================================================
@@ -1228,7 +1228,7 @@ function refreshDropDisplay(moduleId, rowIndex, previousRow) {
     const run = () => {
       if (type && type.open) type.open(item.value);
       injectModalNav(item.moduleId, key);
-      injectQuestionsBadge(item.moduleId);
+      injectQuestionsBadge(item.moduleId, key);
       // Le rendu n'est refait que si cette ouverture peut changer un verrou
       if (isNew && assocMods().some((m) => m.unlockAfter && m.unlockAfter.includes(item.moduleId))) {
         render();
@@ -1287,7 +1287,7 @@ function refreshDropDisplay(moduleId, rowIndex, previousRow) {
         const isNew = !!set && !set.has(k);
         if (set) markViewedTwin(moduleId, k);
         App.schema.Types[item.kind].open(item.value);
-        setTimeout(() => { injectModalNav(moduleId, k); injectQuestionsBadge(moduleId); }, 0);
+        setTimeout(() => { injectModalNav(moduleId, k); injectQuestionsBadge(moduleId, k); }, 0);
         if (isNew && assocMods().some((m) => m.unlockAfter && m.unlockAfter.includes(moduleId))) {
           render();
         }
@@ -1300,50 +1300,73 @@ function refreshDropDisplay(moduleId, rowIndex, previousRow) {
      Bouton « Question(s) » dans l'en-tête de la fenêtre (il pulse tant
      qu'aucune réponse n'a été donnée) ; la modale se rouvre pré-remplie.
      ========================================================= */
-  /* Ce module porte-t-il des questions, et l'élève a-t-il répondu ? */
-  function questionsOf(moduleId) {
+  /* Questions propres à CET élément (définies sur sa ligne) — ou null si
+     l'élément doit montrer les questions générales du module. */
+  function itemQuestionList(moduleId, key) {
+    const item = (key && board && board.items[key]) || null;
+    const row = item && App.state.rows().find((r) => String(r.id) === String(item.rowId));
+    const rq = row && row.questions && row.questions[moduleId];
+    return (rq && rq.length) ? rq : null;
+  }
+  /* Questions de CET élément : celles de sa ligne (une question différente
+     par image…), sinon les questions générales du module. */
+  function itemQuestions(moduleId, key) {
+    const rq = key ? itemQuestionList(moduleId, key) : null;
+    if (rq) return App.utils.qNormalize({ questions: rq });
     const m = cfg().modules.find((x) => String(x.id) === String(moduleId));
     return m ? App.utils.qNormalize(m) : [];
   }
-  function qAnswered(moduleId) {
-    const s = questionAnswers[moduleId];
+  /* Clé de mémorisation des réponses : un élément portant des questions
+     propres répond sous sa clé (module_ligne) ; les éléments qui montrent
+     les questions GÉNÉRALES du module répondent tous sous la clé du module
+     (les mêmes questions ne sont posées/comptées qu'une seule fois). */
+  function qaKeyOf(moduleId, key) {
+    const rq = key ? itemQuestionList(moduleId, key) : null;
+    return (key && rq) ? String(key) : String(moduleId);
+  }
+  function qAnswered(qaKey) {
+    const s = questionAnswers[qaKey];
     return !!s && Object.keys(s).length > 0;
   }
 
   /* Bouton « Question(s) » dans l'en-tête de la fenêtre de visualisation
      (image, cartel, son, vidéo, page web, panneau d'information…). */
-  function injectQuestionsBadge(moduleId) {
-    const qs = questionsOf(moduleId);
+  function injectQuestionsBadge(moduleId, key) {
+    const qs = itemQuestions(moduleId, key);
     if (!qs.length) return;
+    const qaKey = qaKeyOf(moduleId, key);
     const box = document.querySelector('#modal-root .modal-image, #modal-root .modal');
     const head = box && box.querySelector('.modal-head');
     if (!head || head.querySelector('[data-questions-badge]')) return;
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'q-badge ' + (qAnswered(moduleId) ? 'is-answered' : 'is-pending');
-    btn.setAttribute('data-questions-badge', String(moduleId));
-    btn.textContent = qAnswered(moduleId) ? '❓ Répondu' : '❓ Question(s)';
-    btn.title = qAnswered(moduleId) ? 'Revoir / modifier tes réponses' : 'Il y a des questions ici !';
-    btn.addEventListener('click', () => openQuestionsModal(moduleId));
+    btn.className = 'q-badge ' + (qAnswered(qaKey) ? 'is-answered' : 'is-pending');
+    btn.setAttribute('data-questions-badge', qaKey);
+    btn.textContent = qAnswered(qaKey) ? '❓ Répondu' : '❓ Question(s)';
+    btn.title = qAnswered(qaKey) ? 'Revoir / modifier tes réponses' : 'Il y a des questions ici !';
+    btn.addEventListener('click', () => openQuestionsModal(moduleId, key));
     head.insertBefore(btn, head.querySelector('.modal-close'));
   }
 
   /* Modale des questions : énoncés mis en forme, choix multiples cochables,
      réponses libres ; enregistrement immédiat (le résultat ne s'affiche pas
      tout de suite — il paraîtra dans le fichier de score du prof). */
-  function openQuestionsModal(moduleId) {
+  function openQuestionsModal(moduleId, key) {
     const m = cfg().modules.find((x) => String(x.id) === String(moduleId));
     if (!m) return;
-    const qs = App.utils.qNormalize(m);
+    const qs = itemQuestions(moduleId, key);
     if (!qs.length) return;
-    const saved = questionAnswers[m.id] || {};
+    const qaKey = qaKeyOf(moduleId, key);
+    const saved = questionAnswers[qaKey] || {};
     const body = '<form id="q-form" novalidate>' +
       qs.map((q, i) => `
         <fieldset class="module-fieldset">
           <legend>Question ${i + 1} — ${esc(String(q.points))} point${q.points > 1 ? 's' : ''}${q.type === 'choice' ? ' — plusieurs réponses possibles' : ''}</legend>
           <div class="modal-rich">${App.utils.resolveMediaInHtml(q.html)}</div>
           ${q.type === 'choice'
-            ? q.options.filter((o) => App.utils.qNormText(o.text)).map((o, j) =>
+            ? q.options.map((o, j) => ({ o, j }))
+                .filter(({ o }) => App.utils.qNormText(o.text))
+                .map(({ o, j }) =>
                 '<label class="inline q-opt" style="gap:.45rem; margin:.2rem 0">' +
                 '<input type="checkbox" data-q-pick="' + i + ':' + j + '" data-q-i="' + i + '"> ' +
                 esc(o.text) + '</label>').join('')
@@ -1351,7 +1374,7 @@ function refreshDropDisplay(moduleId, rowIndex, previousRow) {
         </fieldset>`).join('') +
       '<div class="form-actions"><button type="button" class="btn primary" id="q-save">Enregistrer mes réponses</button></div>' +
       '<p class="hint" id="q-note">Tes réponses comptent pour le score final — tu pourras les modifier.' +
-      (qAnswered(m.id) ? ' (réponses précédentes rechargées)' : '') + '</p></form>';
+      (qAnswered(qaKey) ? ' (réponses précédentes rechargées)' : '') + '</p></form>';
     App.modal.open({ title: 'Questions — ' + modLabel(m), html: body });
     /* Pré-remplissage avec les réponses précédentes (l'élève peut revenir). */
     const form = document.getElementById('q-form');
@@ -1371,14 +1394,17 @@ function refreshDropDisplay(moduleId, rowIndex, previousRow) {
         if (inp && !Array.isArray(prev)) inp.value = String(prev);
       }
     });
-    document.getElementById('q-save').addEventListener('click', () => saveQuestions(m));
+    document.getElementById('q-save').addEventListener('click', () => saveQuestions(moduleId, key, qaKey));
   }
 
   /* Lecture du formulaire → réponses mémorisées + éventuelle récompense
      visuelle (c'est le prof qui décide : jamais / à chaque réponse /
      seulement si toutes les réponses du module sont bonnes). */
-  function saveQuestions(m) {
-    const qs = App.utils.qNormalize(m);
+  function saveQuestions(moduleId, key, qaKey) {
+    const m = cfg().modules.find((x) => String(x.id) === String(moduleId));
+    if (!m) return;
+    const qs = itemQuestions(moduleId, key);
+    if (!qs.length) return;
     const form = document.getElementById('q-form');
     if (!form || !qs.length) return;
     const saved = {};
@@ -1398,7 +1424,7 @@ function refreshDropDisplay(moduleId, rowIndex, previousRow) {
       if (has) { saved[i] = resp; any = true; }
       if (!has || !App.utils.qCheck(q, resp).correct) allCorrect = false;
     });
-    questionAnswers[m.id] = saved;
+    questionAnswers[qaKey] = saved;
     const mode = m.qRewards || 'correct';
     if (fxEnabled() && (mode === 'answer' || (mode === 'correct' && any && allCorrect))) {
       fxShow(window.innerWidth / 2, window.innerHeight / 2, 1.1);
@@ -1460,24 +1486,40 @@ function refreshDropDisplay(moduleId, rowIndex, previousRow) {
     return { answers, total: total + qs.total, max: max + qs.max, questionItems: qs.items };
   }
 
-  /* Points obtenus aux questions, module par module (pour le fichier de
-     score du prof : chaque question, réponse donnée ou non, points/barème). */
+  /* Points obtenus aux questions, pour le fichier de score du prof :
+     — questions propres à une ligne : comptées pour CETTE ligne (rowId) ;
+     — questions générales d'un module : comptées UNE SEULE fois (rowId null),
+       quel que soit l'élément par lequel l'élève y a répondu.
+       Réponse donnée ou non, juste/faux, points/barème. */
   function questionScore() {
-    const mods = cfg().modules.filter((m) => App.utils.qNormalize(m).length);
+    const rows = App.state.rows();
     const items = [];
     let total = 0;
     let max = 0;
-    mods.forEach((m) => {
-      const qs = App.utils.qNormalize(m);
-      const saved = questionAnswers[m.id] || {};
-      const results = qs.map((q, i) => {
-        const resp = saved[i];
-        const hasResp = Array.isArray(resp) ? resp.length > 0
-          : (resp != null && String(resp).length > 0);
-        const chk = hasResp ? App.utils.qCheck(q, resp) : { correct: false, points: 0 };
-        return { i, answered: hasResp, correct: !!chk.correct,
-                 points: chk.points, maxPoints: App.utils.qMaxPoints(q) };
+    cfg().modules.forEach((m) => {
+      const modQs = App.utils.qNormalize(m);
+      const results = [];
+      const pushResults = (qs, saved, rowId) => {
+        qs.forEach((q, qi) => {
+          const resp = saved[qi];
+          const hasResp = Array.isArray(resp) ? resp.length > 0
+            : (resp != null && String(resp).length > 0);
+          const chk = hasResp ? App.utils.qCheck(q, resp) : { correct: false, points: 0 };
+          results.push({ i: results.length, rowId, answered: hasResp,
+                         correct: !!chk.correct, points: chk.points,
+                         maxPoints: App.utils.qMaxPoints(q) });
+        });
+      };
+      rows.forEach((r) => {
+        const rowList = r.questions && Array.isArray(r.questions[m.id]) ? r.questions[m.id] : null;
+        if (!rowList || !rowList.length) return;
+        pushResults(App.utils.qNormalize({ questions: rowList }),
+          questionAnswers[m.id + '_' + r.id] || {}, r.id);
       });
+      if (modQs.length) {
+        pushResults(modQs, questionAnswers[m.id] || {}, null);
+      }
+      if (!results.length) return;
       const pts = results.reduce((s, r) => s + r.points, 0);
       const mx = results.reduce((s, r) => s + r.maxPoints, 0);
       total += pts;

@@ -106,6 +106,29 @@
         });
       });
 
+      // Questions propres aux éléments d'une ligne : HTML importé assaini aussi.
+      this.data.rows.forEach((r) => {
+        if (!r.questions || typeof r.questions !== 'object') { delete r.questions; return; }
+        Object.keys(r.questions).forEach((mid) => {
+          if (!Array.isArray(r.questions[mid])) { delete r.questions[mid]; return; }
+          r.questions[mid] = r.questions[mid].filter((q) => q && typeof q === 'object');
+          r.questions[mid].forEach((q) => {
+            q.html = App.utils.sanitizeRich(String(q.html || ''));
+            q.type = q.type === 'choice' ? 'choice' : 'simple';
+            q.expected = q.expected != null ? String(q.expected) : '';
+            q.points = Math.max(0, Number(q.points) || 1);
+            if (Array.isArray(q.options)) {
+              q.options = q.options.map((o) => ({
+                text: (o && o.text != null) ? String(o.text) : '',
+                correct: !!(o && o.correct)
+              }));
+            } else q.options = [];
+          });
+          if (!r.questions[mid].length) delete r.questions[mid];
+        });
+        if (!Object.keys(r.questions).length) delete r.questions;
+      });
+
       // Textes enrichis : cartels, plus les présentations des son/vidéo/page web
       const rich = cfg.modules.filter((m) =>
         m.kind === 'richtext' || m.kind === 'audio' || m.kind === 'video' || m.kind === 'url');
@@ -151,9 +174,24 @@
     /* --- Lignes (API v2) --- */
     rows()            { return this.data.rows; },
     addRow(row)       { this.data.rows.push(row); this._touch(); this.persist(); },
-    updateRow(id, cells) {
+    /* questions (facultatif) : { [moduleId]: [questions] } — questions
+       propres aux éléments de CETTE ligne (une question par image, par
+       exemple). Elles remplacent les questions générales du module pour
+       l'élément issu de cette ligne. Liste vide = aucune question. */
+    updateRow(id, cells, questions) {
       const r = this.data.rows.find((x) => String(x.id) === String(id));
-      if (r) { Object.assign(r.cells, cells); this._touch(); this.persist(); }
+      if (!r) return;
+      Object.assign(r.cells, cells);
+      if (questions !== undefined) {
+        const clean = {};
+        Object.keys(questions || {}).forEach((mid) => {
+          const q = (questions[mid] || []).filter((x) => x && typeof x === 'object');
+          if (q.length) clean[mid] = q;
+        });
+        if (Object.keys(clean).length) r.questions = clean;
+        else delete r.questions;
+      }
+      this._touch(); this.persist();
     },
     /** Mise à jour groupée : [{ id, cells }] — un seul enregistrement/rendu. */
     updateRowsBulk(list) {
