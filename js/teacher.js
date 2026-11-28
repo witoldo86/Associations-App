@@ -162,7 +162,7 @@
               '<option value="pools"' + (asideModeLocal(l) === 'pools' ? ' selected' : '') + '>À gauche et à droite des réserves</option>' +
               '<option value="both"' + (asideModeLocal(l) === 'both' ? ' selected' : '') + '>Pleine hauteur — à côté des réserves et du plateau</option>' +
             '</select></div>' +
-          '<div class="field"><label for="gd-infocols">Panneaux d\'information — modules par ligne</label>' +
+          '<div class="field"><label for="gd-infocols">Panneaux d\'information — modules par ligne (les deux panneaux)</label>' +
             '<select id="gd-infocols">' +
               '<option value="1"' + (!l.infoCols || l.infoCols <= 1 ? ' selected' : '') + '>Empilés — un par ligne (défaut)</option>' +
               '<option value="2"' + (l.infoCols === 2 ? ' selected' : '') + '>2 par ligne</option>' +
@@ -245,6 +245,14 @@
           const n = Number(document.getElementById('gd-infocols').value);
           return (n === 2 || n === 3) ? n : 1;
         })(),
+        infoColsLeft: (function () {
+          const n = Number(document.getElementById('gd-infocols').value);
+          return (n === 2 || n === 3) ? n : 1;
+        })(),
+        infoColsRight: (function () {
+          const n = Number(document.getElementById('gd-infocols').value);
+          return (n === 2 || n === 3) ? n : 1;
+        })(),
         rewards: (function () {
           const el = document.getElementById('gd-rewards');
           const v = el ? el.value : 'off';
@@ -266,25 +274,34 @@
     });
   }
 
-  /* Présentation du panneau d'information (bouton ⚙ du tiroir « Infos ») :
-     organisation des modules d'info DANS le panneau. Ces options concernent
-     le pool, plus la fenêtre d'édition d'un module seul. */
-  function openInfoPanelDialog() {
+  /* Présentation d'UN panneau d'information (bouton ⚙ du tiroir « Infos ») :
+     organisation des modules d'info DE CE PANNEAU (réglage propre à gauche
+     et à droite, hérité de l'ancien réglage global infoCols si absent).
+     Ces options concernent le panneau, pas la fenêtre d'un module seul. */
+  function openInfoPanelDialog(zone) {
+    const side = zone === 'right' ? 'right' : 'left';
+    const sideName = side === 'right' ? 'droite' : 'gauche';
     const l = cfg().layout || {};
-    const mods = allMods().filter((x) => x.role === 'informative');
+    const sideCols = side === 'right'
+      ? (l.infoColsRight === undefined ? l.infoCols : l.infoColsRight)
+      : (l.infoColsLeft === undefined ? l.infoCols : l.infoColsLeft);
+    const mods = allMods().filter((x) => x.role === 'informative' && x.zone === side);
     App.modal.open({
-      title: 'Présentation du panneau d\u2019information',
+      title: 'Présentation du panneau d\u2019information — ' + sideName,
       html:
         '<form id="info-panel-form" novalidate>' +
-          '<div class="field"><label for="ip-cols">Modules par ligne dans le panneau</label>' +
+          '<div class="field"><label for="ip-cols">Modules par ligne dans ce panneau</label>' +
             '<select id="ip-cols">' +
-              '<option value="1"' + (!l.infoCols || l.infoCols <= 1 ? ' selected' : '') + '>Empilés — un par ligne (défaut)</option>' +
-              '<option value="2"' + (l.infoCols === 2 ? ' selected' : '') + '>2 par ligne</option>' +
-              '<option value="3"' + (l.infoCols === 3 ? ' selected' : '') + '>3 par ligne</option>' +
+              '<option value="1"' + (!sideCols || sideCols <= 1 ? ' selected' : '') + '>Empilés — un par ligne (défaut)</option>' +
+              '<option value="2"' + (sideCols === 2 ? ' selected' : '') + '>2 par ligne</option>' +
+              '<option value="3"' + (sideCols === 3 ? ' selected' : '') + '>3 par ligne</option>' +
             '</select>' +
             '<div class="mf-grid-preview" id="ip-preview" title="Aperçu de la disposition"></div>' +
-            '<div class="hint" style="margin-top:.3rem">Ce réglage s\'applique aux deux panneaux (gauche et droit). ' +
-              'Le contenu de chaque module se consulte en ouvrant le tiroir « Infos » de la maquette.</div>' +
+            (mods.length
+              ? '<div class="hint" style="margin-top:.3rem">Ce réglage ne concerne que le panneau ' + sideName +
+                '. Le contenu de chaque module se consulte en ouvrant le tiroir « Infos » de la maquette.</div>'
+              : '<div class="hint" style="margin-top:.3rem">Ce panneau (' + sideName +
+                ') ne contient encore aucun module d\'information — ajoutez-en avec le bouton ＋.</div>') +
           '</div>' +
           '<div class="form-actions">' +
             '<button type="button" class="btn" data-close>Fermer</button>' +
@@ -297,22 +314,23 @@
       const sel = document.getElementById('ip-cols');
       if (!box || !sel) return;
       const n = Number(sel.value) || 1;
-      const cells = mods.length ? mods.map((mm) => (mm.label || mm.id)) : ['Module 1', 'Module 2', 'Module 3'];
+      const cells = mods.map((mm) => (mm.label || mm.id));
       box.classList.toggle('is-grid', cells.length > 1);
       box.style.gridTemplateColumns = 'repeat(' + n + ', 1fr)';
-      box.innerHTML = cells.map((t) => '<span class="mf-grid-box" title="' + esc(t) + '">' + esc(t) + '</span>').join('');
+      box.innerHTML = cells.length
+        ? cells.map((t) => '<span class="mf-grid-box" title="' + esc(t) + '">' + esc(t) + '</span>').join('')
+        : '<span class="hint">Aucun module dans ce panneau</span>';
     };
     const sel = document.getElementById('ip-cols');
     if (sel) sel.addEventListener('change', preview);
     preview();
     document.getElementById('ip-save').addEventListener('click', () => {
+      const n = Number(document.getElementById('ip-cols').value);
+      const cols = (n === 2 || n === 3) ? n : 1;
       const c2 = cloneData(cfg());
-      c2.layout = Object.assign({}, c2.layout, {
-        infoCols: (function () {
-          const n = Number(document.getElementById('ip-cols').value);
-          return (n === 2 || n === 3) ? n : 1;
-        })()
-      });
+      c2.layout = Object.assign({}, c2.layout);
+      if (side === 'right') c2.layout.infoColsRight = cols;
+      else c2.layout.infoColsLeft = cols;
       App.state.updateConfig(c2);
       App.modal.close();
     });

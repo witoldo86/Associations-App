@@ -295,7 +295,7 @@
       const k = dlg.dataset.mqDialog;
       if (!App.teacher) return;
       if (k === 'grid') App.teacher.openGridDialog();
-      else if (k === 'infopanel') App.teacher.openInfoPanelDialog();
+      else if (k === 'infopanel') App.teacher.openInfoPanelDialog(dlg.dataset.mqZone);
       else App.teacher.openTextDialog(k);
       return;
     }
@@ -404,6 +404,15 @@
      État de session uniquement : fermés au chargement de la page. */
   const drawerOpen = { left: false, right: false };
 
+  /* Organisation du panneau d'info : réglage PAR PANNEAU (infoColsLeft /
+     infoColsRight), avec repli sur l'ancien réglage global infoCols. */
+  function sideInfoCols(name) {
+    const l = (App.state.config() && App.state.config().layout) || {};
+    const v = name === 'right' ? l.infoColsRight : l.infoColsLeft;
+    const n = Number(v === undefined ? l.infoCols : v);
+    return (n === 2 || n === 3) ? n : 1;
+  }
+
   function sideDrawerHtml(name, title) {
     const mods = draft.modules.filter((m) => m.role === 'informative' && m.zone === name);
     const open = !!drawerOpen[name];
@@ -412,7 +421,7 @@
     /* Bouton de présentation du panneau (organisation des modules d'info),
        à gauche du bouton ＋ — ces options de pool ne figurent plus dans la
        fenêtre d'édition d'un module seul. */
-    const gear = '<button type="button" class="mq-add mq-drawer-gear" data-mq-dialog="infopanel" title="Présentation du panneau : organisation des modules d\'info" aria-label="Présentation du panneau d\'information">\u2699</button>';
+    const gear = '<button type="button" class="mq-add mq-drawer-gear" data-mq-dialog="infopanel" data-mq-zone="' + name + '" title="Présentation de CE panneau : organisation de ses modules d\'info" aria-label="Présentation du panneau d\'information">\u2699</button>';
     return '<div class="mq-zone mq-side mq-drawer ' + (open ? 'is-open' : 'is-closed') + '" data-zone="' + name + '">' +
       '<div class="mq-drawer-head-row">' +
         '<button type="button" class="mq-drawer-head" data-drawer-toggle="' + name + '" aria-expanded="' + open + '">' +
@@ -421,7 +430,7 @@
           '<span class="mq-drawer-count" title="Modules dans ce panneau">' + mods.length + '</span>' +
         '</button>' + gear + plus +
       '</div>' +
-      '<div class="mq-drawer-body"' + (open ? '' : ' hidden') + '>' +
+      '<div class="mq-drawer-body" data-cols="' + sideInfoCols(name) + '"' + (open ? '' : ' hidden') + '>' +
         (mods.length ? mods.map(moduleChip).join('') : '<span class="mq-empty">Déposez ici</span>') +
       '</div>' +
       '</div>';

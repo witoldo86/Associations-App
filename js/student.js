@@ -748,12 +748,18 @@
 
   function renderInfoSidebars() {
     const infos = infoMods().filter((m) => infoVisible(m) && infoDataOf(m));
-    /* Disposition choisie par le prof (Grille des modules) : 1 = empilés
-       (défaut), 2 ou 3 = N modules d'info par ligne dans le panneau. */
-    const icRaw = Number(cfg().layout && cfg().layout.infoCols);
-    const infoCols = (icRaw === 2 || icRaw === 3) ? icRaw : 1;
+    /* Disposition choisie par le prof : réglage PAR PANNEAU (⚙ du tiroir
+       « Infos » — infoColsLeft / infoColsRight), avec repli sur l'ancien
+       réglage global infoCols. 1 = empilés (défaut), 2 ou 3 par ligne. */
+    const lay = cfg().layout || {};
+    const colOf = (side) => {
+      const v = side === 'right' ? lay.infoColsRight : lay.infoColsLeft;
+      const n = Number(v === undefined ? lay.infoCols : v);
+      return (n === 2 || n === 3) ? n : 1;
+    };
 
     [['left', $('#s-info-left')], ['right', $('#s-info-right')]].forEach(([side, el]) => {
+      const infoCols = colOf(side);
       const html = infos.filter((m) => m.zone === side).map((m) => {
         const type = App.schema.Types[m.kind];
         const head = '<div class="info-module"><h4>' + esc(modLabel(m)) + '</h4>';

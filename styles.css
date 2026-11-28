@@ -1528,6 +1528,14 @@ body.student-mode #s-pools-zone .pool-col.is-expanded .item-image img{
 }
 .mq-drawer-head:hover{ border-color:var(--primary,#2563eb); color:var(--primary,#2563eb); }
 .mq-drawer.is-open .mq-drawer-head{ background:#eff6ff; }
+/* Tiroir « Infos » : les cartes suivent l'organisation choisie pour CE
+   panneau (⚙ — 2 ou 3 modules par ligne au lieu d'empilés). */
+.mq-drawer-body[data-cols="2"],
+.mq-drawer-body[data-cols="3"]{
+  display:grid; align-content:start; gap:.3rem;
+}
+.mq-drawer-body[data-cols="2"]{ grid-template-columns:repeat(2, minmax(0, 1fr)); }
+.mq-drawer-body[data-cols="3"]{ grid-template-columns:repeat(3, minmax(0, 1fr)); }
 /* Bouton ⚙ de présentation du panneau d'info (à gauche du ＋) */
 .mq-drawer-gear{ font-size:.85rem; opacity:.75; }
 .mq-drawer-gear:hover{ opacity:1; }
