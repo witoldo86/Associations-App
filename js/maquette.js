@@ -295,6 +295,7 @@
       const k = dlg.dataset.mqDialog;
       if (!App.teacher) return;
       if (k === 'grid') App.teacher.openGridDialog();
+      else if (k === 'infopanel') App.teacher.openInfoPanelDialog();
       else App.teacher.openTextDialog(k);
       return;
     }
@@ -408,13 +409,17 @@
     const open = !!drawerOpen[name];
     const plus = ADD_ZONE[name]
       ? '<button type="button" class="mq-add" data-mq-add="' + ADD_ZONE[name] + '" title="Ajouter un module">＋</button>' : '';
+    /* Bouton de présentation du panneau (organisation des modules d'info),
+       à gauche du bouton ＋ — ces options de pool ne figurent plus dans la
+       fenêtre d'édition d'un module seul. */
+    const gear = '<button type="button" class="mq-add mq-drawer-gear" data-mq-dialog="infopanel" title="Présentation du panneau : organisation des modules d\'info" aria-label="Présentation du panneau d\'information">\u2699</button>';
     return '<div class="mq-zone mq-side mq-drawer ' + (open ? 'is-open' : 'is-closed') + '" data-zone="' + name + '">' +
       '<div class="mq-drawer-head-row">' +
         '<button type="button" class="mq-drawer-head" data-drawer-toggle="' + name + '" aria-expanded="' + open + '">' +
           '<span class="mq-drawer-chevron" aria-hidden="true">' + (open ? '\u25bd' : '\u25b7') + '</span>' +
           '<span class="mq-drawer-title">' + esc(title) + '</span>' +
           '<span class="mq-drawer-count" title="Modules dans ce panneau">' + mods.length + '</span>' +
-        '</button>' + plus +
+        '</button>' + gear + plus +
       '</div>' +
       '<div class="mq-drawer-body"' + (open ? '' : ' hidden') + '>' +
         (mods.length ? mods.map(moduleChip).join('') : '<span class="mq-empty">Déposez ici</span>') +
@@ -542,8 +547,8 @@
        choix du prof dans la fenêtre Grille. */
     const asideMode = draft.infosAside === 'both' ? 'both'
       : (draft.infosAside === 'pools' || draft.infosBesidePools) ? 'pools' : 'board';
-    const leftZone = sideDrawerHtml('left', 'Panneau gauche');
-    const rightZone = sideDrawerHtml('right', 'Panneau droit');
+    const leftZone = sideDrawerHtml('left', 'Infos');
+    const rightZone = sideDrawerHtml('right', 'Infos');
     const columnsZone = zoneHtml('columns', 'Plateau — colonnes à associer (dans l\'ordre)',
       boardInner, 'mq-board', '', GRID_BTN);
     /* Quand les tiroirs n'entourent pas le plateau (mode « à côté des

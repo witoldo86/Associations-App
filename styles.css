@@ -1528,6 +1528,9 @@ body.student-mode #s-pools-zone .pool-col.is-expanded .item-image img{
 }
 .mq-drawer-head:hover{ border-color:var(--primary,#2563eb); color:var(--primary,#2563eb); }
 .mq-drawer.is-open .mq-drawer-head{ background:#eff6ff; }
+/* Bouton ⚙ de présentation du panneau d'info (à gauche du ＋) */
+.mq-drawer-gear{ font-size:.85rem; opacity:.75; }
+.mq-drawer-gear:hover{ opacity:1; }
 .mq-drawer-chevron{ flex:none; font-size:.8rem; line-height:1; }
 .mq-drawer-title{ flex:1 1 auto; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .mq-drawer-count{

@@ -266,8 +266,61 @@
     });
   }
 
+  /* Présentation du panneau d'information (bouton ⚙ du tiroir « Infos ») :
+     organisation des modules d'info DANS le panneau. Ces options concernent
+     le pool, plus la fenêtre d'édition d'un module seul. */
+  function openInfoPanelDialog() {
+    const l = cfg().layout || {};
+    const mods = allMods().filter((x) => x.role === 'informative');
+    App.modal.open({
+      title: 'Présentation du panneau d\u2019information',
+      html:
+        '<form id="info-panel-form" novalidate>' +
+          '<div class="field"><label for="ip-cols">Modules par ligne dans le panneau</label>' +
+            '<select id="ip-cols">' +
+              '<option value="1"' + (!l.infoCols || l.infoCols <= 1 ? ' selected' : '') + '>Empilés — un par ligne (défaut)</option>' +
+              '<option value="2"' + (l.infoCols === 2 ? ' selected' : '') + '>2 par ligne</option>' +
+              '<option value="3"' + (l.infoCols === 3 ? ' selected' : '') + '>3 par ligne</option>' +
+            '</select>' +
+            '<div class="mf-grid-preview" id="ip-preview" title="Aperçu de la disposition"></div>' +
+            '<div class="hint" style="margin-top:.3rem">Ce réglage s\'applique aux deux panneaux (gauche et droit). ' +
+              'Le contenu de chaque module se consulte en ouvrant le tiroir « Infos » de la maquette.</div>' +
+          '</div>' +
+          '<div class="form-actions">' +
+            '<button type="button" class="btn" data-close>Fermer</button>' +
+            '<button type="button" class="btn primary" id="ip-save">Appliquer</button>' +
+          '</div>' +
+        '</form>'
+    });
+    const preview = () => {
+      const box = document.getElementById('ip-preview');
+      const sel = document.getElementById('ip-cols');
+      if (!box || !sel) return;
+      const n = Number(sel.value) || 1;
+      const cells = mods.length ? mods.map((mm) => (mm.label || mm.id)) : ['Module 1', 'Module 2', 'Module 3'];
+      box.classList.toggle('is-grid', cells.length > 1);
+      box.style.gridTemplateColumns = 'repeat(' + n + ', 1fr)';
+      box.innerHTML = cells.map((t) => '<span class="mf-grid-box" title="' + esc(t) + '">' + esc(t) + '</span>').join('');
+    };
+    const sel = document.getElementById('ip-cols');
+    if (sel) sel.addEventListener('change', preview);
+    preview();
+    document.getElementById('ip-save').addEventListener('click', () => {
+      const c2 = cloneData(cfg());
+      c2.layout = Object.assign({}, c2.layout, {
+        infoCols: (function () {
+          const n = Number(document.getElementById('ip-cols').value);
+          return (n === 2 || n === 3) ? n : 1;
+        })()
+      });
+      App.state.updateConfig(c2);
+      App.modal.close();
+    });
+  }
+
   T.openTextDialog = openTextDialog;
   T.openGridDialog = openGridDialog;
+  T.openInfoPanelDialog = openInfoPanelDialog;
 
   T.mount = function (container) {
     root = container;
@@ -478,13 +531,20 @@
           '\ud83d\udcdd du bloc dans la maquette, ou via la fenêtre de visualisation des contenus.</p></div>'
         : '<div class="module-contents">' + moduleItemsHtml(m).html + '</div>');
 
+    /* Modules informatifs : fenêtre allégée (Module + Questions). Les options
+       d'organisation du panneau (présentation du pool) partent dans le bouton
+       ⚙ du tiroir « Infos » de la maquette, et le contenu du panneau se voit
+       en ouvrant simplement le tiroir. */
+    const tabHtml = '<div class="modal-tabs" id="mf-tabs" role="tablist">' +
+      '<button type="button" class="modal-tab is-active" data-tab="module">Module</button>' +
+      (isInfo ? '' :
+        '<button type="button" class="modal-tab" data-tab="present">Présentation</button>' +
+        '<button type="button" class="modal-tab" data-tab="contents">Contenu du pool</button>') +
+      '<button type="button" class="modal-tab" data-tab="questions">Questions</button>' +
+      '</div>';
+
     return `
-    <div class="modal-tabs" id="mf-tabs" role="tablist">
-      <button type="button" class="modal-tab is-active" data-tab="module">Module</button>
-      <button type="button" class="modal-tab" data-tab="present">Présentation</button>
-      <button type="button" class="modal-tab" data-tab="contents">Contenu du pool</button>
-      <button type="button" class="modal-tab" data-tab="questions">Questions</button>
-    </div>
+    ${tabHtml}
     <form id="module-form" novalidate>
       <input id="mf-zone" type="hidden" value="${zoneOk ? esc(zone) : ''}">
       <div class="modal-tabpane is-active" data-pane="module">
@@ -521,10 +581,17 @@
           (uniquement pour les modules informatifs des panneaux latéraux)
         </label>
       </div>
+      ${isInfo ? `<div class="field">
+          <label>Affichage dans le panneau d'information</label>
+          <select id="mf-infomode">
+            <option value="full" ${(m && m.infoMode !== 'title') ? 'selected' : ''}>Tout le contenu, déplié dans le panneau</option>
+            <option value="title" ${(m && m.infoMode === 'title') ? 'selected' : ''}>Seulement le titre — un clic ouvre la fenêtre du contenu</option>
+          </select>
+        </div>` : ''}
       ${revealBlock}
       ${lockBlock}
       </div>
-      <div class="modal-tabpane" data-pane="present" hidden>
+      ${isInfo ? '' : `<div class="modal-tabpane" data-pane="present" hidden>
       <div class="field">
         <label>Éléments par ligne dans le bac (réserves)</label>
         <select id="mf-poolcols">
@@ -566,10 +633,10 @@
           </select>
         </div>
         <p class="hint">Contenu informatif : un seul contenu, indépendant des lignes, édité avec le bouton \ud83d\udcdd du bloc dans la maquette.</p>` : ''}
-      </div>
-      <div class="modal-tabpane" data-pane="contents" hidden>
+      </div>`}
+      ${isInfo ? '' : `<div class="modal-tabpane" data-pane="contents" hidden>
         ${overviewHtml}
-      </div>
+      </div>`}
       <div class="modal-tabpane" data-pane="questions" hidden>
         ${questionsBlockHtml('mf', isNew ? null : m.questions,
           { rewards: true, rewardsValue: m && m.qRewards, pending: isNew,
@@ -904,7 +971,8 @@
       id = id + '-' + n;
     }
 
-    const poolColsRaw = document.getElementById('mf-poolcols').value;
+    const poolColsEl = document.getElementById('mf-poolcols');
+    const poolColsRaw = poolColsEl ? poolColsEl.value : '';
     const clickableEl = document.getElementById('mf-clickable');
     const revealChecked = [...document.querySelectorAll('input[data-reveal-row]:checked')]
       .map((x) => x.dataset.revealRow);
