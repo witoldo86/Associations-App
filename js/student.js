@@ -1499,6 +1499,11 @@ function refreshDropDisplay(moduleId, rowIndex, previousRow) {
        Réponse donnée ou non, juste/faux, points/barème. */
   function questionScore() {
     const rows = App.state.rows();
+    /* Mode de comptage des questions (barre « Score & récompenses ») :
+       'points' = barème du prof (défaut), 'one' = 1 point par question
+       juste, 'off' = hors score (les réponses restent dans le fichier de
+       résultats pour le prof). */
+    const qmode = (cfg().scoring && cfg().scoring.questions) || 'points';
     const items = [];
     let total = 0;
     let max = 0;
@@ -1511,9 +1516,12 @@ function refreshDropDisplay(moduleId, rowIndex, previousRow) {
           const hasResp = Array.isArray(resp) ? resp.length > 0
             : (resp != null && String(resp).length > 0);
           const chk = hasResp ? App.utils.qCheck(q, resp) : { correct: false, points: 0 };
+          const scored = qmode === 'off' ? { points: 0, maxPoints: 0 }
+            : qmode === 'one' ? { points: chk.correct ? 1 : 0, maxPoints: 1 }
+            : { points: chk.points, maxPoints: App.utils.qMaxPoints(q) };
           results.push({ i: results.length, rowId, answered: hasResp,
-                         correct: !!chk.correct, points: chk.points,
-                         maxPoints: App.utils.qMaxPoints(q) });
+                         correct: !!chk.correct, points: scored.points,
+                         maxPoints: scored.maxPoints });
         });
       };
       rows.forEach((r) => {

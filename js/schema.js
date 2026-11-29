@@ -364,7 +364,7 @@
         subtitle: 'Glissez chaque élément dans la bonne ligne.',
         theme: App.theme.resolve({}),
         layout: { poolsSide: 'top', columns: null },
-        scoring: { mode: 'all-or-nothing' },
+        scoring: { mode: 'all-or-nothing', questions: 'points' },
         modules: [
           { id:'date',   kind:'text',     label:'Date',   role:'associate', required:true },
           { id:'image',  kind:'image',    label:'Image',  role:'associate' },

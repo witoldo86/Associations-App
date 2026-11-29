@@ -168,31 +168,6 @@
               '<option value="2"' + (l.infoCols === 2 ? ' selected' : '') + '>2 par ligne</option>' +
               '<option value="3"' + (l.infoCols === 3 ? ' selected' : '') + '>3 par ligne</option>' +
             '</select></div>' +
-          '<div class="field"><label for="gd-rewards">Récompenses visuelles</label>' +
-            '<select id="gd-rewards">' +
-              '<option value="off"' + (!l.rewards || l.rewards === 'off' || l.rewards === false ? ' selected' : '') + '>Aucune</option>' +
-              '<option value="on"' + (l.rewards === 'on' || l.rewards === true ? ' selected' : '') + '>À chaque ligne complétée (même intensité)</option>' +
-              '<option value="progressive"' + (l.rewards === 'progressive' ? ' selected' : '') + '>Intensité selon la réussite de la combinaison</option>' +
-            '</select></div>' +
-          '<p class="hint" id="gd-rewards-hint" hidden>Choisissez d\'abord un mode de récompenses ci-dessus (sinon aucun effet ne s\'affiche).</p>' +
-          '<div class="field gd-reward-extra"><label for="gd-rewards-fx">Type d\'effets (pack)</label>' +
-            '<div class="inline" style="gap:.5rem; align-items:center">' +
-            '<select id="gd-rewards-fx">' +
-              '<option value="fireworks"' + (!l.rewardsFx || l.rewardsFx === 'fireworks' ? ' selected' : '') + '>Feux d\'artifice (par défaut)</option>' +
-              '<option value="confetti"' + (l.rewardsFx === 'confetti' ? ' selected' : '') + '>Confettis — pluie colorée</option>' +
-              '<option value="stars"' + (l.rewardsFx === 'stars' ? ' selected' : '') + '>Étoiles</option>' +
-              '<option value="nature"' + (l.rewardsFx === 'nature' ? ' selected' : '') + '>Nature — fleurs et papillons</option>' +
-              '<option value="museum"' + (l.rewardsFx === 'museum' ? ' selected' : '') + '>Musée — poussière dorée</option>' +
-            '</select>' +
-            '<button type="button" class="btn small" id="gd-rewards-try" title="Déclenche tout de suite ce pack pour le voir">Tester</button>' +
-            '</div></div>' +
-          '<label class="inline gd-reward-extra" style="gap:.45rem">' +
-            '<input id="gd-rewards-end" type="checkbox"' + (l.rewardsEnd === false ? '' : ' checked') + '>' +
-            'Écran de fin : score, étoiles (1 à 3) et message quand tout est terminé' +
-          '</label>' +
-          '<button type="button" class="btn small gd-reward-extra" id="gd-rewards-end-try" style="margin:.2rem 0 0">👁 Aperçu de l\'écran de fin</button>' +
-          '<div class="field gd-reward-extra"><label for="gd-rewards-msg">Message de félicitations (écran de fin)</label>' +
-            '<input id="gd-rewards-msg" type="text" value="' + esc(l.rewardsMessage || '') + '" placeholder="Bravo, tu as tout trouvé !"></div>' +
           '<p class="hint">Le <strong>plateau</strong> est la zone où l’élève dépose ses réponses ; ' +
             'les <strong>réserves</strong> sont les bacs d’où il pioche les éléments. ' +
             'Dans chaque ligne, les largeurs réglées avec les poignées sont conservées.</p>' +
@@ -202,38 +177,6 @@
           '</div>' +
         '</form>'
     });
-    /* Les options (pack, écran de fin, message) n'ont de sens que si un
-       mode de récompenses est actif : on les grise sinon, avec un rappel. */
-    const rewardsSel = document.getElementById('gd-rewards');
-    const syncRewardsUI = () => {
-      const off = !rewardsSel || rewardsSel.value === 'off';
-      ['gd-rewards-fx', 'gd-rewards-end', 'gd-rewards-msg'].forEach((id) => {
-        const el = document.getElementById(id);
-        if (el) el.disabled = off;
-      });
-      document.querySelectorAll('.gd-reward-extra').forEach((el) =>
-        el.classList.toggle('is-disabled', off));
-      const hint = document.getElementById('gd-rewards-hint');
-      if (hint) hint.hidden = !off;
-    };
-    if (rewardsSel) rewardsSel.addEventListener('change', syncRewardsUI);
-    syncRewardsUI();
-
-    /* Boutons « Tester » : effets du pack choisi + aperçu de l'écran de fin,
-       sans avoir à compléter une ligne — retour immédiat pour le prof. */
-    const tryBtn = document.getElementById('gd-rewards-try');
-    if (tryBtn) tryBtn.addEventListener('click', () => {
-      const sel = document.getElementById('gd-rewards-fx');
-      if (App.student && App.student.previewFx && sel)
-        App.student.previewFx(sel.value);
-    });
-    const endTryBtn = document.getElementById('gd-rewards-end-try');
-    if (endTryBtn) endTryBtn.addEventListener('click', () => {
-      const msgEl = document.getElementById('gd-rewards-msg');
-      if (App.student && App.student.previewEndScreen)
-        App.student.previewEndScreen(msgEl ? msgEl.value : null);
-    });
-
     document.getElementById('gd-save').addEventListener('click', () => {
       const c2 = cloneData(cfg());
       c2.layout = Object.assign({}, c2.layout, {
@@ -252,21 +195,6 @@
         infoColsRight: (function () {
           const n = Number(document.getElementById('gd-infocols').value);
           return (n === 2 || n === 3) ? n : 1;
-        })(),
-        rewards: (function () {
-          const el = document.getElementById('gd-rewards');
-          const v = el ? el.value : 'off';
-          return (v === 'on' || v === 'progressive') ? v : 'off';
-        })(),
-        rewardsFx: (function () {
-          const v = document.getElementById('gd-rewards-fx') ?
-            document.getElementById('gd-rewards-fx').value : 'fireworks';
-          return ['fireworks','confetti','stars','nature','museum'].indexOf(v) !== -1 ? v : 'fireworks';
-        })(),
-        rewardsEnd: !(document.getElementById('gd-rewards-end') && !document.getElementById('gd-rewards-end').checked),
-        rewardsMessage: (function () {
-          const el = document.getElementById('gd-rewards-msg');
-          return el ? el.value.trim() : '';
         })()
       });
       App.state.updateConfig(c2);
@@ -367,14 +295,6 @@
       <h2>Options de l'exercice</h2>
       <div class="inline">
         <div class="field">
-          <label for="cfg-scoring">Calcul du score</label>
-          <select id="cfg-scoring">
-            <option value="all-or-nothing">Ligne entière juste = 1 point</option>
-            <option value="pairs">1 point par paire correcte</option>
-            <option value="weighted">Pondéré par module</option>
-          </select>
-        </div>
-        <div class="field">
           <label for="cfg-imgmodal">Format de la fenêtre d'image (élève)</label>
           <select id="cfg-imgmodal">
             <option value="fullscreen">Quasi plein écran (recommandé)</option>
@@ -382,7 +302,9 @@
           </select>
         </div>
       </div>
-      <p class="hint">Titre, couleurs, polices et disposition se règlent dans la maquette ci-dessus.</p>
+      <p class="hint">Titre, couleurs, polices, disposition, score et récompenses
+        se règlent dans la maquette ci-dessus (cadres « Style général » et
+        « Score &amp; récompenses »).</p>
       <div class="form-actions">
         <button type="button" class="btn primary" id="cfg-save">Enregistrer les options</button>
       </div>
@@ -392,13 +314,11 @@
   /* Remplit le formulaire depuis l'état (montage, import, effacement…) */
   function syncConfigForm() {
     const c = cfg();
-    $('#cfg-scoring').value = (c.scoring && c.scoring.mode) || 'all-or-nothing';
     $('#cfg-imgmodal').value = (c.layout && c.layout.imageModal) || 'fullscreen';
   }
 
   function saveConfig() {
     const c = cfg();
-    c.scoring = Object.assign({}, c.scoring, { mode: $('#cfg-scoring').value });
     c.layout = Object.assign({}, c.layout, { imageModal: $('#cfg-imgmodal').value });
     App.state.updateConfig(c);
     alert('Options enregistrées.');

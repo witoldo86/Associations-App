@@ -136,6 +136,124 @@
       </div>`;
   }
 
+  /* =========================================================
+     BARRE « SCORE & RÉCOMPENSES » — sous « Style général ».
+     Réglages PAR DÉFAUT pour tout l'exercice : calcul du score des
+     associations et des questions, récompenses visuelles (conditions et
+     forme), écran de fin. L'onglet « Questions » d'un module peut choisir
+     une récompense particulière (qRewards) qui prime pour ses questions.
+     Écriture directe dans la config (enregistrement automatique).
+     ========================================================= */
+  function rewardsPackOptions(cur) {
+    const packs = [
+      ['fireworks', 'Feux d\'artifice'],
+      ['confetti', 'Confettis — pluie colorée'],
+      ['stars', 'Étoiles'],
+      ['nature', 'Nature — fleurs et papillons'],
+      ['museum', 'Musée — poussière dorée']
+    ];
+    return packs.map(([k, lbl]) =>
+      '<option value="' + k + '"' + (cur === k ? ' selected' : '') + '>' + lbl + '</option>').join('');
+  }
+
+  function scoreBarHtml() {
+    const c = App.state.config();
+    const sc = c.scoring || {};
+    const l = c.layout || {};
+    const qMode = sc.questions || 'points';
+    const rMode = (l.rewards === 'on' || l.rewards === true) ? 'on'
+      : (l.rewards === 'progressive' ? 'progressive' : 'off');
+    const fx = ['fireworks','confetti','stars','nature','museum'].indexOf(l.rewardsFx) !== -1 ? l.rewardsFx : 'fireworks';
+    return `
+      <div class="mq-stylebar mq-scorebar" id="mq-scorebar">
+        <span class="mq-stylebar-title">Score &amp; récompenses</span>
+        <div class="field"><label for="mq-score-mode">Associations</label>
+          <select id="mq-score-mode">
+            <option value="all-or-nothing"${sc.mode==='all-or-nothing'?' selected':''}>Ligne entière juste = 1 point</option>
+            <option value="pairs"${sc.mode==='pairs'?' selected':''}>1 point par paire correcte</option>
+            <option value="weighted"${sc.mode==='weighted'?' selected':''}>Pondéré par module</option>
+          </select></div>
+        <div class="field"><label for="mq-score-questions">Questions</label>
+          <select id="mq-score-questions">
+            <option value="points"${qMode==='points'?' selected':''}>Barème du prof — points par question</option>
+            <option value="one"${qMode==='one'?' selected':''}>1 point par question juste</option>
+            <option value="off"${qMode==='off'?' selected':''}>Ne pas compter dans le score</option>
+          </select></div>
+        <div class="field"><label for="mq-rewards">Récompenses</label>
+          <select id="mq-rewards">
+            <option value="off"${rMode==='off'?' selected':''}>Aucune</option>
+            <option value="on"${rMode==='on'?' selected':''}>À chaque ligne complétée</option>
+            <option value="progressive"${rMode==='progressive'?' selected':''}>Selon la réussite (intensité)</option>
+          </select></div>
+        <div class="field"><label for="mq-rewards-fx">Forme</label>
+          <select id="mq-rewards-fx">${rewardsPackOptions(fx)}</select></div>
+        <div class="field"><label for="mq-rewards-end">Écran de fin</label>
+          <select id="mq-rewards-end">
+            <option value="on"${l.rewardsEnd===false?'':' selected'}>Afficher — score, étoiles, message</option>
+            <option value="off"${l.rewardsEnd===false?' selected':''}>Ne pas afficher</option>
+          </select></div>
+        <div class="field"><label for="mq-rewards-msg">Message de fin</label>
+          <input id="mq-rewards-msg" type="text" value="${esc(l.rewardsMessage || '')}"
+                 placeholder="Bravo, tu as tout trouvé !"></div>
+        <button type="button" class="btn small" id="mq-rewards-try"
+                title="Déclenche tout de suite ce pack pour le voir">Tester</button>
+        <span class="hint mq-scorebar-note">Vaut pour tout l'exercice — sauf récompense
+          particulière choisie dans l'onglet « Questions » d'un module.</span>
+      </div>`;
+  }
+
+  function bindScoreBar() {
+    const bar = root.querySelector('#mq-scorebar');
+    if (!bar) return;
+    const write = (fn) => {
+      const c2 = JSON.parse(JSON.stringify(App.state.config()));
+      c2.scoring = Object.assign({}, c2.scoring || {});
+      c2.layout = Object.assign({}, c2.layout || {});
+      fn(c2.scoring, c2.layout);
+      App.state.updateConfig(c2);
+    };
+    bar.addEventListener('change', (e) => {
+      const id = e.target.id;
+      if (id === 'mq-score-mode') write((sc) => { sc.mode = e.target.value; });
+      else if (id === 'mq-score-questions') write((sc) => { sc.questions = e.target.value; });
+      else if (id === 'mq-rewards') write((sc, l) => { l.rewards = e.target.value; });
+      else if (id === 'mq-rewards-fx') write((sc, l) => { l.rewardsFx = e.target.value; });
+      else if (id === 'mq-rewards-end') write((sc, l) => { l.rewardsEnd = e.target.value === 'on'; });
+    });
+    /* Message de fin : enregistré à la frappe (la barre n'est pas
+       reconstruite, la saisie n'est pas interrompue). */
+    bar.addEventListener('input', (e) => {
+      if (e.target.id !== 'mq-rewards-msg') return;
+      write((sc, l) => { l.rewardsMessage = e.target.value; });
+    });
+    const tryBtn = bar.querySelector('#mq-rewards-try');
+    if (tryBtn) tryBtn.addEventListener('click', () => {
+      const sel = bar.querySelector('#mq-rewards-fx');
+      if (App.student && App.student.previewFx && sel) App.student.previewFx(sel.value);
+    });
+  }
+
+  /* Rafraîchit la barre quand la config change ailleurs (import, fenêtre
+     de grille…) — sans écraser la saisie en cours. */
+  function syncScoreBar() {
+    const c = App.state.config();
+    const sc = c.scoring || {};
+    const l = c.layout || {};
+    const set = (id, v) => {
+      const el = root.querySelector('#' + id);
+      if (el && el.value !== String(v) && document.activeElement !== el) el.value = String(v);
+    };
+    set('mq-score-mode', sc.mode || 'all-or-nothing');
+    set('mq-score-questions', sc.questions || 'points');
+    const rMode = (l.rewards === 'on' || l.rewards === true) ? 'on'
+      : (l.rewards === 'progressive' ? 'progressive' : 'off');
+    set('mq-rewards', rMode);
+    set('mq-rewards-fx', ['fireworks','confetti','stars','nature','museum'].indexOf(l.rewardsFx) !== -1 ? l.rewardsFx : 'fireworks');
+    set('mq-rewards-end', l.rewardsEnd === false ? 'off' : 'on');
+    const msg = root.querySelector('#mq-rewards-msg');
+    if (msg && document.activeElement !== msg) msg.value = l.rewardsMessage || '';
+  }
+
   M.mount = function (container) {
     root = container;
     root.innerHTML = `
@@ -159,6 +277,7 @@
         visible dans les espaces élève et prof.
       </p>
       ${styleBarHtml()}
+      ${scoreBarHtml()}
       <div class="mq-preview-col" id="mq-preview"></div>`;
 
     draft = fromState();
@@ -171,6 +290,8 @@
     root.addEventListener('change', onFieldInput);
     root.addEventListener('click', onClick);
     root.addEventListener('dblclick', onDblClick);
+    bindScoreBar();
+    syncScoreBar();
 
     /* Style de layout : choisir une palette règle d'un coup principale,
        fond et texte (réglables ensuite à la main). */
@@ -189,6 +310,7 @@
       draft = fromState();
       syncControls();
       syncPalette();
+      syncScoreBar();
       renderPreview();
       setStatus('', false);
     });

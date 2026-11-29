@@ -28,6 +28,11 @@
 
     _normalize() {
       const cfg = this.data.config;
+      /* Score : modes valides — associations (barre « Score & récompenses »)
+         et questions (barème du prof / 1 point par question / hors score). */
+      if (!cfg.scoring || typeof cfg.scoring !== 'object') cfg.scoring = {};
+      if (['all-or-nothing','pairs','weighted'].indexOf(cfg.scoring.mode) === -1) cfg.scoring.mode = 'all-or-nothing';
+      if (['points','one','off'].indexOf(cfg.scoring.questions) === -1) cfg.scoring.questions = 'points';
       cfg.modules = cfg.modules.filter((m) => App.schema.kindExists(m.kind));
       if (!cfg.modules.some((m) => m.role === 'associate')) {
         cfg.modules.push.apply(cfg.modules, App.schema.defaultConfig().modules);
