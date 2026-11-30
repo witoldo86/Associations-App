@@ -35,6 +35,7 @@
   T.addModule = function (zone) { startAddModule(zone); };
   T.editModule = startEditModule;
   T.moduleContents = showModuleContents;
+  T.editRowModule = startEditRow;
   T.removeModule = deleteModule;
 
   /* =========================================================

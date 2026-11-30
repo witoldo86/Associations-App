@@ -385,6 +385,16 @@
   }
 
   function onClick(e) {
+    /* Pilules de ligne : ouvrir l'éditeur de lignes sur l'onglet du module choisi */
+    const qp = e.target.closest('[data-qrow]');
+    if (qp) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (App.teacher && qp.dataset.qrow && qp.dataset.qmod) {
+        App.teacher.editRowModule(qp.dataset.qrow, qp.dataset.qmod);
+      }
+      return;
+    }
     /* Gestion des modules pilotée depuis les blocs et étiquettes de la maquette */
     const act = e.target.closest('[data-mq-act]');
     if (act) {
@@ -577,13 +587,30 @@
     const byId = new Map(rows.map((r) => [String(r.id), r]));
     const first = draft.modules.find((m) => m.role === 'associate');
     const type = first && App.schema.Types[first.kind];
+    const mods = draft.modules.filter((m) => m.role === 'associate');
     return draft.rowIds.map((id, i) => {
       const r = byId.get(id);
       let s = '';
       if (r && type && r.cells[first.id] != null) s = String(type.summary(r.cells[first.id]) || '');
       if (s.length > 22) s = s.slice(0, 22) + '…';
+      /* Pilules : accès direct aux questions de chaque élément de la ligne,
+         sans passer par la fenêtre 📄 « contenus en place ». */
+      let pills = '';
+      if (r) {
+        pills = '<span class="mq-qpills">' + mods.map((m) => {
+          if (r.cells[m.id] == null) return '';
+          const rowQ = (r.questions && Array.isArray(r.questions[m.id])) ? r.questions[m.id].length : 0;
+          const qCount = rowQ || App.utils.qNormalize(m).length;
+          const mark = qCount
+            ? '<span class="qpill-mark">❓' + qCount + '</span>'
+            : '<span class="qpill-mark qpill-empty">＋</span>';
+          return '<button type="button" class="mq-qpill" data-qrow="' + esc(id) + '" data-qmod="' + esc(m.id) + '"' +
+            ' title="Questions de « ' + esc(modLabel(m)) + ' » dans cette ligne">' +
+            '<span class="qpill-label">' + esc(modLabel(m)) + '</span>' + mark + '</button>';
+        }).join('') + '</span>';
+      }
       return '<div class="mq-chip mq-chip-row" data-drag-kind="row" data-drag-id="' + esc(id) + '">' +
-        '<span class="mq-grip" aria-hidden="true">⠿</span>' + (i + 1) + ' · ' + esc(s || '(vide)') + '</div>';
+        '<span class="mq-grip" aria-hidden="true">⠿</span>' + (i + 1) + ' · ' + esc(s || '(vide)') + pills + '</div>';
     }).join('');
   }
 

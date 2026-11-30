@@ -1021,6 +1021,22 @@ body.student-mode #s-pools-zone.has-expanded-module .pool-col.is-expanded .pool{
 .mq-board{ border-style:solid; border-color:var(--primary); }
 .mq-hidden, .mq-rows{ background:#fff; }
 
+/* Pilules « Questions » par élément, dans les chips de ligne (Ordre des lignes) */
+.mq-chip-row{ flex-wrap:wrap; max-width:100%; }
+.mq-qpills{ display:inline-flex; flex-wrap:wrap; gap:.2rem; margin-left:.25rem; }
+.mq-qpill{
+  display:inline-flex; align-items:center; gap:.2rem;
+  font-size:.68rem; line-height:1.2;
+  border:1px solid var(--line); border-radius:999px;
+  padding:.05rem .45rem; cursor:pointer; background:#fff;
+  color:var(--muted); max-width:9rem;
+}
+.mq-qpill:hover{ border-color:var(--primary); color:var(--primary, #2563eb); background:#eff6ff; }
+.mq-qpill .qpill-label{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:6.5rem; }
+.mq-qpill .qpill-mark{ font-size:.66rem; }
+.mq-qpill .qpill-mark.qpill-empty{ color:#b6bfcc; }
+.mq-qpill:hover .qpill-mark.qpill-empty{ color:var(--primary, #2563eb); }
+
 .mq-chip{
   display:inline-flex; align-items:center; gap:.35rem; padding:.3rem .55rem;
   border:1px solid var(--line); border-radius:8px; background:#fff;
