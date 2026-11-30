@@ -42,6 +42,13 @@
      ========================================================= */
   const gridNLocal = (v) => { v = Math.floor(Number(v)); return v >= 1 && v <= 4 ? v : 0; };
   const cloneData = (o) => JSON.parse(JSON.stringify(o));
+  /* Libellé affichable d'un module (repli : identifiant). */
+  const modLabelOf = (m) => (m && (m.label || String(m.id || ''))) || '';
+  /* Options « N par ligne / tous sur une ligne » des fenêtres de grille. */
+  const gridOptsLocal = (cur) => '<option value="0"' + (!cur ? ' selected' : '') +
+      '>Tous sur une ligne</option>' +
+    [1, 2, 3, 4].map((n) => '<option value="' + n + '"' + (cur === n ? ' selected' : '') +
+      '>' + n + ' par ligne</option>').join('');
 
   function openTextDialog(kind) {
     const isTitle = kind !== 'subtitle';
@@ -142,35 +149,21 @@
     return (l && l.infosBesidePools) ? 'pools' : 'board';
   }
 
-  function openGridDialog() {
+  /* Fenêtre ⌗ du PLATEAU : uniquement la disposition sur le plateau.
+     Les options des réserves sont dans la fenêtre ⌗ des réserves, celles
+     des panneaux d'information dans leurs propres boutons ⚙ (tiroirs). */
+  function openBoardGridDialog() {
     const l = cfg().layout || {};
-    const opts = (cur) => '<option value="0"' + (!cur ? ' selected' : '') +
-        '>Tous sur une ligne</option>' +
-      [1, 2, 3, 4].map((n) => '<option value="' + n + '"' + (cur === n ? ' selected' : '') +
-        '>' + n + ' par ligne</option>').join('');
     App.modal.open({
-      title: 'Grille des modules',
+      title: 'Grille du plateau',
       html:
         '<form id="grid-form" novalidate>' +
-          '<div class="field"><label for="gd-board">Plateau : modules par ligne</label>' +
-            '<select id="gd-board">' + opts(gridNLocal(l.boardCols)) + '</select></div>' +
-          '<div class="field"><label for="gd-pools">Réserves : modules par ligne</label>' +
-            '<select id="gd-pools">' + opts(gridNLocal(l.poolsCols)) + '</select></div>' +
-          '<div class="field"><label for="gd-infos">Panneaux d\'information — position</label>' +
-            '<select id="gd-infos">' +
-              '<option value="board"' + (asideModeLocal(l) === 'board' ? ' selected' : '') + '>À gauche et à droite du plateau (défaut)</option>' +
-              '<option value="pools"' + (asideModeLocal(l) === 'pools' ? ' selected' : '') + '>À gauche et à droite des réserves</option>' +
-              '<option value="both"' + (asideModeLocal(l) === 'both' ? ' selected' : '') + '>Pleine hauteur — à côté des réserves et du plateau</option>' +
-            '</select></div>' +
-          '<div class="field"><label for="gd-infocols">Panneaux d\'information — modules par ligne (les deux panneaux)</label>' +
-            '<select id="gd-infocols">' +
-              '<option value="1"' + (!l.infoCols || l.infoCols <= 1 ? ' selected' : '') + '>Empilés — un par ligne (défaut)</option>' +
-              '<option value="2"' + (l.infoCols === 2 ? ' selected' : '') + '>2 par ligne</option>' +
-              '<option value="3"' + (l.infoCols === 3 ? ' selected' : '') + '>3 par ligne</option>' +
-            '</select></div>' +
-          '<p class="hint">Le <strong>plateau</strong> est la zone où l’élève dépose ses réponses ; ' +
-            'les <strong>réserves</strong> sont les bacs d’où il pioche les éléments. ' +
-            'Dans chaque ligne, les largeurs réglées avec les poignées sont conservées.</p>' +
+          '<div class="field"><label for="gd-board">Modules par ligne sur le plateau</label>' +
+            '<select id="gd-board">' + gridOptsLocal(l.boardCols) + '</select></div>' +
+          '<p class="hint">Le <strong>plateau</strong> est la zone où l’élève dépose ses réponses. ' +
+            'Dans chaque ligne, les largeurs réglées avec les poignées sont conservées. ' +
+            'Les réserves se règlent avec le bouton ⌗ de la zone « Réserves », ' +
+            'les panneaux d\'information avec le bouton ⚙ de chaque tiroir « Infos ».</p>' +
           '<div class="form-actions">' +
             '<button type="button" class="btn" data-close>Fermer</button>' +
             '<button type="button" class="btn primary" id="gd-save">Appliquer</button>' +
@@ -180,22 +173,90 @@
     document.getElementById('gd-save').addEventListener('click', () => {
       const c2 = cloneData(cfg());
       c2.layout = Object.assign({}, c2.layout, {
-        boardCols: gridNLocal(document.getElementById('gd-board').value),
-        poolsCols: gridNLocal(document.getElementById('gd-pools').value),
-        infosAside: document.getElementById('gd-infos').value,
-        infosBesidePools: document.getElementById('gd-infos').value === 'pools',
-        infoCols: (function () {
-          const n = Number(document.getElementById('gd-infocols').value);
-          return (n === 2 || n === 3) ? n : 1;
-        })(),
-        infoColsLeft: (function () {
-          const n = Number(document.getElementById('gd-infocols').value);
-          return (n === 2 || n === 3) ? n : 1;
-        })(),
-        infoColsRight: (function () {
-          const n = Number(document.getElementById('gd-infocols').value);
-          return (n === 2 || n === 3) ? n : 1;
-        })()
+        boardCols: gridNLocal(document.getElementById('gd-board').value)
+      });
+      App.state.updateConfig(c2);
+      App.modal.close();
+    });
+  }
+
+  /* Fenêtre ⌗ des RÉSERVES : uniquement la présentation des réserves —
+     bacs par ligne, schéma de disposition des éléments dans chaque bac
+     (ex-onglet « Présentation » de la fenêtre module) et couleur de chaque
+     bac (ex-couleur de l'onglet « Présentation »). */
+  const POOL_PASTELS = [
+    ['', 'Aucune (couleur par défaut)'],
+    ['#fde68a', 'Jaune pastel'],
+    ['#fbcfe8', 'Rose pastel'],
+    ['#bfdbfe', 'Bleu pastel'],
+    ['#bbf7d0', 'Vert pastel'],
+    ['#ddd6fe', 'Violet pastel'],
+    ['#fed7aa', 'Orange pastel'],
+    ['#99f6e4', 'Turquoise pastel'],
+    ['#e5e7eb', 'Gris clair']
+  ];
+
+  function openReserveGridDialog() {
+    const l = cfg().layout || {};
+    const assoc = allMods().filter((x) => x.role === 'associate');
+    const colsSel = (id, cur) =>
+      '<select id="' + id + '" aria-label="Disposition dans ce bac">' +
+        '<option value=""' + (!cur ? ' selected' : '') + '>Auto — remplit la largeur du bac</option>' +
+        [1, 2, 3, 4].map((n) => '<option value="' + n + '"' + (cur === n ? ' selected' : '') +
+          '>' + n + ' par ligne (contenu adapté)</option>').join('') +
+      '</select>';
+    const colorSel = (id, cur) =>
+      '<select id="' + id + '" aria-label="Couleur du bac">' +
+        POOL_PASTELS.map(([v, lbl]) => '<option value="' + esc(v) + '"' +
+          ((cur || '') === v ? ' selected' : '') + '>' + esc(lbl) + '</option>').join('') +
+      '</select>';
+    const bacRow = (m) =>
+      '<div class="rg-bac">' +
+        '<div class="rg-bac-name">' + esc(modLabelOf(m)) + '</div>' +
+        '<div class="rg-bac-field"><label>Disposition dans le bac</label>' +
+          colsSel('rg-cols-' + esc(m.id), m.poolCols || 0) + '</div>' +
+        '<div class="rg-bac-field"><label>Couleur du bac (réserves de l’élève)</label>' +
+          colorSel('rg-color-' + esc(m.id), m.poolColor || '') + '</div>' +
+      '</div>';
+    App.modal.open({
+      title: 'Présentation des réserves',
+      html:
+        '<form id="grid-form" novalidate>' +
+          '<div class="field"><label for="gd-pools">Bacs par ligne dans les réserves</label>' +
+            '<select id="gd-pools">' + gridOptsLocal(l.poolsCols) + '</select></div>' +
+          (assoc.length
+            ? '<div class="rg-bacs">' + assoc.map(bacRow).join('') + '</div>'
+            : '<p class="hint">Aucun module « à associer » pour l’instant.</p>') +
+          '<p class="hint">Les <strong>réserves</strong> sont les bacs d’où l’élève pioche les éléments ; ' +
+            'la couleur teinte le fond du bac côté élève. Le plateau se règle avec ' +
+            'le bouton ⌗ de la zone « Plateau », les panneaux d\'information avec le ' +
+            'bouton ⚙ de chaque tiroir « Infos ».</p>' +
+          '<div class="form-actions">' +
+            '<button type="button" class="btn" data-close>Fermer</button>' +
+            '<button type="button" class="btn primary" id="gd-save">Appliquer</button>' +
+          '</div>' +
+        '</form>'
+    });
+    document.getElementById('gd-save').addEventListener('click', () => {
+      const c2 = cloneData(cfg());
+      c2.layout = Object.assign({}, c2.layout, {
+        poolsCols: gridNLocal(document.getElementById('gd-pools').value)
+      });
+      c2.modules = c2.modules.map((m) => {
+        if (m.role !== 'associate') return m;
+        const colsEl = document.getElementById('rg-cols-' + m.id);
+        const colEl = document.getElementById('rg-color-' + m.id);
+        if (!colsEl && !colEl) return m;
+        const out = Object.assign({}, m);
+        if (colsEl) {
+          const n = Number(colsEl.value);
+          if (n >= 1 && n <= 4) out.poolCols = n; else delete out.poolCols;
+        }
+        if (colEl) {
+          const col = String(colEl.value || '');
+          if (col) out.poolColor = col; else delete out.poolColor;
+        }
+        return out;
       });
       App.state.updateConfig(c2);
       App.modal.close();
@@ -218,6 +279,14 @@
       title: 'Présentation du panneau d\u2019information — ' + sideName,
       html:
         '<form id="info-panel-form" novalidate>' +
+          '<div class="field"><label for="ip-pos">Position des panneaux d\'information</label>' +
+            '<select id="ip-pos">' +
+              '<option value="board"' + (asideModeLocal(l) === 'board' ? ' selected' : '') + '>À gauche et à droite du plateau (défaut)</option>' +
+              '<option value="pools"' + (asideModeLocal(l) === 'pools' ? ' selected' : '') + '>À gauche et à droite des réserves</option>' +
+              '<option value="both"' + (asideModeLocal(l) === 'both' ? ' selected' : '') + '>Pleine hauteur — à côté des réserves et du plateau</option>' +
+            '</select>' +
+            '<div class="hint" style="margin-top:.3rem">La position est commune aux deux panneaux (gauche et droit).</div>' +
+          '</div>' +
           '<div class="field"><label for="ip-cols">Modules par ligne dans ce panneau</label>' +
             '<select id="ip-cols">' +
               '<option value="1"' + (!sideCols || sideCols <= 1 ? ' selected' : '') + '>Empilés — un par ligne (défaut)</option>' +
@@ -255,8 +324,12 @@
     document.getElementById('ip-save').addEventListener('click', () => {
       const n = Number(document.getElementById('ip-cols').value);
       const cols = (n === 2 || n === 3) ? n : 1;
+      const pos = document.getElementById('ip-pos').value;
       const c2 = cloneData(cfg());
-      c2.layout = Object.assign({}, c2.layout);
+      c2.layout = Object.assign({}, c2.layout, {
+        infosAside: pos,
+        infosBesidePools: pos === 'pools'
+      });
       if (side === 'right') c2.layout.infoColsRight = cols;
       else c2.layout.infoColsLeft = cols;
       App.state.updateConfig(c2);
@@ -264,9 +337,109 @@
     });
   }
 
+  /* =========================================================
+     VUE D'ENSEMBLE DES QUESTIONS (bouton ❓ de la maquette) :
+     toutes les questions de l'exercice, module par module, avec leur
+     barème, leur récompense et les questions propres à certaines lignes.
+     ========================================================= */
+  function qOvRewardsLabel(m) {
+    const r = m.qRewards || 'none';
+    if (r === 'correct') return 'r\u00e9compense si la r\u00e9ponse est juste';
+    if (r === 'answer') return 'r\u00e9compense d\u00e8s qu\u2019une r\u00e9ponse est donn\u00e9e';
+    return 'aucune r\u00e9compense';
+  }
+
+  function qOvQuestionHtml(q, i) {
+    const pts = App.utils.qMaxPoints(q);
+    const typeLbl = q.type === 'choice' ? 'Choix multiple' : 'R\u00e9ponse simple';
+    let expected;
+    if (q.type === 'choice') {
+      const opts = (q.options || []).filter((o) => o && App.utils.stripHtml(o.text || '').trim());
+      expected = opts.length
+        ? '<ul class="q-ov-opts">' + opts.map((o) =>
+            '<li>' + (o.correct ? '<strong class="q-ov-ok" title="Bonne r\u00e9ponse">\u2713</strong> '
+                                : '<span class="q-ov-no">\u2717</span> ') +
+            esc(App.utils.stripHtml(o.text)) + '</li>').join('') + '</ul>'
+        : '<span class="muted">(aucune proposition)</span>';
+    } else {
+      const exp = Array.isArray(q.expected) ? q.expected.join(' / ') : q.expected;
+      expected = (exp && String(exp).trim())
+        ? '<span class="muted">R\u00e9ponse attendue :</span> ' + esc(String(exp))
+        : '<span class="muted">(toute r\u00e9ponse est accept\u00e9e)</span>';
+    }
+    return '<div class="q-ov-q">' +
+        '<div class="q-ov-q-head">' +
+          '<span class="badge">Q' + (i + 1) + '</span>' +
+          '<span class="badge">' + typeLbl + '</span>' +
+          '<span class="badge">' + pts + ' pt' + (pts > 1 ? 's' : '') + '</span>' +
+        '</div>' +
+        '<div class="q-ov-q-body">' + (App.utils.stripHtml(q.html || '')
+          ? q.html : '<span class="muted">(sans \u00e9nonc\u00e9)</span>') + '</div>' +
+        '<div class="q-ov-q-expected">' + expected + '</div>' +
+      '</div>';
+  }
+
+  function openQuestionsOverview() {
+    const rows = App.state.rows();
+    const blocks = allMods().map((m) => {
+      const qs = App.utils.qNormalize(m);
+      const rowQs = rows.map((r, ri) => ({
+        r, ri,
+        list: (r.questions && Array.isArray(r.questions[m.id])) ? r.questions[m.id] : []
+      })).filter((x) => x.list.length);
+      const totalPts = qs.reduce((s, q) => s + App.utils.qMaxPoints(q), 0) +
+        rowQs.reduce((s, x) => s + x.list.reduce((ss, q) => ss + App.utils.qMaxPoints(q), 0), 0);
+      const head = '<div class="q-ov-head">' +
+          '<strong>' + esc(modLabelOf(m)) + '</strong>' +
+          '<span class="badge">' + (m.role === 'informative' ? 'informatif' : '\u00e0 associer') + '</span>' +
+          (totalPts ? '<span class="badge">bar\u00e8me : ' + totalPts + ' pt' + (totalPts > 1 ? 's' : '') + '</span>' : '') +
+          '<span class="badge" title="R\u00e9compense visuelle de ce module">' + esc(qOvRewardsLabel(m)) + '</span>' +
+          '<button type="button" class="btn small" data-ov-edit="' + esc(m.id) + '" title="Ouvre la fen\u00eatre du module, onglet Questions">\u270e Modifier</button>' +
+        '</div>';
+      const genHtml = qs.length
+        ? '<div class="q-ov-gen">' +
+            '<div class="q-ov-sub">Questions g\u00e9n\u00e9rales — pos\u00e9es pour tous les \u00e9l\u00e9ments du module (une seule fois au score)</div>' +
+            qs.map((q, i) => qOvQuestionHtml(q, i)).join('') + '</div>'
+        : '';
+      const rowHtml = rowQs.map((x) =>
+        '<div class="q-ov-row">' +
+          '<div class="q-ov-sub">Questions propres \u00e0 la ligne ' + (x.ri + 1) +
+            ' \u2014 \u00e9l\u00e9ment \u00ab ' + esc(String((x.r.cells && x.r.cells[m.id] != null)
+              ? (App.schema.Types[m.kind] && App.schema.Types[m.kind].summary
+                  ? App.schema.Types[m.kind].summary(x.r.cells[m.id]) : x.r.cells[m.id]) || ('ligne ' + (x.ri + 1))
+              : ('ligne ' + (x.ri + 1))) ) + ' \u00bb (remplacent les questions g\u00e9n\u00e9rales pour cet \u00e9l\u00e9ment)</div>' +
+          x.list.map((q, i) => qOvQuestionHtml(q, i)).join('') +
+        '</div>').join('');
+      const empty = (!qs.length && !rowQs.length)
+        ? '<div class="muted">Aucune question pour ce module — l\u2019onglet \u00ab Questions \u00bb permet d\u2019en ajouter ; ' +
+          'l\u2019\u00e9diteur de lignes permet des questions propres \u00e0 chaque \u00e9l\u00e9ment.</div>'
+        : '';
+      return '<div class="q-ov-module">' + head + genHtml + rowHtml + empty + '</div>';
+    }).join('');
+    const withQ = allMods().filter((m) => App.utils.qNormalize(m).length ||
+      rows.some((r) => r.questions && Array.isArray(r.questions[m.id]) && r.questions[m.id].length)).length;
+    App.modal.open({
+      title: 'Questions de l\u2019exercice \u2014 ' +
+        (withQ ? withQ + ' module' + (withQ > 1 ? 's' : '') + ' sur ' + allMods().length : 'aucune question'),
+      html:
+        '<div class="q-overview">' +
+          '<p class="hint">C\u2019est ici que l\u2019\u00e9l\u00e8ve rencontre les questions : un bouton ' +
+            '\u00ab Question(s) \u00bb pulsant dans la fen\u00eatre de visualisation de chaque \u00e9l\u00e9ment concern\u00e9 ' +
+            '(et dans celle des modules d\u2019information). Les r\u00e9ponses de l\u2019\u00e9l\u00e8ve arrivent dans ' +
+            'le fichier \u00ab R\u00e9sultats \u00e9l\u00e8ves \u00bb.</p>' +
+          (blocks || '<p class="hint">Aucun module pour l\u2019instant.</p>') +
+        '</div>'
+    });
+    [...document.querySelectorAll('[data-ov-edit]')].forEach((btn) => {
+      btn.addEventListener('click', () => startEditModule(btn.dataset.ovEdit));
+    });
+  }
+
   T.openTextDialog = openTextDialog;
-  T.openGridDialog = openGridDialog;
+  T.openBoardGridDialog = openBoardGridDialog;
+  T.openReserveGridDialog = openReserveGridDialog;
   T.openInfoPanelDialog = openInfoPanelDialog;
+  T.openQuestionsOverview = openQuestionsOverview;
 
   T.mount = function (container) {
     root = container;
@@ -473,10 +646,13 @@
        d'organisation du panneau (présentation du pool) partent dans le bouton
        ⚙ du tiroir « Infos » de la maquette, et le contenu du panneau se voit
        en ouvrant simplement le tiroir. */
+    /* Les options de présentation du bac (disposition des éléments, couleur)
+       ne figurent plus ici : elles sont dans la fenêtre ⌗ « Présentation des
+       réserves » de la maquette. La fenêtre d'un module ne garde que ses
+       options propres (Module / Contenu du pool / Questions). */
     const tabHtml = '<div class="modal-tabs" id="mf-tabs" role="tablist">' +
       '<button type="button" class="modal-tab is-active" data-tab="module">Module</button>' +
       (isInfo ? '' :
-        '<button type="button" class="modal-tab" data-tab="present">Présentation</button>' +
         '<button type="button" class="modal-tab" data-tab="contents">Contenu du pool</button>') +
       '<button type="button" class="modal-tab" data-tab="questions">Questions</button>' +
       '</div>';
@@ -528,26 +704,7 @@
         </div>` : ''}
       ${revealBlock}
       ${lockBlock}
-      </div>
-      ${isInfo ? '' : `<div class="modal-tabpane" data-pane="present" hidden>
-      <div class="field">
-        <label>Éléments par ligne dans le bac (réserves)</label>
-        <select id="mf-poolcols">
-          <option value="" ${!(m&&m.poolCols)?'selected':''}>Auto — ils remplissent la largeur du bac</option>
-          ${[1,2,3,4].map((n) => '<option value="' + n + '" ' + (m && m.poolCols === n ? 'selected' : '') + '>' + n + ' par ligne (contenu adapté)</option>').join('')}
-        </select>
-        <div class="mf-grid-preview" id="mf-grid-preview" title="Aperçu de la disposition dans le bac"></div>
-        <div class="hint" style="margin-top:.3rem">Miniature indicative : la disposition réelle dépend aussi
-          de la largeur du bac et des largeurs réglées dans la maquette.</div>
-      </div>
-      <div class="field">
-        <label>Couleur de fond du bac (réserves de l'élève)</label>
-        <div class="inline" style="gap:.5rem; align-items:center">
-          <input id="mf-poolcolor" type="color" value="${esc((m && m.poolColor) || '#ffffff')}" style="width:2.4rem; height:1.6rem; padding:0">
-          <button type="button" class="btn" id="mf-poolcolor-clear" title="Revenir à la couleur par défaut (aucune teinte)">Par défaut</button>
-        </div>
-      </div>
-      <div class="field" id="mf-pooltitle-row">
+      ${isInfo ? '' : `<div class="field" id="mf-pooltitle-row">
           <label class="inline" style="gap:.45rem">
             <input id="mf-pooltitle" type="checkbox" ${m && m.kind === 'richtext' && m.poolTitleOnly ? 'checked' : ''}>
             N'afficher que le titre dans les réserves de l'élève — pour un module
@@ -561,17 +718,11 @@
           <span class="hint">Sans cette coche, les éléments des réserves restent
             neutres. La couleur de l'étiquette, elle, colore toujours le bandeau
             de la fenêtre de lecture — jamais le texte des réserves (un titre
-            surligné reste lisible).</span>
-        </div>
-      ${isInfo ? `<div class="field">
-          <label>Affichage du panneau d'information</label>
-          <select id="mf-infomode">
-            <option value="full" ${(m && m.infoMode !== 'title') ? 'selected' : ''}>Tout le contenu, déplié dans le panneau</option>
-            <option value="title" ${(m && m.infoMode === 'title') ? 'selected' : ''}>Seulement le titre — un clic ouvre la fenêtre du contenu</option>
-          </select>
-        </div>
-        <p class="hint">Contenu informatif : un seul contenu, indépendant des lignes, édité avec le bouton \ud83d\udcdd du bloc dans la maquette.</p>` : ''}
-      </div>`}
+            surligné reste lisible). La disposition des éléments dans le bac et
+            la couleur du bac se règlent dans la fenêtre ⌗ « Présentation des
+            réserves » de la maquette.</span>
+        </div>`}
+      </div>
       ${isInfo ? '' : `<div class="modal-tabpane" data-pane="contents" hidden>
         ${overviewHtml}
       </div>`}
@@ -789,7 +940,7 @@
        (barre d'outils, couleurs, images) s'y appliquent tels quels. */
     bindFieldEvents(document.getElementById('module-form'));
     bindQuestions('mf');
-    /* Navigation entre onglets (Module / Présentation / Contenu du pool / Questions). */
+    /* Navigation entre onglets (Module / Contenu du pool / Questions). */
     const tabs = document.getElementById('mf-tabs');
     if (tabs) tabs.addEventListener('click', (e) => {
       const b = e.target.closest('.modal-tab');
@@ -816,35 +967,11 @@
     };
     if (roleSel) roleSel.addEventListener('change', syncClickable);
     syncClickable();
-    /* Miniature de la disposition (onglet Présentation) : mise à jour en direct. */
-    const colsSel = document.getElementById('mf-poolcols');
-    if (colsSel) colsSel.addEventListener('change', renderGridPreview);
-    renderGridPreview();
-    /* Couleur de fond du bac : bouton « Par défaut » = blanc, aucune teinte. */
-    const pcClear = document.getElementById('mf-poolcolor-clear');
-    if (pcClear) pcClear.addEventListener('click', () => {
-      const pc = document.getElementById('mf-poolcolor');
-      if (pc) pc.value = '#ffffff';
-    });
   }
 
-  /* Miniature de l'onglet Présentation : montre la disposition des éléments
-     du bac selon le choix « éléments par ligne » (Auto / 1 à 4). */
-  function renderGridPreview() {
-    const box = document.getElementById('mf-grid-preview');
-    const sel = document.getElementById('mf-poolcols');
-    if (!box || !sel) return;
-    const me = editingModuleId;
-    const assoc = allMods().filter((x) => x.role === 'associate' && (!me || x.id !== me));
-    const n = Number(sel.value) || 0;
-    const cells = assoc.map((mm) => ({ label: mm.label || mm.id, self: false }));
-    cells.push({ label: 'Ce module', self: true });
-    box.classList.toggle('is-grid', n >= 1 && cells.length > 1);
-    box.style.gridTemplateColumns = n >= 1 ? 'repeat(' + n + ', 1fr)' : '';
-    box.innerHTML = cells.map((c) =>
-      '<span class="mf-grid-box' + (c.self ? ' is-self' : '') + '" title="' + esc(c.label) + '">' +
-      esc(c.label) + '</span>').join('');
-  }
+  /* La miniature de disposition (ex-onglet « Présentation ») vit désormais
+     dans la fenêtre ⌗ « Présentation des réserves » (openReserveGridDialog)
+     et dans les fenêtres ⚙ des panneaux d'information. */
 
   function hideModuleForm() {
     App.modal.close();
@@ -909,8 +1036,6 @@
       id = id + '-' + n;
     }
 
-    const poolColsEl = document.getElementById('mf-poolcols');
-    const poolColsRaw = poolColsEl ? poolColsEl.value : '';
     const clickableEl = document.getElementById('mf-clickable');
     const revealChecked = [...document.querySelectorAll('input[data-reveal-row]:checked')]
       .map((x) => x.dataset.revealRow);
@@ -920,16 +1045,13 @@
     const pwOnEl = document.getElementById('mf-pw-on');
     const pwEl = document.getElementById('mf-password');
     const password = (pwOnEl && pwOnEl.checked && pwEl) ? pwEl.value.trim() : '';
-    /* Couleur de fond du bac (onglet Présentation) : '' = pas de teinte.
-       Appliquée côte élève via --pool-color ; le bouton 🎨 des réserves
-       disparaît de la maquette — c'est ici qu'on la règle désormais. */
-    const poolColorEl = document.getElementById('mf-poolcolor');
-    const poolColorRaw = poolColorEl ? String(poolColorEl.value || '').trim().toLowerCase() : '';
-    /* Blanc = aucune teinte (fond par défaut déjà blanc) */
-    const poolColor = (poolColorRaw && poolColorRaw !== '#ffffff') ? poolColorRaw : '';
+    /* Disposition dans le bac et couleur du bac : réglées dans la fenêtre ⌗
+       « Présentation des réserves » de la maquette — on les conserve telles
+       quelles ici (la fenêtre d'un module ne propose plus ces options). */
+    const prev = (!isNew && c.modules.find((x) => x.id === editingModuleId)) || null;
     const payload = { id, label, kind, role, unlockAfter,
-      poolCols: poolColsRaw ? Number(poolColsRaw) : null,
-      poolColor: role === 'associate' ? poolColor : '',
+      poolCols: (prev && prev.poolCols) || null,
+      poolColor: role === 'associate' ? ((prev && prev.poolColor) || '') : '',
       poolTitleOnly: kind === 'richtext' && !!(poolTitleEl && poolTitleEl.checked),
       poolTitleStyle: kind === 'richtext' &&
         !!(document.getElementById('mf-pooltitlestyle') && document.getElementById('mf-pooltitlestyle').checked),

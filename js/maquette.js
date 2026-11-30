@@ -260,6 +260,8 @@
       <div class="panel-head">
         <h2>Maquette de l'exercice</h2>
         <div class="tools">
+          <button type="button" class="btn small" id="mq-questions-btn"
+                  title="Voir toutes les questions de l'exercice et les modules auxquels elles sont rattachées">❓ Questions</button>
           <button type="button" class="btn small" id="mq-reset-style">Style par défaut</button>
           <span id="mq-status" class="mq-status" role="status" aria-live="polite"></span>
         </div>
@@ -268,8 +270,9 @@
         Tout se pilote ici : glissez les modules pour les déplacer ou les réordonner,
         ajoutez-en avec le bouton <strong>＋</strong> de chaque zone, éditez/visualisez/supprimez
         avec <strong>✎ 📄 🗑</strong> au survol des blocs, modifiez le titre, la consigne
-        et la grille avec les boutons <strong>✎</strong> et <strong>⌗</strong> de l'aperçu, et mélangez
-        les lignes avec <strong>🔀</strong> (espace « Ordre des lignes »). Les couleurs,
+        et les grilles avec les deux boutons <strong>⌗</strong> (un pour le plateau,
+        un pour les réserves), voyez toutes les questions avec <strong>❓ Questions</strong>,
+        et mélangez les lignes avec <strong>🔀</strong> (espace « Ordre des lignes »). Les couleurs,
         la taille du texte et les coins se règlent dans le cadre « Style général » ;
         chaque police se choisit dans sa fenêtre d'édition (titre, consigne, contenus).
         Chaque réglage est
@@ -290,6 +293,10 @@
     root.addEventListener('change', onFieldInput);
     root.addEventListener('click', onClick);
     root.addEventListener('dblclick', onDblClick);
+    const qBtn = root.querySelector('#mq-questions-btn');
+    if (qBtn) qBtn.addEventListener('click', () => {
+      if (App.teacher && App.teacher.openQuestionsOverview) App.teacher.openQuestionsOverview();
+    });
     bindScoreBar();
     syncScoreBar();
 
@@ -416,7 +423,8 @@
       e.stopPropagation();
       const k = dlg.dataset.mqDialog;
       if (!App.teacher) return;
-      if (k === 'grid') App.teacher.openGridDialog();
+      if (k === 'gridboard') App.teacher.openBoardGridDialog();
+      else if (k === 'gridpools') App.teacher.openReserveGridDialog();
       else if (k === 'infopanel') App.teacher.openInfoPanelDialog(dlg.dataset.mqZone);
       else App.teacher.openTextDialog(k);
       return;
@@ -484,8 +492,14 @@
     '<button type="button" class="mq-edit" data-mq-dialog="' + kind + '" title="' + label + '">✎</button>';
   const SHUFFLE_BTN = '<button type="button" class="mq-edit" data-mq-shuffle ' +
     'title="Mélanger les lignes (ordre aléatoire)">🔀</button>';
-  const GRID_BTN = '<button type="button" class="mq-edit" data-mq-dialog="grid" ' +
-    'title="Grille : modules par ligne (plateau et réserves)">⌗</button>';
+  /* Deux boutons ⌗ distincts : celui du plateau règle la disposition du
+     plateau, celui des réserves la présentation des réserves (bacs par
+     ligne, disposition et couleur de chaque bac). Les panneaux d'info ont
+     leurs propres boutons ⚙ (tiroirs « Infos »). */
+  const GRID_BOARD_BTN = '<button type="button" class="mq-edit" data-mq-dialog="gridboard" ' +
+    'title="Grille du plateau : modules par ligne">⌗</button>';
+  const GRID_POOLS_BTN = '<button type="button" class="mq-edit" data-mq-dialog="gridpools" ' +
+    'title="Présentation des réserves : bacs par ligne, disposition dans chaque bac, couleur">⌗</button>';
 
   /* Bloc d'un module du plateau ou d'une zone latérale/masquée.
      Les boutons ✎ 📝 📄 🗑 ne restent que dans les zones latérales (tiroirs)
@@ -671,7 +685,7 @@
           '<div class="mq-mrow">' + g.map((m) => moduleChip(m, true)).join(RESIZER) + '</div>').join('')
       : assoc.map((m) => moduleChip(m, true)).join(RESIZER);
     const poolsZone = (name, side) => zoneHtml(name, 'Réserves',
-      draft.poolsSide === side ? poolsChip : '', 'mq-pools', '', GRID_BTN);
+      draft.poolsSide === side ? poolsChip : '', 'mq-pools', '', GRID_POOLS_BTN);
 
     /* Panneaux d'information : à côté du plateau (défaut), à côté des
        réserves, ou pleine hauteur (encadrent les réserves ET le plateau) —
@@ -681,7 +695,7 @@
     const leftZone = sideDrawerHtml('left', 'Infos');
     const rightZone = sideDrawerHtml('right', 'Infos');
     const columnsZone = zoneHtml('columns', 'Plateau — colonnes à associer (dans l\'ordre)',
-      boardInner, 'mq-board', '', GRID_BTN);
+      boardInner, 'mq-board', '', GRID_BOARD_BTN);
     /* Quand les tiroirs n'entourent pas le plateau (mode « à côté des
        réserves »), on aligne quand même le plateau sur la bande centrale
        (classe utilisée par le CSS) pour que réserves et plateau aient la

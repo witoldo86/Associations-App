@@ -1764,3 +1764,38 @@ body.student-mode #s-pools-zone .pool-col.is-expanded .item-image img{
 #q-form .q-opt:hover{ background:#f1f5f9; }
 /* Point d'interrogation sur les blocs de la maquette (côté prof). */
 .mq-chip .badge[title*="questions"]{ cursor:help; }
+
+/* Fenêtre ⌗ « Présentation des réserves » : une rangée lisible par bac. */
+.rg-bacs{ display:flex; flex-direction:column; gap:.6rem; margin:.4rem 0 .8rem; }
+.rg-bac{
+  display:grid; grid-template-columns:minmax(8rem,1fr) 1.4fr 1.2fr;
+  gap:.6rem .9rem; align-items:end;
+  padding:.55rem .7rem; border:1px solid #e2e8f0; border-radius:10px;
+  background:#f8fafc;
+}
+.rg-bac-name{ font-weight:600; align-self:center; overflow:hidden;
+  text-overflow:ellipsis; white-space:nowrap; }
+.rg-bac-field label{ display:block; font-size:.78rem; color:#64748b; margin-bottom:.15rem; }
+.rg-bac-field select{ width:100%; }
+@media (max-width: 720px){
+  .rg-bac{ grid-template-columns:1fr; }
+}
+
+/* Vue d'ensemble des questions (bouton ❓ de la maquette). */
+.q-overview .q-ov-module{
+  border:1px solid #e2e8f0; border-radius:12px; padding:.7rem .9rem;
+  margin-bottom:.8rem; background:#fff;
+}
+.q-ov-head{ display:flex; flex-wrap:wrap; align-items:center; gap:.4rem; margin-bottom:.5rem; }
+.q-ov-head strong{ margin-right:.2rem; }
+.q-ov-head .btn{ margin-left:auto; }
+.q-ov-sub{ font-size:.8rem; color:#64748b; margin:.5rem 0 .3rem; }
+.q-ov-q{
+  border:1px solid #e2e8f0; border-radius:10px; padding:.5rem .7rem; margin-bottom:.45rem;
+}
+.q-ov-q-head{ display:flex; gap:.35rem; margin-bottom:.3rem; }
+.q-ov-q-body{ margin-bottom:.25rem; }
+.q-ov-opts{ list-style:none; margin:.2rem 0 0; padding:0; }
+.q-ov-opts li{ padding:.1rem 0; }
+.q-ov-ok{ color:#16a34a; }
+.q-ov-no{ color:#cbd5e1; }
