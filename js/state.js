@@ -11,7 +11,18 @@
       if (!this.data.config) this.data.config = App.schema.defaultConfig();
       if (!Array.isArray(this.data.rows)) this.data.rows = [];
       this._normalize();
+      // Au démarrage, toujours atterrir sur le tableau 1 : le tableau
+      // affiché n'est qu'un état de consultation, pas quelque chose à
+      // mémoriser d'une ouverture à l'autre. On CHARGE le tableau 1 dans
+      // le miroir (et non l'inverse : _syncCurrent recopie le miroir
+      // vers tables[] et écraserait le tableau 1 avec le dernier consulté).
+      this.data.tableIndex = 0;
       this._ensureTables();
+      const t0 = this.data.tables[0];
+      if (t0) {
+        if (t0.config) this.data.config = t0.config;
+        if (Array.isArray(t0.rows)) this.data.rows = t0.rows;
+      }
       this._syncCurrent();
       // Si une hydratation média est possible, l'écriture initiale peut
       // encore contenir des fichiers intégrés : on ne showAlert pas tout de suite.
