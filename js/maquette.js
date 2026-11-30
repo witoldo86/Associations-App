@@ -312,6 +312,14 @@
     });
 
     App.state.onChange(() => {
+      /* Pendant un redimensionnement (ou un glisser effectif), on ne
+         reconstruit PAS le brouillon : les largeurs en cours d'ajustement
+         vivent dans les objets du brouillon, et une reconstruction ici les
+         ferait revenir aux anciennes valeurs (« les tailles se remettent
+         comme elles étaient »). Un enregistrement programmé peut très bien
+         aboutir en plein glissement : il commit l'état courant du brouillon,
+         et le commit final (au relâchement) réconcilie tout. */
+      if (rz || (drag && drag.dragging)) return;
       if (applyTimer) { clearTimeout(applyTimer); applyTimer = null; }
       draft = fromState();
       syncControls();
@@ -441,6 +449,19 @@
       if (z) { drawerOpen[z] = !drawerOpen[z]; renderPreview(); }
       return;
     }
+    const eq = e.target.closest('[data-mq-eq]');
+    if (eq) {
+      e.preventDefault();
+      e.stopPropagation();
+      draft.modules.forEach((m) => {
+        if (m.role !== 'associate') return;
+        if (eq.dataset.mqEq === 'pools') m.poolSpan = 1;
+        else m.span = 1;
+      });
+      renderPreview();
+      scheduleApply();
+      return;
+    }
     const sh = e.target.closest('[data-mq-shuffle]');
     if (sh) {
       e.preventDefault();
@@ -531,6 +552,12 @@
     'title="Grille du plateau : modules par ligne">⌗</button>';
   const GRID_POOLS_BTN = '<button type="button" class="mq-edit" data-mq-dialog="gridpools" ' +
     'title="Présentation des réserves : bacs par ligne, disposition dans chaque bac, couleur">⌗</button>';
+  /* Boutons ⇔ : remettre une répartition homogène (toutes les largeurs
+     égales sur chaque ligne) — pour le plateau ou pour les bacs. */
+  const EQ_BOARD_BTN = '<button type="button" class="mq-edit" data-mq-eq="board" ' +
+    'title="Égaliser les largeurs du plateau (répartition homogène)">⇔</button>';
+  const EQ_POOLS_BTN = '<button type="button" class="mq-edit" data-mq-eq="pools" ' +
+    'title="Égaliser les bacs des réserves (répartition homogène)">⇔</button>';
 
   /* Bloc d'un module du plateau ou d'une zone latérale/masquée.
      Les boutons ✎ 📝 📄 🗑 apparaissent au survol PARTOUT (plateau, réserves,
@@ -757,7 +784,7 @@
           '<div class="mq-mrow">' + g.map((m) => moduleChip(m, true)).join(RESIZER) + '</div>').join('')
       : assoc.map((m) => moduleChip(m, true)).join(RESIZER);
     const poolsZone = (name, side) => zoneHtml(name, 'Réserves',
-      draft.poolsSide === side ? poolsChip : '', 'mq-pools', '', GRID_POOLS_BTN);
+      draft.poolsSide === side ? poolsChip : '', 'mq-pools', '', GRID_POOLS_BTN + EQ_POOLS_BTN);
 
     /* Panneaux d'information : position FIXE — ils vivent dans les marges
        latérales (200 px), en pleine hauteur, chez le prof comme chez
@@ -766,7 +793,7 @@
     const leftZone = sideDrawerHtml('left', 'Infos');
     const rightZone = sideDrawerHtml('right', 'Infos');
     const columnsZone = zoneHtml('columns', 'Plateau — colonnes à associer (dans l\'ordre)',
-      boardInner, 'mq-board', '', GRID_BOARD_BTN);
+      boardInner, 'mq-board', '', GRID_BOARD_BTN + EQ_BOARD_BTN);
     /* Quand les tiroirs n'entourent pas le plateau (mode « à côté des
        réserves »), on aligne quand même le plateau sur la bande centrale
        (classe utilisée par le CSS) pour que réserves et plateau aient la
@@ -888,6 +915,7 @@
     const rr = right.getBoundingClientRect();
     rz = {
       chips: [left, right], mods, wKey,
+      sep,
       spans: widths,
       pxPerSpan: (lr.width + rr.width) / (widths[0] + widths[1]),
       grid: (isPools && sep.parentNode.classList &&
@@ -908,11 +936,23 @@
     let a = clampSpan(rz.spans[0] + delta);
     a = Math.min(a, Math.max(0.5, pair - 0.5));
     let b = clampSpan(pair - a);
+    /* Aimant « largeurs égales » : quand les deux voisins arrivent à
+       quelques pour-cent l'une de l'autre, on accroche exactement la même
+       taille et on signale l'égalité (poignée en vert + liseré des blocs). */
+    const eps = Math.max(0.08, pair * 0.04);
+    const half = pair / 2;
+    rz.snap = (Math.abs(a - b) <= eps && half >= 0.5 && half <= 3);
+    if (rz.snap) { a = half; b = half; }
     rz.mods[0][rz.wKey] = a;
     rz.mods[1][rz.wKey] = b;
     if (rz.chips[0]) rz.chips[0].style.flexGrow = a;
     if (rz.chips[1]) rz.chips[1].style.flexGrow = b;
     if (rz.grid) syncMiniTemplate(rz.grid);
+    if (rz.sep) {
+      rz.sep.classList.toggle('is-snap', !!rz.snap);
+      rz.sep.title = rz.snap ? 'Largeurs égales' : '';
+    }
+    rz.chips.forEach((c) => c && c.classList.toggle('mq-snap', !!rz.snap));
   }
 
   /* Reconstruit le gabarit de la mini-grille des réserves après un changement de largeur. */
@@ -928,6 +968,10 @@
     window.removeEventListener('pointermove', onResizeMove);
     window.removeEventListener('pointerup', onResizeEnd);
     window.removeEventListener('pointercancel', onResizeEnd);
+    if (rz) {
+      if (rz.sep) { rz.sep.classList.remove('is-snap'); rz.sep.title = ''; }
+      (rz.chips || []).forEach((c) => c && c.classList.remove('mq-snap'));
+    }
     rz = null;
     scheduleApply();
   }

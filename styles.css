@@ -1884,3 +1884,19 @@ body.student-mode #s-pools-zone .pool-col.is-expanded .item-image img{
 .tr-frame{ width:100%; height:60vh; border:1px solid #cbd5e1; border-radius:10px; background:#fff; }
 .tr-frame-link{ text-align:center; margin:.5rem 0 0; }
 .tr-step-body{ margin-bottom:.5rem; }
+
+/* =========================================================
+   Aimant « largeurs égales » (maquette) : pendant le
+   redimensionnement, quand les deux blocs voisins atteignent
+   exactement la même largeur, la poignée passe en vert avec un
+   badge « = » et les deux blocs sont cerclés — repère visuel de
+   l'égalité (l'accrochage magnétique fait le reste).
+   ========================================================= */
+.mq-resizer.is-snap{ background:#16a34a; position:relative; }
+.mq-resizer.is-snap::after{
+  content:'='; position:absolute; left:50%; top:50%;
+  transform:translate(-50%,-50%);
+  background:#16a34a; color:#fff; font-weight:700; font-size:11px;
+  line-height:1; padding:2px 3px; border-radius:8px; pointer-events:none;
+}
+.mq-chip.mq-snap, .mq-mini.mq-snap{ outline:2px solid #16a34a; outline-offset:-2px; }
