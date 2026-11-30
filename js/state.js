@@ -11,6 +11,8 @@
       if (!this.data.config) this.data.config = App.schema.defaultConfig();
       if (!Array.isArray(this.data.rows)) this.data.rows = [];
       this._normalize();
+      this._ensureTables();
+      this._syncCurrent();
       // Si une hydratation média est possible, l'écriture initiale peut
       // encore contenir des fichiers intégrés : on ne showAlert pas tout de suite.
       const saved = this.persist(this._canHydrate() ? { quiet: true } : null);
@@ -134,6 +136,45 @@
         if (!Object.keys(r.questions).length) delete r.questions;
       });
 
+      // Étapes de transition (enchaînements de tableaux) : pseudo-modules
+      // HORS config — type connu, données coercées, questions assainies.
+      const sanQuestion = (q) => {
+        q.html = App.utils.sanitizeRich(String(q.html || ''));
+        q.type = q.type === 'choice' ? 'choice' : 'simple';
+        q.expected = q.expected != null ? String(q.expected) : '';
+        q.points = Math.max(0, Number(q.points) || 1);
+        if (Array.isArray(q.options)) {
+          q.options = q.options.map((o) => ({
+            text: (o && o.text != null) ? String(o.text) : '',
+            correct: !!(o && o.correct)
+          }));
+        } else q.options = [];
+      };
+      const TR_KINDS = ['image', 'audio', 'video', 'richtext', 'url'];
+      if (!Array.isArray(this.data.transitions)) this.data.transitions = [];
+      this.data.transitions = this.data.transitions.map((list) => (!Array.isArray(list) ? [] :
+        list.filter((s) => s && typeof s === 'object' && TR_KINDS.indexOf(s.kind) !== -1)
+            .map((s) => {
+              const type = App.schema.Types[s.kind];
+              const st = {
+                id: String(s.id || App.utils.uid('st')),
+                kind: s.kind,
+                role: 'transition',
+                label: String(s.label || ''),
+                data: type.validate(s.data) ? s.data : type.createEmpty()
+              };
+              if (st.data && typeof st.data === 'object' && typeof st.data.html === 'string') {
+                st.data.html = App.utils.sanitizeRich(st.data.html);
+              }
+              if (Array.isArray(s.questions)) {
+                st.questions = s.questions.filter((q) => q && typeof q === 'object');
+                st.questions.forEach(sanQuestion);
+                if (!st.questions.length) delete st.questions;
+              }
+              st.qRewards = ['correct', 'answer', 'none'].indexOf(s.qRewards) !== -1 ? s.qRewards : 'correct';
+              return st;
+            })));
+
       // Textes enrichis : cartels, plus les présentations des son/vidéo/page web
       const rich = cfg.modules.filter((m) =>
         m.kind === 'richtext' || m.kind === 'audio' || m.kind === 'video' || m.kind === 'url');
@@ -170,7 +211,123 @@
       this.emit();
       return res.ok;
     },
-    _touch() { this.data.updated = Date.now(); },
+    /* --- Enchaînements de tableaux -------------------------------------
+       data.tables = [{config, rows}, …] ; data.tableIndex = tableau courant ;
+       data.transitions = [ [étapes], … ] — transitions[b] = écrans entre le
+       tableau b et le tableau b+1. MIROIR : data.config / data.rows restent
+       LE tableau courant — tous les lecteurs existants restent inchangés. */
+    _ensureTables() {
+      const d = this.data;
+      if (!Array.isArray(d.tables) || !d.tables.length) {
+        d.tables = [{ config: d.config, rows: d.rows }];
+        d.tableIndex = 0;
+      }
+      if (!Array.isArray(d.transitions)) d.transitions = [];
+      const n = d.tables.length;
+      d.tableIndex = Math.max(0, Math.min(Math.floor(Number(d.tableIndex)) || 0, n - 1));
+      while (d.transitions.length < n - 1) d.transitions.push([]);
+      if (d.transitions.length > n - 1) d.transitions.length = n - 1;
+    },
+    /* Le tableau courant est reflété dans data.tables (même référence). */
+    _syncCurrent() {
+      const d = this.data;
+      const i = Math.max(0, Math.min(Math.floor(Number(d.tableIndex)) || 0, d.tables.length - 1));
+      const t = d.tables[i];
+      if (t) { t.config = d.config; t.rows = d.rows; }
+    },
+    _touch() {
+      this._ensureTables();
+      this._syncCurrent();
+      this.data.updated = Date.now();
+    },
+    tables()     { this._ensureTables(); return this.data.tables; },
+    tableIndex() { this._ensureTables(); return Math.max(0, Math.min(Math.floor(Number(this.data.tableIndex)) || 0, this.data.tables.length - 1)); },
+    tableCount() { return this.tables().length; },
+    tableTitle(i) {
+      const t = this.tables()[i];
+      return (t && t.config && t.config.title && String(t.config.title).trim()) || ('Tableau ' + (i + 1));
+    },
+    /* Charge le tableau i dans data.config / data.rows (miroir) :
+       _normalize + _touch + persist → emit → l'élève repart à zéro (S.reset). */
+    switchTable(i) {
+      this._ensureTables();
+      this._syncCurrent();
+      const idx = Math.max(0, Math.min(Math.floor(Number(i)) || 0, this.data.tables.length - 1));
+      if (idx === this.tableIndex()) return;
+      this.data.tableIndex = idx;
+      const t = this.data.tables[idx];
+      this.data.config = (t && t.config) || App.schema.defaultConfig();
+      this.data.rows = (t && Array.isArray(t.rows)) ? t.rows : [];
+      this._normalize();
+      this._touch();
+      this.persist();
+    },
+    addTable() {
+      this._ensureTables();
+      this._syncCurrent();
+      this.data.tables.push({ config: App.schema.defaultConfig(), rows: [] });
+      this.switchTable(this.data.tables.length - 1);
+    },
+    removeTable(i) {
+      this._ensureTables();
+      this._syncCurrent();
+      if (this.data.tables.length <= 1) return;   // toujours au moins un tableau
+      const idx = Math.max(0, Math.min(Math.floor(Number(i)) || 0, this.data.tables.length - 1));
+      const wasCurrent = idx === this.tableIndex();
+      this.data.tables.splice(idx, 1);
+      /* Transitions : celle qui précédait le tableau supprimé est conservée
+         (entre son voisin de gauche et le suivant) ; les autres glissent. */
+      const old = this.data.transitions.slice();
+      const next = [];
+      for (let j = 0; j < this.data.tables.length - 1; j++) {
+        next.push((j === idx - 1 && idx > 0)
+          ? (old[idx - 1] || [])
+          : (old[j >= idx - 1 ? j + 1 : j] || []));
+      }
+      this.data.transitions = next;
+      const newIdx = wasCurrent
+        ? Math.max(0, idx - 1)
+        : (idx < this.data.tableIndex ? this.data.tableIndex - 1 : this.data.tableIndex);
+      this.data.tableIndex = Math.min(newIdx, this.data.tables.length - 1);
+      const t = this.data.tables[this.data.tableIndex];
+      this.data.config = (t && t.config) || App.schema.defaultConfig();
+      this.data.rows = (t && Array.isArray(t.rows)) ? t.rows : [];
+      this._normalize();
+      this._touch();
+      this.persist();
+    },
+    /* Déplacer un tableau : l'échange de deux tableaux voisins préserve les
+       transitions (chaque étape suit toujours SON tableau) — on permute
+       simplement les deux frontières extérieures. */
+    moveTable(i, dir) {
+      this._ensureTables();
+      this._syncCurrent();
+      const n = this.data.tables.length;
+      const a = Math.floor(Number(i)) || 0;
+      const b = a + (Number(dir) < 0 ? -1 : 1);
+      if (a < 0 || a >= n || b < 0 || b >= n || Math.abs(b - a) !== 1) return;
+      const tr = this.data.transitions;
+      const lo = Math.min(a, b), hi = lo + 1;
+      if (tr[lo] && tr[hi]) { const tmp = tr[lo]; tr[lo] = tr[hi]; tr[hi] = tmp; }
+      const ts = this.data.tables;
+      const tmpT = ts[a]; ts[a] = ts[b]; ts[b] = tmpT;
+      /* Le tableau courant suit son déplacement (sinon le miroir
+         _syncCurrent écraserait le mauvais élément). */
+      if (this.data.tableIndex === a) this.data.tableIndex = b;
+      else if (this.data.tableIndex === b) this.data.tableIndex = a;
+      this._touch();
+      this.persist();
+    },
+    /* Étapes de transition entre le tableau b et le tableau b+1. */
+    setTransition(b, steps) {
+      this._ensureTables();
+      this._syncCurrent();
+      const idx = Math.max(0, Math.min(Math.floor(Number(b)) || 0, this.data.transitions.length - 1));
+      this.data.transitions[idx] = (Array.isArray(steps) ? steps : []).slice();
+      this._normalize();   // assainit les étapes (type, données, questions)
+      this._touch();
+      this.persist();
+    },
 
     /* --- Config --- */
     config()          { return this.data.config; },

@@ -201,6 +201,18 @@
             ops.push({ rec, cell: v });
           });
         });
+        /* Étapes de transition (enchaînements de tableaux) : même rangement. */
+        (Array.isArray(data.transitions) ? data.transitions : []).forEach((list) => {
+          (list || []).forEach((st) => {
+            const v = st && st.data;
+            if (!v || typeof v !== 'object' || typeof v.src !== 'string') return;
+            if (v.src.indexOf('data:') !== 0 || v.src.indexOf(PREFIX) === 0) return;
+            const blob = dataUrlToBlob(v.src);
+            if (!blob) return;
+            const rec = newRecord(blob, 'transition-' + st.id);
+            ops.push({ rec, cell: v });
+          });
+        });
         if (!ops.length) return false;
         const store = tx(db, 'readwrite');
         if (!store) return false;
@@ -230,6 +242,26 @@
           if (!cells || typeof cells !== 'object') return;
           Object.keys(cells).forEach((id) => {
             const v = cells[id];
+            if (!v || typeof v !== 'object' || typeof v.src !== 'string') return;
+            if (v.src.indexOf(PREFIX) !== 0) return;
+            const key = v.src.slice(PREFIX.length);
+            const work = new Promise((done) => {
+              const put = (blob) => blobToDataUrl(blob).then((d) => { if (d) v.src = d; done(); });
+              const cached = blobs.get(key);
+              if (cached) { put(cached).catch(() => done()); return; }
+              const store = tx(db, 'readonly');
+              if (!store) return done();
+              reqPromise(store.get(key))
+                .then((rec) => (rec && rec.blob ? put(rec.blob) : done()))
+                .catch(() => done());
+            });
+            jobs.push(work);
+          });
+        });
+        /* Étapes de transition (enchaînements de tableaux) : même réintégration. */
+        (Array.isArray(out.transitions) ? out.transitions : []).forEach((list) => {
+          (list || []).forEach((st) => {
+            const v = st && st.data;
             if (!v || typeof v !== 'object' || typeof v.src !== 'string') return;
             if (v.src.indexOf(PREFIX) !== 0) return;
             const key = v.src.slice(PREFIX.length);

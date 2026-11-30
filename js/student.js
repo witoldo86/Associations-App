@@ -19,6 +19,9 @@
      Révisables : la modale se rouvre pré-remplie (l'élève ne voit pas
      immédiatement le résultat, il apparaîtra dans le fichier de score). */
   let questionAnswers = {};
+  /* Réponses aux questions des étapes de transition : gardées d'un tableau
+     à l'autre (questionAnswers est remis à zéro à chaque tableau). */
+  let stepAnswers = {};
   // Bacs dont la taille des vignettes est déjà figée (voir freezePoolColumns)
   const frozenPools = {};
   /* Lignes complètes au rendu précédent : pour ne fêter que les lignes qui
@@ -76,6 +79,7 @@
       <div class="student-toolbar">
         <div class="instructions" id="s-instructions"></div>
         <div class="tools">
+          <span id="s-table-pos" class="s-table-pos" hidden></span>
           <button type="button" class="btn" id="s-save" disabled>Enregistrer mes réponses</button>
           <button type="button" class="btn" id="s-reset">Recommencer</button>
         </div>
@@ -114,7 +118,11 @@
       if (itemEl) e.preventDefault();
 });
     root.addEventListener('click', onModuleExpandClick);
-    $('#s-reset').addEventListener('click', () => S.reset());
+    $('#s-reset').addEventListener('click', () => {
+      stepAnswers = {};                    // tout recommencer : transitions aussi
+      if (App.state.tableIndex && App.state.tableIndex() > 0) App.state.switchTable(0);
+      else S.reset();
+    });
     $('#s-save').addEventListener('click', onSave);
     root.addEventListener('click', (e) => {
       const pwBtn = e.target.closest('[data-pw-module]');
@@ -147,6 +155,19 @@
     const c = cfg();
     const mods = assocMods();
     completedPrev = null;   // pas de feux d'artifice au chargement initial
+
+    /* Repère « Tableau x / y » dans la barre d'outils (enchaînements). */
+    const posEl = $('#s-table-pos');
+    if (posEl) {
+      const nT = App.state.tableCount ? App.state.tableCount() : 1;
+      if (nT > 1) {
+        posEl.hidden = false;
+        posEl.textContent = 'Tableau ' + (App.state.tableIndex() + 1) + ' / ' + nT;
+      } else {
+        posEl.hidden = true;
+        posEl.textContent = '';
+      }
+    }
 
     const subEl = $('#s-instructions');
     const sub = c.subtitle || '';
@@ -498,7 +519,13 @@
      score, étoiles (1 à 3 selon la réussite) et message personnalisé. */
   function showEndScreen(msgOverride) {
     const c = cfg();
-    if (c.layout && c.layout.rewardsEnd === false && msgOverride == null) return;
+    /* Plusieurs tableaux : le bouton « Tableau suivant » enchaîne les
+       écrans de transition choisis par le prof puis le tableau suivant.
+       Même « écran de fin » désactivé, une version allégée s'affiche pour
+       que l'élève puisse passer à la suite. */
+    const hasNext = App.state.tableCount && App.state.tableCount() > App.state.tableIndex() + 1;
+    const endOff = !!(c.layout && c.layout.rewardsEnd === false) && msgOverride == null;
+    if (endOff && !hasNext) return;
     const { total, max } = computeAnswers();
     const ratio = max > 0 ? total / max : 0;
     const stars = ratio >= 0.999 ? 3 : ratio >= 0.6 ? 2 : 1;
@@ -509,19 +536,84 @@
     if (el) el.remove();
     el = document.createElement('div');
     el.id = 'fx-end';
-    el.innerHTML = '<div class="fx-end-card">' +
+    const minimal = endOff;               // écran de fin désactivé : version allégée
+    const endCard = minimal ? '' :
       '<div class="fx-end-stars" aria-label="' + stars + ' étoiles sur 3">' +
       '★★★'.split('').map((ch, i) =>
         '<span class="' + (i < stars ? 'lit' : 'dim') + '">' + ch + '</span>').join('') +
       '</div>' +
       '<h3>Exercice terminé</h3>' +
       '<p class="fx-end-score">Score : ' + total + ' / ' + max + '</p>' +
-      '<p class="fx-end-msg">' + esc(msg) + '</p>' +
-      '<button type="button" class="btn primary" id="fx-end-close">Continuer</button>' +
+      '<p class="fx-end-msg">' + esc(msg) + '</p>';
+    el.innerHTML = '<div class="fx-end-card">' + endCard +
+      (hasNext
+        ? '<button type="button" class="btn primary" id="fx-end-next">Tableau suivant ▶</button>' +
+          '<button type="button" class="btn" id="fx-end-close">Rester ici</button>'
+        : '<button type="button" class="btn primary" id="fx-end-close">Continuer</button>') +
       '</div>';
     document.body.appendChild(el);
     document.getElementById('fx-end-close').addEventListener('click', () => {
       if (el.parentNode) el.remove();
+    });
+    const nextBtn = document.getElementById('fx-end-next');
+    if (nextBtn) nextBtn.addEventListener('click', () => {
+      if (el.parentNode) el.remove();
+      runTransition(App.state.tableIndex());
+    });
+  }
+  /* =========================================================
+     ENCHAÎNEMENT DE TABLEAUX — écrans de transition entre deux tableaux.
+     Chaque étape : image / son / vidéo / texte enrichi / page web (iframe,
+     où un jeu HTML peut tourner), avec d'éventuelles questions.
+     ========================================================= */
+  function stepContentHtml(st) {
+    const v = st.data || {};
+    const msrc = (s) => (App.media && typeof App.media.resolve === 'function') ? App.media.resolve(s) : s;
+    let body = '';
+    if (st.kind === 'image') {
+      body = v.src ? '<img class="tr-media" src="' + esc(msrc(v.src)) + '" alt="">' : '';
+    } else if (st.kind === 'audio') {
+      body = v.src ? '<audio class="tr-media" controls src="' + esc(msrc(v.src)) + '"></audio>' : '';
+    } else if (st.kind === 'video') {
+      body = v.src ? '<video class="tr-media" controls src="' + esc(msrc(v.src)) + '"></video>' : '';
+    } else if (st.kind === 'url') {
+      body = v.src
+        ? '<iframe class="tr-frame" src="' + esc(v.src) + '" sandbox="allow-scripts allow-same-origin"></iframe>' +
+          '<p class="tr-frame-link"><a href="' + esc(v.src) + '" target="_blank" rel="noopener">Ouvrir dans un nouvel onglet</a></p>'
+        : '';
+    }
+    const rich = v.html
+      ? '<div class="modal-rich" style="margin-top:.75rem">' + App.utils.resolveMediaInHtml(v.html) + '</div>' : '';
+    return body + rich;
+  }
+  function runTransition(boundary) {
+    const d = App.state.data;
+    const steps = (Array.isArray(d.transitions) && Array.isArray(d.transitions[boundary]))
+      ? d.transitions[boundary] : [];
+    const play = (i) => {
+      if (i >= steps.length) { App.state.switchTable(boundary + 1); return; }
+      showStepModal(steps[i], () => play(i + 1));
+    };
+    play(0);
+  }
+  function showStepModal(st, next) {
+    const qs = App.utils.qNormalize(st);
+    const qaKey = 'qa_' + st.id;
+    const body = '<div class="tr-step-body">' + stepContentHtml(st) + '</div>';
+    App.modal.open({
+      title: st.label || 'Transition',
+      html: body +
+        (qs.length
+          ? '<div class="form-actions" style="justify-content:center"><button type="button" class="btn" id="tr-step-q">❓ Question(s)</button></div>'
+          : '') +
+        '<div class="form-actions" style="justify-content:center"><button type="button" class="btn primary" id="tr-step-next">Continuer</button></div>',
+      wide: st.kind === 'url'
+    });
+    document.getElementById('tr-step-next').addEventListener('click', next);
+    const qb = document.getElementById('tr-step-q');
+    if (qb) qb.addEventListener('click', () => {
+      openQuestionsCore(App.utils.qNormalize(st), qaKey, st.label || 'Questions', st.qRewards,
+        { step: true, onClose: () => showStepModal(st, next) });   // revenir à l'étape
     });
   }
   /* Aperçu depuis la fenêtre Grille (espace prof) : déclenche immédiatement
@@ -1380,13 +1472,16 @@ function refreshDropDisplay(moduleId, rowIndex, previousRow) {
   /* Modale des questions : énoncés mis en forme, choix multiples cochables,
      réponses libres ; enregistrement immédiat (le résultat ne s'affiche pas
      tout de suite — il paraîtra dans le fichier de score du prof). */
-  function openQuestionsModal(moduleId, key) {
-    const m = cfg().modules.find((x) => String(x.id) === String(moduleId));
-    if (!m) return;
-    const qs = itemQuestions(moduleId, key);
+  /* Cœur commun : fenêtre de questions (modules, éléments de ligne,
+     étapes de transition). Pré-remplie avec les réponses précédentes. */
+  function openQuestionsCore(qs, qaKey, title, qRewards, opts) {
+    opts = opts || {};
     if (!qs.length) return;
-    const qaKey = qaKeyOf(moduleId, key);
-    const saved = questionAnswers[qaKey] || {};
+    /* Les questions d'une ÉTAPE de transition mémorisent leurs réponses
+       dans stepAnswers (elles doivent survivre au changement de tableau). */
+    const bucket = opts.step ? stepAnswers : questionAnswers;
+    const saved = bucket[qaKey] || {};
+    const answered = !!(saved && Object.keys(saved).length > 0);
     const body = '<form id="q-form" novalidate>' +
       qs.map((q, i) => `
         <fieldset class="module-fieldset">
@@ -1403,8 +1498,8 @@ function refreshDropDisplay(moduleId, rowIndex, previousRow) {
         </fieldset>`).join('') +
       '<div class="form-actions"><button type="button" class="btn primary" id="q-save">Enregistrer mes réponses</button></div>' +
       '<p class="hint" id="q-note">Tes réponses comptent pour le score final — tu pourras les modifier.' +
-      (qAnswered(qaKey) ? ' (réponses précédentes rechargées)' : '') + '</p></form>';
-    App.modal.open({ title: 'Questions — ' + modLabel(m), html: body });
+      (answered ? ' (réponses précédentes rechargées)' : '') + '</p></form>';
+    App.modal.open({ title: title, html: body, onClose: opts.onClose });
     /* Pré-remplissage avec les réponses précédentes (l'élève peut revenir). */
     const form = document.getElementById('q-form');
     qs.forEach((q, i) => {
@@ -1423,19 +1518,25 @@ function refreshDropDisplay(moduleId, rowIndex, previousRow) {
         if (inp && !Array.isArray(prev)) inp.value = String(prev);
       }
     });
-    document.getElementById('q-save').addEventListener('click', () => saveQuestions(moduleId, key, qaKey));
+    document.getElementById('q-save').addEventListener('click', () => saveQuestionsCore(qs, qaKey, qRewards, opts));
+  }
+
+  /* Fenêtre d'un module / d'un élément : questions du module ou de sa ligne. */
+  function openQuestionsModal(moduleId, key) {
+    const m = cfg().modules.find((x) => String(x.id) === String(moduleId));
+    if (!m) return;
+    openQuestionsCore(itemQuestions(moduleId, key), qaKeyOf(moduleId, key),
+      'Questions — ' + modLabel(m), m.qRewards);
   }
 
   /* Lecture du formulaire → réponses mémorisées + éventuelle récompense
      visuelle (c'est le prof qui décide : jamais / à chaque réponse /
      seulement si toutes les réponses du module sont bonnes). */
-  function saveQuestions(moduleId, key, qaKey) {
-    const m = cfg().modules.find((x) => String(x.id) === String(moduleId));
-    if (!m) return;
-    const qs = itemQuestions(moduleId, key);
+  function saveQuestionsCore(qs, qaKey, qRewards, opts) {
     if (!qs.length) return;
     const form = document.getElementById('q-form');
-    if (!form || !qs.length) return;
+    if (!form) return;
+    const bucket = (opts && opts.step) ? stepAnswers : questionAnswers;
     const saved = {};
     let any = false;
     let allCorrect = true;
@@ -1453,8 +1554,8 @@ function refreshDropDisplay(moduleId, rowIndex, previousRow) {
       if (has) { saved[i] = resp; any = true; }
       if (!has || !App.utils.qCheck(q, resp).correct) allCorrect = false;
     });
-    questionAnswers[qaKey] = saved;
-    const mode = m.qRewards || 'correct';
+    bucket[qaKey] = saved;
+    const mode = qRewards || 'correct';
     if (fxEnabled() && (mode === 'answer' || (mode === 'correct' && any && allCorrect))) {
       fxShow(window.innerWidth / 2, window.innerHeight / 2, 1.1);
     }
@@ -1462,6 +1563,11 @@ function refreshDropDisplay(moduleId, rowIndex, previousRow) {
        Le badge « Répondu » apparaîtra à la prochaine ouverture. */
     const note = document.getElementById('q-note');
     if (note) note.textContent = '✓ Réponses enregistrées — tu peux les modifier.';
+  }
+  function saveQuestions(moduleId, key, qaKey) {
+    const m = cfg().modules.find((x) => String(x.id) === String(moduleId));
+    if (!m) return;
+    saveQuestionsCore(itemQuestions(moduleId, key), qaKey, m.qRewards);
   }
 
   /* =========================================================
@@ -1527,13 +1633,7 @@ function refreshDropDisplay(moduleId, rowIndex, previousRow) {
        juste, 'off' = hors score (les réponses restent dans le fichier de
        résultats pour le prof). */
     const qmode = (cfg().scoring && cfg().scoring.questions) || 'points';
-    const items = [];
-    let total = 0;
-    let max = 0;
-    cfg().modules.forEach((m) => {
-      const modQs = App.utils.qNormalize(m);
-      const results = [];
-      const pushResults = (qs, saved, rowId) => {
+    const pushResults = (results, qs, saved, rowId) => {
         qs.forEach((q, qi) => {
           const resp = saved[qi];
           const hasResp = Array.isArray(resp) ? resp.length > 0
@@ -1546,15 +1646,21 @@ function refreshDropDisplay(moduleId, rowIndex, previousRow) {
                          correct: !!chk.correct, points: scored.points,
                          maxPoints: scored.maxPoints });
         });
-      };
+    };
+    const items = [];
+    let total = 0;
+    let max = 0;
+    cfg().modules.forEach((m) => {
+      const modQs = App.utils.qNormalize(m);
+      const results = [];
       rows.forEach((r) => {
         const rowList = r.questions && Array.isArray(r.questions[m.id]) ? r.questions[m.id] : null;
         if (!rowList || !rowList.length) return;
-        pushResults(App.utils.qNormalize({ questions: rowList }),
+        pushResults(results, App.utils.qNormalize({ questions: rowList }),
           questionAnswers[m.id + '_' + r.id] || {}, r.id);
       });
       if (modQs.length) {
-        pushResults(modQs, questionAnswers[m.id] || {}, null);
+        pushResults(results, modQs, questionAnswers[m.id] || {}, null);
       }
       if (!results.length) return;
       const pts = results.reduce((s, r) => s + r.points, 0);
@@ -1562,6 +1668,23 @@ function refreshDropDisplay(moduleId, rowIndex, previousRow) {
       total += pts;
       max += mx;
       items.push({ moduleId: m.id, label: modLabel(m), results, points: pts, maxPoints: mx });
+    });
+    /* Questions des étapes de transition (enchaînement de tableaux) :
+       comptées pour l'ensemble de l'exercice — les réponses sont gardées
+       d'un tableau à l'autre (stepAnswers). */
+    (Array.isArray(App.state.data.transitions) ? App.state.data.transitions : []).forEach((list) => {
+      (list || []).forEach((st) => {
+        const qs = App.utils.qNormalize(st);
+        if (!qs.length) return;
+        const results = [];
+        pushResults(results, qs, stepAnswers['qa_' + st.id] || {}, null);
+        const pts = results.reduce((s, r) => s + r.points, 0);
+        const mx = results.reduce((s, r) => s + r.maxPoints, 0);
+        total += pts;
+        max += mx;
+        items.push({ moduleId: 'tr_' + st.id, label: 'Transition — ' + (st.label || 'étape'),
+                     results, points: pts, maxPoints: mx });
+      });
     });
     return { items, total, max };
   }

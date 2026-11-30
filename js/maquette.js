@@ -269,7 +269,9 @@
         avec <strong>✎ 📄 🗑</strong> au survol des blocs, modifiez le titre, la consigne
         et les grilles avec les deux boutons <strong>⌗</strong> (un pour le plateau,
         un pour les réserves), voyez toutes les questions avec <strong>❓ Questions</strong>,
-        et mélangez les lignes avec <strong>🔀</strong> (espace « Ordre des lignes »). Les couleurs,
+        et mélangez les lignes avec <strong>🔀</strong> (espace « Ordre des lignes »).
+        Enchaînez plusieurs tableaux d'exercices avec la barre <strong>Enchaînement</strong>
+        (le bouton <strong>⛓</strong> entre deux tableaux règle la transition). Les couleurs,
         la taille du texte et les coins se règlent dans le cadre « Style général » ;
         chaque police se choisit dans sa fenêtre d'édition (titre, consigne, contenus).
         Chaque réglage est
@@ -382,6 +384,30 @@
   }
 
   function onClick(e) {
+    /* Barre « Enchaînement » : changer de tableau, régler une transition.
+       Le brouillon de la maquette est d'abord enregistré (sinon il serait
+       perdu en changeant de tableau). */
+    const tb = e.target.closest('[data-tb-act]');
+    if (tb) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (applyTimer != null) runApply();
+      const St = App.state;
+      const act = tb.dataset.tbAct;
+      const i = Number(tb.dataset.tbI) || 0;
+      if (act === 'switch') St.switchTable(i);
+      else if (act === 'add') St.addTable();
+      else if (act === 'del') {
+        if (St.tableCount() > 1 &&
+            window.confirm('Supprimer le tableau \u00ab ' + St.tableTitle(i) + ' \u00bb et sa transition ?')) {
+          St.removeTable(i);
+        }
+      }
+      else if (act === 'chain' && App.teacher && App.teacher.openTransitionDialog) {
+        App.teacher.openTransitionDialog(i);
+      }
+      return;
+    }
     /* Pilules de ligne : ouvrir l'éditeur de lignes sur l'onglet du module choisi */
     const qp = e.target.closest('[data-qrow]');
     if (qp) {
@@ -646,6 +672,30 @@
     });
   }
 
+  /* =========================================================
+     BARRE « ENCHAÎNEMENT » — les tableaux de l'exercice. Le bouton ⛓
+     entre deux tableaux ouvre la fenêtre de transition (écrans entre les
+     deux, avec ou sans questions). ＋ Tableau : ajoute un tableau à la suite.
+     ========================================================= */
+  function tableBarHtml() {
+    const tables = App.state.tables();
+    const cur = App.state.tableIndex();
+    const parts = [];
+    tables.forEach((t, i) => {
+      if (i) {
+        parts.push('<button type="button" class="mq-tb-chain" data-tb-act="chain" data-tb-i="' + (i - 1) + '"' +
+          ' title="Transition entre \u00ab ' + esc(App.state.tableTitle(i - 1)) + ' \u00bb et \u00ab ' + esc(App.state.tableTitle(i)) + ' \u00bb">⛓</button>');
+      }
+      parts.push('<button type="button" class="mq-tb-pill' + (i === cur ? ' is-current' : '') + '" data-tb-act="switch" data-tb-i="' + i + '"' +
+        ' title="Travailler sur ce tableau">' + esc(App.state.tableTitle(i)) + '</button>');
+    });
+    parts.push('<button type="button" class="mq-tb-pill mq-tb-add" data-tb-act="add" title="Ajouter un tableau à la suite">＋ Tableau</button>');
+    if (tables.length > 1) {
+      parts.push('<button type="button" class="mq-tb-pill mq-tb-del" data-tb-act="del" data-tb-i="' + cur + '" title="Supprimer le tableau courant">🗑</button>');
+    }
+    return '<div class="mq-tables"><span class="mq-tables-title">Enchaînement</span>' + parts.join('') + '</div>';
+  }
+
   function renderPreview() {
     const t = T.resolve(draft.theme);
     const applied = T.scaleValue(T.resolve(App.state.config().theme).scale);
@@ -732,6 +782,7 @@
       rightZone + '</div>';
 
     $('#mq-preview').innerHTML =
+      tableBarHtml() +
       '<div class="' + screenCls + '" style="' + esc(style) + '">' +
         '<div class="mq-title">' + esc(draft.title || 'Titre') +
           editBtn('title', 'Modifier le titre (texte, taille, couleur, police)') + '</div>' +

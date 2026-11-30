@@ -1846,3 +1846,41 @@ body.student-mode #s-pools-zone .pool-col.is-expanded .item-image img{
   background:rgba(255,255,255,.92); border-radius:6px; padding:0 .1rem;
   box-shadow:0 1px 3px rgba(15,23,42,.18);
 }
+
+/* =========================================================
+   ENCHAÎNEMENT DE TABLEAUX
+   ========================================================= */
+/* Prof — barre « Enchaînement » au-dessus de la maquette : un élément par
+   tableau, ⛓ entre deux tableaux pour régler la transition. */
+.mq-tables{
+  display:flex; flex-wrap:wrap; align-items:center; gap:.4rem;
+  margin-bottom:.7rem; padding:.5rem .7rem; background:#fff;
+  border:1px solid #e2e8f0; border-radius:12px;
+}
+.mq-tables-title{ font-weight:600; font-size:.82rem; color:#475569; margin-right:.3rem; }
+.mq-tb-pill{
+  border:1px solid #cbd5e1; background:#f8fafc; border-radius:999px;
+  padding:.22rem .8rem; font-size:.82rem; cursor:pointer; color:#334155;
+}
+.mq-tb-pill:hover{ background:#eef2f7; }
+.mq-tb-pill.is-current{ background:#2563eb; border-color:#2563eb; color:#fff; font-weight:600; }
+.mq-tb-pill.mq-tb-add{ border-style:dashed; color:#2563eb; }
+.mq-tb-pill.mq-tb-del:hover{ background:#fee2e2; border-color:#fca5a5; color:#b91c1c; }
+.mq-tb-chain{
+  border:none; background:transparent; cursor:pointer; font-size:1rem;
+  padding:.15rem .35rem; border-radius:8px; opacity:.75;
+}
+.mq-tb-chain:hover{ opacity:1; background:#eef2f7; }
+/* Prof — liste des étapes d'une transition. */
+.tr-step{
+  display:flex; align-items:center; gap:.5rem; padding:.4rem .55rem;
+  border:1px solid #e2e8f0; border-radius:10px; margin-bottom:.4rem; background:#fff;
+}
+.tr-step-name{ font-weight:600; margin-right:auto; }
+.tr-step-acts{ display:flex; gap:.2rem; }
+/* Élève — repère « Tableau x / y » et écrans de transition. */
+.s-table-pos{ font-weight:600; font-size:.85rem; color:#475569; align-self:center; margin-right:.4rem; }
+.tr-media{ display:block; max-width:100%; max-height:60vh; margin:0 auto; border-radius:10px; }
+.tr-frame{ width:100%; height:60vh; border:1px solid #cbd5e1; border-radius:10px; background:#fff; }
+.tr-frame-link{ text-align:center; margin:.5rem 0 0; }
+.tr-step-body{ margin-bottom:.5rem; }

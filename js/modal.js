@@ -20,9 +20,12 @@
       });
     },
 
-    /** Modal standard (texte, HTML arbitraire) */
+    /** Modal standard (texte, HTML arbitraire).
+        opts.onClose (facultatif) : rappel exécuté à la fermeture — utilisé
+        par les écrans de transition pour rouvrir l'étape en cours. */
     open(opts) {
       this.close();
+      this._onClose = (typeof opts.onClose === 'function') ? opts.onClose : null;
       /* Le titre peut être fourni en HTML enrichi (titleHtml) — il vient
          toujours d'un champ sanitisé côté schéma. Sinon : texte brut. */
       const title = (typeof opts.titleHtml === 'string' && opts.titleHtml)
@@ -205,6 +208,7 @@
       }
       if (!this.root) return;
       this.root.innerHTML = '';
+      if (this._onClose) { const f = this._onClose; this._onClose = null; f(); }
     }
   };
 })();

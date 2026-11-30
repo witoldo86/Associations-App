@@ -620,6 +620,141 @@
     });
   }
 
+  /* =========================================================
+     ENCHAÎNEMENTS DE TABLEAUX — écran(s) de transition entre deux tableaux.
+     Chaque étape est un « pseudo-module » (image, son, vidéo, texte enrichi,
+     page web) : elle réutilise TEL QUEL l'éditeur de modules complet,
+     questions comprises — et c'est le prof qui décide de l'enchaînement.
+     ========================================================= */
+  const TR_KINDS = ['image', 'audio', 'video', 'richtext', 'url'];
+  const trKindLabel = (kind) => {
+    const t = App.schema.Types[kind];
+    return t ? t.label : kind;
+  };
+  function transitionsOf(b) {
+    const d = App.state.data;
+    return (Array.isArray(d.transitions) && Array.isArray(d.transitions[b])) ? d.transitions[b] : [];
+  }
+  function openTransitionDialog(b) {
+    const bnd = Math.max(0, Number(b) || 0);
+    const steps = transitionsOf(bnd);
+    const from = App.state.tableTitle(bnd);
+    const to = App.state.tableTitle(bnd + 1);
+    const rows = steps.map((st, i) =>
+      '<div class="tr-step" data-tr-i="' + i + '">' +
+        '<span class="tr-step-name">' + esc(st.label || trKindLabel(st.kind)) + '</span>' +
+        '<span class="badge">' + esc(trKindLabel(st.kind)) + '</span>' +
+        ((App.utils.qNormalize(st).length) ? '<span class="badge" title="Contient des questions">❓</span>' : '') +
+        '<span class="tr-step-acts">' +
+          '<button type="button" class="btn link" data-tr-act="edit" data-tr-i="' + i + '" title="Éditer cette étape">✎</button>' +
+          '<button type="button" class="btn link" data-tr-act="up" data-tr-i="' + i + '" title="Monter">↑</button>' +
+          '<button type="button" class="btn link" data-tr-act="down" data-tr-i="' + i + '" title="Descendre">↓</button>' +
+          '<button type="button" class="btn link danger" data-tr-act="del" data-tr-i="' + i + '" title="Supprimer cette étape">🗑</button>' +
+        '</span>' +
+      '</div>').join('') ||
+      '<p class="hint">Aucune étape : à la fin du tableau, l\'élève passera directement au suivant.</p>';
+    const kindOpts = TR_KINDS.map((k) => '<option value="' + k + '">' + esc(trKindLabel(k)) + '</option>').join('');
+    App.modal.open({
+      title: 'Transition — après « ' + from + ' » → « ' + to + ' »',
+      html:
+        '<div id="tr-steps">' + rows + '</div>' +
+        '<div class="inline" style="gap:.5rem; margin-top:1rem; flex-wrap:wrap">' +
+          '<select id="tr-new-kind">' + kindOpts + '</select>' +
+          '<button type="button" class="btn" id="tr-add">＋ Ajouter cette étape</button>' +
+        '</div>' +
+        '<p class="hint">Ces écrans s\'affichent enchaînés entre les deux tableaux, après l\'écran de fin ' +
+        'du tableau « ' + from + ' ». Une étape peut porter des questions — elles comptent dans le score. ' +
+        'L\'étape « Page web » affiche un site ou un jeu HTML (fichier .html) dans un cadre intégré.</p>'
+    });
+    const list = document.getElementById('tr-steps');
+    if (list) list.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-tr-act]');
+      if (!btn) return;
+      const i = Number(btn.dataset.trI) || 0;
+      const act = btn.dataset.trAct;
+      const cur = transitionsOf(bnd).slice();
+      if (act === 'edit') {
+        if (cur[i]) openStepEditor(bnd, cur[i].id);
+        return;
+      }
+      if (act === 'del') cur.splice(i, 1);
+      else if (act === 'up' && i > 0) { const t = cur[i]; cur[i] = cur[i - 1]; cur[i - 1] = t; }
+      else if (act === 'down' && i < cur.length - 1) { const t = cur[i]; cur[i] = cur[i + 1]; cur[i + 1] = t; }
+      else return;
+      App.state.setTransition(bnd, cur);
+      App.modal.close();
+      openTransitionDialog(bnd);
+    });
+    const addBtn = document.getElementById('tr-add');
+    if (addBtn) addBtn.addEventListener('click', () => {
+      const kind = document.getElementById('tr-new-kind').value;
+      openStepEditor(bnd, null, kind);
+    });
+  }
+
+  /* Éditeur d'une étape (nouvelle ou existante) : même formulaire qu'un
+     module (renderModuleFieldset / collectFields) + bloc Questions. */
+  function openStepEditor(b, stepId, kindForNew) {
+    const bnd = Math.max(0, Number(b) || 0);
+    const steps = transitionsOf(bnd);
+    const idx = steps.findIndex((s) => String(s.id) === String(stepId));
+    const isNew = idx === -1;
+    const kind = isNew
+      ? (TR_KINDS.indexOf(kindForNew) !== -1 ? kindForNew : 'image')
+      : steps[idx].kind;
+    const type = App.schema.Types[kind];
+    const base = isNew
+      ? { id: App.utils.uid('st'), kind: kind, role: 'transition', label: '', data: type.createEmpty(), qRewards: 'correct' }
+      : steps[idx];
+    const key = 'tr-' + base.id;
+    App.modal.open({
+      title: (isNew ? 'Nouvelle étape de transition — ' : 'Étape de transition — ') + trKindLabel(kind),
+      html:
+        '<div class="field"><label for="tr-label">Nom de l\'étape (facultatif)</label>' +
+        '<input id="tr-label" type="text" value="' + esc(base.label || '') + '" placeholder="ex. Bravo… une surprise t\'attend"></div>' +
+        renderModuleFieldset({ id: base.id, kind: kind, label: 'Contenu de l\'étape' }, base.data, base.id) +
+        questionsBlockHtml(key, isNew ? null : base.questions,
+          { rewards: true, rewardsValue: base.qRewards,
+            label: 'Ajouter des questions à cette étape de transition' }) +
+        '<div class="form-actions">' +
+          '<button type="button" class="btn primary" id="tr-save">Enregistrer</button>' +
+          '<button type="button" class="btn" id="tr-cancel">Annuler</button>' +
+        '</div>'
+    });
+    /* Outils d'édition riche : la modale est recréée à chaque ouverture,
+       on câble donc SES propres éléments. */
+    const modalEl = document.querySelector('#modal-root .modal');
+    if (modalEl) bindFieldEvents(modalEl);
+    bindQuestions(key);
+    document.getElementById('tr-cancel').addEventListener('click', () => {
+      App.modal.close();
+      openTransitionDialog(bnd);
+    });
+    document.getElementById('tr-save').addEventListener('click', () => {
+      const data = App.schema.buildPayload(kind, collectFields(kind, base.id));
+      if (!type.validate(data)) {
+        alert('Le contenu de l\'étape est vide : choisissez une image, un son, une vidéo, du texte ou une adresse web.');
+        return;
+      }
+      const qs = collectQuestions(key);
+      const qOn = document.getElementById('q-on-' + key);
+      const rwEl = document.getElementById('q-rewards-' + key);
+      const next = {
+        id: base.id, kind: kind, role: 'transition',
+        label: document.getElementById('tr-label').value.trim(),
+        data: data,
+        qRewards: rwEl ? rwEl.value : 'correct'
+      };
+      if (qOn && qOn.checked && qs.length) next.questions = qs;
+      const cur = transitionsOf(bnd).slice();
+      if (isNew) cur.push(next); else cur[idx] = next;
+      App.state.setTransition(bnd, cur);
+      App.modal.close();
+      openTransitionDialog(bnd);
+    });
+  }
+  T.openTransitionDialog = openTransitionDialog;
+
   T.openTextDialog = openTextDialog;
   T.openBoardGridDialog = openBoardGridDialog;
   T.openReserveGridDialog = openReserveGridDialog;
