@@ -107,12 +107,14 @@
     url: {
       label: 'Page web',
       createEmpty: () => ({ src: '', caption: '', html: '' }),
+      /* src : adresse web (https://…) OU fichier local posé à côté de
+         l'application (ex. « jeu.html ») — un jeu non publié fonctionne. */
       validate: (v) => !!(v && (
-        (typeof v.src === 'string' && /^https?:\/\//i.test(v.src)) ||
+        (typeof v.src === 'string' && v.src.trim().length) ||
         (typeof v.html === 'string' && v.html.replace(/<[^>]+>/g, '').trim().length))),
       summary:  (v) => (v && v.caption) || (v && v.src) || '',
       formSchema: (v) => [
-        { name:'src',     type:'url',  label:'URL (https://…)', value:(v&&v.src)||'' },
+        { name:'src',     type:'text', label:'Adresse web (https://…) ou fichier local (ex. jeu.html)', value:(v&&v.src)||'' },
         { name:'caption', type:'text', label:'Titre (facultatif)', value:(v&&v.caption)||'' },
         { name:'html',    type:'richtext', label:'Présentation (facultatif)', value:(v&&v.html)||'' }
       ],
