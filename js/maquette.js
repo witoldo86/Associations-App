@@ -502,10 +502,10 @@
     'title="Présentation des réserves : bacs par ligne, disposition dans chaque bac, couleur">⌗</button>';
 
   /* Bloc d'un module du plateau ou d'une zone latérale/masquée.
-     Les boutons ✎ 📝 📄 🗑 ne restent que dans les zones latérales (tiroirs)
-     et « Modules masqués » — le tableau de bord est allégé. Partout ailleurs
-     (plateau, réserves), le DOUBLE-CLIC sur le bloc ouvre la fenêtre d'édition
-     à onglets (Module / Présentation / Contenu du pool). */
+     Les boutons ✎ 📝 📄 🗑 apparaissent au survol PARTOUT (plateau, réserves,
+     tiroirs, modules masqués) : chaque module reste éditable, visualisable et
+     supprimable quel que soit son emplacement — le double-clic ouvre toujours
+     la fenêtre d'édition à onglets. */
   function moduleChip(m, showWidth) {
     const span = Number(m.span) || 1;
     const style = showWidth
@@ -517,7 +517,7 @@
        coup d'œil où il a placé des questions (❓). */
     const qmark = (App.utils.qNormalize(m).length)
       ? ' <span class="badge" title="Contient des questions">❓</span>' : '';
-    const actions = showWidth ? '' : chipActions(m.id, false, m.role !== 'associate');
+    const actions = chipActions(m.id, false, m.role === 'informative');
     return '<div class="mq-chip mq-chip-module' + (m.role === 'associate' ? ' is-assoc' : '') +
       '" data-drag-kind="module" data-drag-id="' + esc(m.id) + '" title="' + esc(m.id) + '"' + style + '>' +
       '<span class="mq-grip" aria-hidden="true">⣿</span>' +
@@ -653,7 +653,7 @@
         '" data-span-id="' + esc(m.id) + '"' +
         (st ? ' style="' + st + '"' : '') +
         ' title="' + esc(m.id) + ' — double-cliquez pour régler ce module"><span class="mq-mini-label" title="' + esc(modLabel(m)) + '">' +
-        esc(modLabel(m)) + '</span></span>';
+        esc(modLabel(m)) + '</span>' + chipActions(m.id, false, m.role === 'informative') + '</span>';
     };
     let poolsInner;
     let poolsMiniAttr = '';

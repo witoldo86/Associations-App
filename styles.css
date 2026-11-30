@@ -1799,3 +1799,12 @@ body.student-mode #s-pools-zone .pool-col.is-expanded .item-image img{
 .q-ov-opts li{ padding:.1rem 0; }
 .q-ov-ok{ color:#16a34a; }
 .q-ov-no{ color:#cbd5e1; }
+
+/* Boutons d'édition sur les blocs des réserves (mq-mini) : en surimpression
+   au survol, pour ne pas décaler la disposition des bacs. */
+.mq-mini{ position:relative; }
+.mq-mini .mq-acts{
+  position:absolute; top:.1rem; right:.15rem;
+  background:rgba(255,255,255,.92); border-radius:6px; padding:0 .1rem;
+  box-shadow:0 1px 3px rgba(15,23,42,.18);
+}

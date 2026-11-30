@@ -381,14 +381,20 @@
 
   function openQuestionsOverview() {
     const rows = App.state.rows();
-    const blocks = allMods().map((m) => {
+    /* Seuls les modules qui comportent effectivement des questions figurent
+       dans la vue d'ensemble ; les autres sont rappelés discrètement en bas. */
+    const hasQ = (m) => App.utils.qNormalize(m).length ||
+      rows.some((r) => r.questions && Array.isArray(r.questions[m.id]) && r.questions[m.id].length);
+    const withQ = allMods().filter(hasQ);
+    const without = allMods().filter((m) => !hasQ(m));
+    const blocks = withQ.map((m) => {
       const qs = App.utils.qNormalize(m);
       const rowQs = rows.map((r, ri) => ({
         r, ri,
         list: (r.questions && Array.isArray(r.questions[m.id])) ? r.questions[m.id] : []
       })).filter((x) => x.list.length);
-      const totalPts = qs.reduce((s, q) => s + App.utils.qMaxPoints(q), 0) +
-        rowQs.reduce((s, x) => s + x.list.reduce((ss, q) => ss + App.utils.qMaxPoints(q), 0), 0);
+      const totalPts = qs.reduce((s2, q) => s2 + App.utils.qMaxPoints(q), 0) +
+        rowQs.reduce((s2, x) => s2 + x.list.reduce((ss, q) => ss + App.utils.qMaxPoints(q), 0), 0);
       const head = '<div class="q-ov-head">' +
           '<strong>' + esc(modLabelOf(m)) + '</strong>' +
           '<span class="badge">' + (m.role === 'informative' ? 'informatif' : '\u00e0 associer') + '</span>' +
@@ -410,24 +416,28 @@
               : ('ligne ' + (x.ri + 1))) ) + ' \u00bb (remplacent les questions g\u00e9n\u00e9rales pour cet \u00e9l\u00e9ment)</div>' +
           x.list.map((q, i) => qOvQuestionHtml(q, i)).join('') +
         '</div>').join('');
-      const empty = (!qs.length && !rowQs.length)
-        ? '<div class="muted">Aucune question pour ce module — l\u2019onglet \u00ab Questions \u00bb permet d\u2019en ajouter ; ' +
-          'l\u2019\u00e9diteur de lignes permet des questions propres \u00e0 chaque \u00e9l\u00e9ment.</div>'
-        : '';
-      return '<div class="q-ov-module">' + head + genHtml + rowHtml + empty + '</div>';
+      return '<div class="q-ov-module">' + head + genHtml + rowHtml + '</div>';
     }).join('');
-    const withQ = allMods().filter((m) => App.utils.qNormalize(m).length ||
-      rows.some((r) => r.questions && Array.isArray(r.questions[m.id]) && r.questions[m.id].length)).length;
+    const footer = without.length
+      ? '<p class="hint">Modules sans question pour l\u2019instant : ' +
+        (without.map((m) => esc(modLabelOf(m))).join(', ') || '') +
+        '. Pour en ajouter : double-cliquez sur le module (onglet \u00ab Questions \u00bb), ' +
+        'ou utilisez le bouton \u00ab \uff0b Question \u00bb sur une \u00e9tiquette de la fen\u00eatre \U0001F4C4.</p>'
+      : '';
     App.modal.open({
-      title: 'Questions de l\u2019exercice \u2014 ' +
-        (withQ ? withQ + ' module' + (withQ > 1 ? 's' : '') + ' sur ' + allMods().length : 'aucune question'),
+      title: 'Questions de l\u2019exercice — ' +
+        (withQ.length
+          ? withQ.length + ' module' + (withQ.length > 1 ? 's' : '') + ' avec questions'
+          : 'aucune question'),
       html:
         '<div class="q-overview">' +
           '<p class="hint">C\u2019est ici que l\u2019\u00e9l\u00e8ve rencontre les questions : un bouton ' +
             '\u00ab Question(s) \u00bb pulsant dans la fen\u00eatre de visualisation de chaque \u00e9l\u00e9ment concern\u00e9 ' +
             '(et dans celle des modules d\u2019information). Les r\u00e9ponses de l\u2019\u00e9l\u00e8ve arrivent dans ' +
             'le fichier \u00ab R\u00e9sultats \u00e9l\u00e8ves \u00bb.</p>' +
-          (blocks || '<p class="hint">Aucun module pour l\u2019instant.</p>') +
+          (withQ.length ? blocks : '<p class="hint">Aucune question pour l\u2019instant — double-cliquez ' +
+            'sur un module de la maquette et ouvrez son onglet \u00ab Questions \u00bb.</p>') +
+          footer +
         '</div>'
     });
     [...document.querySelectorAll('[data-ov-edit]')].forEach((btn) => {
@@ -1107,7 +1117,11 @@
   /* Générateur d'éléments « contenus en place » : partagé entre la fenêtre
      📄 de la maquette (showModuleContents) et l'onglet « Contenu du pool »
      de la modale d'édition du module (vue d'ensemble en lecture seule). */
-  function moduleItemsHtml(m) {
+  /* withQuestions : ajoute, sur chaque ligne, le badge ❓ (nombre de
+     questions de CET élément) et un bouton « ＋ Question » qui ouvre
+     l'éditeur de lignes directement sur l'onglet de ce module — pour
+     garnir d'une question un module précis d'une ligne précise. */
+  function moduleItemsHtml(m, withQuestions) {
     const type = App.schema.Types[m.kind];
     const rows = App.state.rows();
 
@@ -1121,13 +1135,24 @@
     }
 
     let count = 0;
+    const modQCount = App.utils.qNormalize(m).length;
     const items = rows.map((r, rowIndex) => {
       const v = r.cells[m.id];
       const has = v != null && type.validate && type.validate(v);
       if (has) count++;
+      /* Questions de CET élément : les questions propres à la ligne
+         remplacent les questions générales du module. */
+      const rowQCount = (r.questions && Array.isArray(r.questions[m.id])) ? r.questions[m.id].length : 0;
+      const qBits = (withQuestions)
+        ? ((rowQCount || modQCount)
+            ? ' <span class="badge" title="Cet élément a des questions">❓ ' +
+              (rowQCount || modQCount) + '</span>' : '') +
+          ' <button type="button" class="btn small" data-mcq-row="' + esc(r.id) +
+          '" data-mcq-mod="' + esc(m.id) + '" title="Ajouter ou modifier les questions de CET élément (cette ligne)">＋ Question</button>'
+        : '';
       const num = '<div class="mini-info-head">Ligne ' +
         (rowIndex + 1) +
-        (has ? '' : ' <span class="muted">(vide)</span>') + '</div>';
+        (has ? '' : ' <span class="muted">(vide)</span>') + qBits + '</div>';
 
       if (m.kind === 'image' && v && v.src) {
         const src = resolveSrc(v.src);
@@ -1189,7 +1214,7 @@
       return;
     }
 
-    const built = moduleItemsHtml(m);
+    const built = moduleItemsHtml(m, true);
     const count = built.count;
     const items = built.html;
 
@@ -1205,6 +1230,12 @@
 
     const ub = document.getElementById('mc-uniform');
     if (ub) ub.addEventListener('click', () => openUniformDialog(m.id));
+    /* « ＋ Question » sur une étiquette : ouvre l'éditeur de lignes
+       directement sur l'onglet du module concerné. */
+    [...document.querySelectorAll('[data-mcq-row]')].forEach((btn) => {
+      btn.addEventListener('click', () =>
+        startEditRow(btn.dataset.mcqRow, btn.dataset.mcqMod));
+    });
   }
 
 
@@ -1503,17 +1534,17 @@ function onToggleFlattenAll() {
     showRowForm(null);
   }
 
-  function startEditRow(id) {
+  function startEditRow(id, tabModuleId) {
     const r = App.state.rows().find((x) => String(x.id) === String(id));
     if (!r) return;
     editingRowId = id;
-    showRowForm(r);
+    showRowForm(r, tabModuleId);
   }
 
   /* =========================================================
      FORMULAIRE LIGNE — dans une MODAL
      ========================================================= */
-  function showRowForm(row) {
+  function showRowForm(row, tabModuleId) {
     /* Les modules informatifs ne figurent plus dans les lignes :
        leurs contenus s'éditent ligne par ligne (bouton 📝 dans la maquette). */
     const mods = allMods().filter((m) => m.role === 'associate');
@@ -1570,6 +1601,12 @@ function onToggleFlattenAll() {
       });
     });
     mods.forEach((m) => bindQuestions('row-' + m.id));
+    /* Ouverture directe sur l'onglet d'un module (bouton « ＋ Question »
+       d'une étiquette de la fenêtre 📄). */
+    if (tabModuleId) {
+      const tab = tabs && tabs.querySelector('.modal-tab[data-tab="m-' + tabModuleId + '"]');
+      if (tab) tab.click();
+    }
   }
 
   function hideRowForm() {
