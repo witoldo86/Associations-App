@@ -284,16 +284,19 @@ body.student-mode .item-text>span{ max-width:100%; }
 }
 .row-index{ display:flex; align-items:center; justify-content:center; font-weight:700; color:var(--muted); }
 .slot{
-  min-height:88px; border:1px dashed #cbd5e1; border-radius:10px;
+  min-height:88px; border:var(--slot-border-w,1px) dashed var(--slot-border-c,#cbd5e1); border-radius:10px;
   display:flex; align-items:center; justify-content:center;
-  padding:.4rem; background:#fafbfc; transition:border-color .2s, background .2s;
+  padding:.4rem; background:var(--slot-bg,#fafbfc); transition:border-color .2s, background .2s;
 }
 .slot.drop-hover{ border-color:var(--primary); background:#eff6ff; }
 /* Mesure (textes enrichis sur le plateau) : sortir le contenu du flux pour
    connaître la hauteur naturelle de la ligne, puis borner la case. */
 .slot-noflow{ position:relative; }
 .slot-noflow > .item{ position:absolute; top:0; left:0; right:0; visibility:hidden; }
-.slot-hint{ color:#b6bfcc; font-size:.8rem; }
+.slot-hint{
+  color:var(--slot-text-c,#b6bfcc); font-family:var(--slot-font,inherit);
+  font-size:var(--slot-text-size,.8rem); opacity:var(--slot-text-o,1);
+}
 .slot > .item{ width:100%; max-width:100%; }
 .slot > .item-image{ height:84px; }
 .slot .item-info{ max-width:none; width:100%; }

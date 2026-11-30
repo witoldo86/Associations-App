@@ -329,6 +329,18 @@
   /* =========================================================
      RENDU
      ========================================================= */
+  /* Zones d'accueil du plateau : réglages du prof (⌗ plateau) — liseré,
+     couleur de fond (globaux + surcharge par colonne) et mise en forme du
+     texte affiché dans la case vide. */
+  const slotStyleOf = (m) => {
+    const L = cfg().layout || {};
+    const style = [
+      (m.slotBorderW != null) ? '--slot-border-w:' + Number(m.slotBorderW) + 'px' : '',
+      m.slotBorderC ? '--slot-border-c:' + esc(m.slotBorderC) : '',
+      m.slotBg ? '--slot-bg:' + esc(m.slotBg) : ''
+    ].filter(Boolean).join(';');
+    return style ? ' style="' + style + '"' : '';
+  };
   const slotHint = (m) => '<span class="slot-hint">' +
     esc(modLabel(m)) + (moduleState[m.id] && moduleState[m.id].locked ? ' verrouillé' : '') + '</span>';
 
@@ -631,7 +643,7 @@
     const multi = boardPlan.lines > 1;
     const slotHtml = (m, r) => {
       const k = occupantOf(m.id, r);
-      return '<div class="slot" data-slot-module="' + esc(m.id) + '" data-row="' + r + '">' +
+      return '<div class="slot"' + slotStyleOf(m) + ' data-slot-module="' + esc(m.id) + '" data-row="' + r + '">' +
         (k ? itemHtml(k) : slotHint(m)) + '</div>';
     };
     let html = '';
@@ -652,6 +664,17 @@
     const boardEl = $('#board');
     boardEl.style.setProperty('--cols', String(boardPlan.cols));
     boardEl.style.setProperty('--cols-tpl', boardPlan.tpl);
+    /* Réglages globaux des zones d'accueil (⌗ plateau) : variables CSS
+       posées sur le plateau, chaque colonne pouvant les redéfinir. */
+    const SL = cfg().layout || {};
+    const setVar = (name, v) => { if (v !== undefined && v !== null && v !== '') boardEl.style.setProperty(name, v); else boardEl.style.removeProperty(name); };
+    if (SL.slotBorderW != null) setVar('--slot-border-w', Number(SL.slotBorderW) + 'px'); else boardEl.style.removeProperty('--slot-border-w');
+    setVar('--slot-border-c', SL.slotBorderC);
+    setVar('--slot-bg', SL.slotBg);
+    setVar('--slot-font', SL.slotFont);
+    setVar('--slot-text-size', SL.slotTextSize);
+    setVar('--slot-text-c', SL.slotTextColor);
+    if (SL.slotTextO != null) setVar('--slot-text-o', String(SL.slotTextO)); else boardEl.style.removeProperty('--slot-text-o');
     boardEl.innerHTML = html;
     balancePools();
     fitRichSlots();

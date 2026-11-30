@@ -153,14 +153,98 @@
   /* Fenêtre ⌗ du PLATEAU : uniquement la disposition sur le plateau.
      Les options des réserves sont dans la fenêtre ⌗ des réserves, celles
      des panneaux d'information dans leurs propres boutons ⚙ (tiroirs). */
+  /* Zones d'accueil du plateau : mise en forme du texte affiché dans une
+     case vide (nom du module) — police, taille, couleur, opacité. */
+  const SLOT_FONTS = [
+    ['', 'Police par défaut'],
+    ['Georgia, serif', 'Georgia (serif)'],
+    ['"Times New Roman", serif', 'Times New Roman (serif)'],
+    ['Arial, Helvetica, sans-serif', 'Arial (sans-serif)'],
+    ['Verdana, sans-serif', 'Verdana (sans-serif)'],
+    ['"Trebuchet MS", sans-serif', 'Trebuchet MS (sans-serif)'],
+    ['"Courier New", monospace', 'Courier New (machine)'],
+    ['"Comic Sans MS", cursive', 'Comic Sans MS (manuscrite)']
+  ];
+  const SLOT_SIZES = [
+    ['', 'Taille par défaut'],
+    ['0.7rem', 'Très petit'], ['0.8rem', 'Petit'], ['0.9rem', 'Moyen'],
+    ['1rem', 'Grand'], ['1.15rem', 'Très grand']
+  ];
+  const SLOT_OPS = [
+    ['', 'Bien visible (100 %)'], ['0.8', 'Discret (80 %)'], ['0.6', 'Très discret (60 %)'],
+    ['0.4', 'Filigrane (40 %)']
+  ];
+  const selHtml = (id, opts, cur, aria) =>
+    '<select id="' + id + '"' + (aria ? ' aria-label="' + esc(aria) + '"' : '') + '>' +
+    opts.map(([v, lbl]) => '<option value="' + esc(v) + '"' +
+      ((cur || '') === v ? ' selected' : '') + '>' + esc(lbl) + '</option>').join('') +
+    '</select>';
+
   function openBoardGridDialog() {
     const l = cfg().layout || {};
+    const assoc = allMods().filter((x) => x.role === 'associate');
+    const slotRow = (m) =>
+      '<div class="rg-bac">' +
+        '<div class="rg-bac-name">' + esc(modLabelOf(m)) + '</div>' +
+        '<div class="rg-bac-field"><label>Liseré de ses zones d’accueil</label>' +
+          '<div class="inline" style="gap:.6rem; align-items:center; flex-wrap:wrap">' +
+            '<select id="sb-sbw-' + esc(m.id) + '" aria-label="Liseré des zones de ce module">' +
+              '<option value=""' + (m.slotBorderW == null ? ' selected' : '') + '>Comme le réglage global</option>' +
+              '<option value="0"' + (m.slotBorderW === 0 ? ' selected' : '') + '>Aucun liseré</option>' +
+              [2, 3, 4, 5].map((k) => '<option value="' + k + '"' + (m.slotBorderW === k ? ' selected' : '') +
+                '>' + k + ' px</option>').join('') +
+            '</select>' +
+            '<input type="color" id="sb-sbc-' + esc(m.id) + '" value="' + esc(m.slotBorderC || l.slotBorderC || '#cbd5e1') + '"' +
+            ' aria-label="Couleur du liseré de ce module" title="Couleur du liseré de ce module">' +
+          '</div>' +
+        '</div>' +
+        '<div class="rg-bac-field"><label>Couleur de fond de ses zones</label>' +
+          selHtml('sb-sbg-' + esc(m.id), POOL_PASTELS, m.slotBg || '', 'Couleur de fond des zones de ce module') +
+        '</div>' +
+      '</div>';
     App.modal.open({
       title: 'Grille du plateau',
       html:
         '<form id="grid-form" novalidate>' +
           '<div class="field"><label for="gd-board">Modules par ligne sur le plateau</label>' +
             '<select id="gd-board">' + gridOptsLocal(l.boardCols) + '</select></div>' +
+          '<fieldset class="module-fieldset"><legend>Zones d’accueil — TOUTES les cases du plateau</legend>' +
+            '<div class="inline" style="gap:1rem; align-items:center; flex-wrap:wrap">' +
+              '<label class="inline" style="gap:.35rem">Liseré' +
+                selHtml('gd-sbw',
+                  [['', 'Pointillé par défaut (1 px)'], ['0', 'Aucun liseré'],
+                   ['2', '2 px'], ['3', '3 px'], ['4', '4 px'], ['5', '5 px']],
+                  (l.slotBorderW == null) ? '' : String(l.slotBorderW), 'Taille du liseré des zones').replace('<select ', '<select ') +
+              '</label>' +
+              '<label class="inline" style="gap:.35rem">Couleur' +
+                '<input type="color" id="gd-sbc" value="' + esc(l.slotBorderC || '#cbd5e1') + '"' +
+                ' aria-label="Couleur du liseré des zones">' +
+              '</label>' +
+              '<label class="inline" style="gap:.35rem">Fond des cases' +
+                selHtml('gd-sbg', POOL_PASTELS, l.slotBg || '', 'Couleur de fond des cases') +
+              '</label>' +
+            '</div>' +
+            '<div class="inline" style="gap:1rem; align-items:center; flex-wrap:wrap; margin-top:.5rem">' +
+              '<label class="inline" style="gap:.35rem">Texte des cases' +
+                selHtml('gd-sfont', SLOT_FONTS, l.slotFont || '', 'Police du texte des zones') +
+              '</label>' +
+              '<label class="inline" style="gap:.35rem">' +
+                selHtml('gd-stsize', SLOT_SIZES, l.slotTextSize || '', 'Taille du texte des zones') +
+              '</label>' +
+              '<label class="inline" style="gap:.35rem">Couleur' +
+                '<input type="color" id="gd-stc" value="' + esc(l.slotTextColor || '#b6bfcc') + '"' +
+                ' aria-label="Couleur du texte des zones">' +
+              '</label>' +
+              '<label class="inline" style="gap:.35rem">Opacité' +
+                selHtml('gd-sop', SLOT_OPS, l.slotTextO === undefined ? '' : String(l.slotTextO), 'Opacité du texte des zones') +
+              '</label>' +
+            '</div>' +
+            '<div class="hint" style="margin:.4rem 0 0">Ces réglages s’appliquent à toutes les cases vides du plateau ' +
+              '(le nom du module y est affiché). Chaque colonne peut avoir son propre liseré et son propre fond (ci-dessous).</div>' +
+          '</fieldset>' +
+          (assoc.length
+            ? '<div class="rg-bacs">' + assoc.map(slotRow).join('') + '</div>'
+            : '<p class="hint">Aucun module « à associer » pour l’instant.</p>') +
           '<p class="hint">Le <strong>plateau</strong> est la zone où l’élève dépose ses réponses. ' +
             'Dans chaque ligne, les largeurs réglées avec les poignées sont conservées. ' +
             'Les réserves se règlent avec le bouton ⌗ de la zone « Réserves », ' +
@@ -173,8 +257,56 @@
     });
     document.getElementById('gd-save').addEventListener('click', () => {
       const c2 = cloneData(cfg());
-      c2.layout = Object.assign({}, c2.layout, {
+      const num = (id) => {
+        const el = document.getElementById(id);
+        return el ? String(el.value) : '';
+      };
+      const col = (id, dflt) => {
+        const el = document.getElementById(id);
+        return el ? String(el.value || dflt) : dflt;
+      };
+      const lay = {
         boardCols: gridNLocal(document.getElementById('gd-board').value)
+      };
+      const wv = num('gd-sbw');
+      if (wv === '') { delete lay.slotBorderW; delete lay.slotBorderC; }
+      else {
+        const n = Number(wv);
+        lay.slotBorderW = (n >= 2 && n <= 5) ? n : 0;
+        lay.slotBorderC = col('gd-sbc', '#cbd5e1');
+      }
+      const bg = num('gd-sbg');
+      if (bg) lay.slotBg = bg; else delete lay.slotBg;
+      const fnt = num('gd-sfont');
+      if (fnt) lay.slotFont = fnt; else delete lay.slotFont;
+      const sz = num('gd-stsize');
+      if (sz) lay.slotTextSize = sz; else delete lay.slotTextSize;
+      lay.slotTextColor = col('gd-stc', '#b6bfcc');
+      const op = num('gd-sop');
+      if (op) lay.slotTextO = Number(op); else delete lay.slotTextO;
+      c2.layout = Object.assign({}, c2.layout, lay);
+      c2.modules = c2.modules.map((m) => {
+        if (m.role !== 'associate') return m;
+        const bwEl = document.getElementById('sb-sbw-' + m.id);
+        const bcEl = document.getElementById('sb-sbc-' + m.id);
+        const bgEl = document.getElementById('sb-sbg-' + m.id);
+        if (!bwEl && !bgEl) return m;
+        const out = Object.assign({}, m);
+        if (bwEl) {
+          const w = String(bwEl.value);
+          if (w === '') { delete out.slotBorderW; delete out.slotBorderC; }
+          else {
+            const n = Number(w);
+            out.slotBorderW = (n >= 2 && n <= 5) ? n : 0;
+            if (n >= 2 && bcEl) out.slotBorderC = String(bcEl.value || lay.slotBorderC || '#cbd5e1');
+            else delete out.slotBorderC;
+          }
+        }
+        if (bgEl) {
+          const b = String(bgEl.value || '');
+          if (b) out.slotBg = b; else delete out.slotBg;
+        }
+        return out;
       });
       App.state.updateConfig(c2);
       App.modal.close();
