@@ -516,6 +516,9 @@ body.student-mode .app-header{ flex:0 0 auto; position:relative; flex-wrap:wrap;
 body.student-mode main{
   flex:1 1 0; min-height:0; width:100%; overflow:hidden;
   display:flex; flex-direction:column;
+  /* Pleine largeur pour l'élève : pas de plafond à 1400 px ni de marges
+     latérales — le plateau de jeu gagne la place disponible sur écran/TBI. */
+  max-width:none; padding:.5rem;
 }
 body.student-mode #view-student{ flex:1 1 0; min-height:0; display:flex; }
 body.student-mode .student.view-student-layout{
