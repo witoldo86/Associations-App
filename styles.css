@@ -209,7 +209,11 @@ input:focus,textarea:focus{ outline:2px solid #bfdbfe; border-color:var(--primar
 .pool.drop-hover{ border-color:var(--primary); background:#eff6ff; }
 
 /* Items déplaçables */
-.pool :where(.item){
+/* Liseré des éléments des réserves (variables posées sur .pools par le
+   réglage global, sur .pool par le réglage propre à chaque bac).
+   Spécificité 0,2,0 : elle bat la règle de base .item (0,1,0) mais reste
+   battue par .item:hover / .item.item-clicked définies plus bas. */
+.pool .item{
   border-width:var(--pool-border-w,1px);
   border-style:solid;
   border-color:var(--pool-border-c,var(--line));
