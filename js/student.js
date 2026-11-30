@@ -158,19 +158,16 @@
     }
     $('.student').classList.toggle('pools-bottom', !!(c.layout && c.layout.poolsSide === 'bottom'));
 
-    /* Panneaux d'information : à côté du plateau (position d'origine), à
-       côté des réserves, ou pleine hauteur (encadrent les réserves ET le
-       plateau, sur toute la hauteur de l'exercice). On détache d'abord les
-       asides AVANT de réécrire le contenu de la zone des réserves. */
+    /* Panneaux d'information : ils vivent DANS les marges latérales
+       (200 px à gauche et à droite), sur toute la hauteur de l'exercice.
+       Les marges sont permanentes (même sans module d'info) : le cadre de
+       l'exercice reste stable. On détache d'abord les asides AVANT de
+       réécrire le contenu de la zone des réserves. */
     const zone = $('#s-pools-zone');
-    const mainRow = root.querySelector('.student-main-row');
     const bodyRow = root.querySelector('.student-body');
     const center = root.querySelector('.student-center');
     const asideL = $('#s-info-left');
     const asideR = $('#s-info-right');
-    const asideMode = (c.layout && c.layout.infosAside && ['board','pools','both'].indexOf(c.layout.infosAside) !== -1)
-      ? String(c.layout.infosAside)
-      : ((c.layout && c.layout.infosBesidePools) ? 'pools' : 'board');
     const move = (aside, parent, before) => {
       if (aside && aside.parentElement !== parent) parent.insertBefore(aside, before || null);
     };
@@ -182,7 +179,9 @@
     const colHtml = (m) => {
       const poolStyle = [
         m.poolCols ? '--pool-cols:' + Number(m.poolCols) : '',
-        m.poolColor ? '--pool-color:' + esc(m.poolColor) : ''
+        m.poolColor ? '--pool-color:' + esc(m.poolColor) : '',
+        (m.poolBorderW != null) ? '--pool-border-w:' + Number(m.poolBorderW) + 'px' : '',
+        m.poolBorderC ? '--pool-border-c:' + esc(m.poolBorderC) : ''
       ].filter(Boolean).join(';');
       return `
         <div class="pool-col">
@@ -212,18 +211,19 @@
           '<div class="pools-line" style="grid-template-columns:' + groupTpl(g, 'poolSpan') + '">' +
           g.map((m) => colHtml(m)).join('') + '</div>').join('')
       : mods.map((m) => colHtml(m)).join('');
+    /* Liseré global des éléments (réglé dans ⌗ réserves) : variables CSS
+       posées sur le conteneur, chaque bac pouvant les redéfinir. */
+    const gl = c.layout || {};
+    const gw = Number(gl.poolBorderW);
+    const poolsStyle = '--cols:' + poolPlan.cols +
+      (poolPlan.lines > 1 ? '' : ';--cols-tpl:' + poolPlan.tpl) +
+      ((gw > 0) ? ';--pool-border-w:' + gw + 'px' : '') +
+      (gl.poolBorderC ? ';--pool-border-c:' + esc(gl.poolBorderC) : '');
     zone.innerHTML =
      '<div class="pools' + (poolPlan.lines > 1 ? ' pools-rows' : '') +
-      '" style="--cols:' + poolPlan.cols + (poolPlan.lines > 1 ? '' : ';--cols-tpl:' + poolPlan.tpl) + '">' +
+      '" style="' + poolsStyle + '">' +
       poolsInner + '</div>';
-    if (asideMode === 'pools') {
-      zone.classList.add('pools-with-infos');
-      zone.insertBefore(asideL, zone.firstChild);
-      zone.appendChild(asideR);
-    } else if (asideMode === 'board') {
-      move(asideL, mainRow, document.getElementById('board'));
-      move(asideR, mainRow, null);
-    }
+    /* (Position fixe : marges latérales, gérée par la grille CSS.) */
     expandedModuleId = null;
 
     viewed = {};

@@ -197,6 +197,14 @@
     ['#e5e7eb', 'Gris clair']
   ];
 
+  const borderSel = (cur, isGlobal) => {
+    const n = (cur == null) ? 0 : Number(cur);
+    return '<option value="0"' + (n === 0 ? ' selected' : '') + '>' +
+      (isGlobal ? 'Aucun liseré (par défaut)' : 'Aucun liseré') + '</option>' +
+      [1, 2, 3, 4, 5].map((k) => '<option value="' + k + '"' + (n === k ? ' selected' : '') +
+        '>' + k + ' px</option>').join('');
+  };
+
   function openReserveGridDialog() {
     const l = cfg().layout || {};
     const assoc = allMods().filter((x) => x.role === 'associate');
@@ -218,6 +226,18 @@
           colsSel('rg-cols-' + esc(m.id), m.poolCols || 0) + '</div>' +
         '<div class="rg-bac-field"><label>Couleur du bac (réserves de l’élève)</label>' +
           colorSel('rg-color-' + esc(m.id), m.poolColor || '') + '</div>' +
+        '<div class="rg-bac-field"><label>Liseré de ce bac</label>' +
+          '<div class="inline" style="gap:.6rem; align-items:center; flex-wrap:wrap">' +
+            '<select id="rg-pbw-' + esc(m.id) + '" aria-label="Liseré de ce bac">' +
+              '<option value=""' + (m.poolBorderW == null ? ' selected' : '') + '>Comme le réglage global</option>' +
+              '<option value="0"' + (m.poolBorderW === 0 ? ' selected' : '') + '>Aucun liseré</option>' +
+              [1, 2, 3, 4, 5].map((n) => '<option value="' + n + '"' + (m.poolBorderW === n ? ' selected' : '') +
+                '>' + n + ' px</option>').join('') +
+            '</select>' +
+            '<input type="color" id="rg-pbc-' + esc(m.id) + '" value="' + esc(m.poolBorderC || l.poolBorderC || '#2563eb') + '"' +
+            ' aria-label="Couleur du liseré de ce bac" title="Couleur du liseré de ce bac">' +
+          '</div>' +
+        '</div>' +
       '</div>';
     App.modal.open({
       title: 'Présentation des réserves',
@@ -225,6 +245,18 @@
         '<form id="grid-form" novalidate>' +
           '<div class="field"><label for="gd-pools">Bacs par ligne dans les réserves</label>' +
             '<select id="gd-pools">' + gridOptsLocal(l.poolsCols) + '</select></div>' +
+          '<fieldset class="module-fieldset"><legend>Liseré des éléments — TOUTES les réserves</legend>' +
+            '<div class="inline" style="gap:1rem; align-items:center; flex-wrap:wrap">' +
+              '<label class="inline" style="gap:.35rem">Taille' +
+                '<select id="gd-pbw" aria-label="Taille du liseré (global)">' + borderSel(l.poolBorderW, true) + '</select>' +
+              '</label>' +
+              '<label class="inline" style="gap:.35rem">Couleur' +
+                '<input type="color" id="gd-pbc" value="' + esc(l.poolBorderC || '#2563eb') + '"' +
+                ' aria-label="Couleur du liseré (global)">' +
+              '</label>' +
+            '</div>' +
+            '<div class="hint" style="margin:.3rem 0 0">Chaque bac peut garder ce réglage global ou avoir son propre liseré (voir ci-dessous).</div>' +
+          '</fieldset>' +
           (assoc.length
             ? '<div class="rg-bacs">' + assoc.map(bacRow).join('') + '</div>'
             : '<p class="hint">Aucun module « à associer » pour l’instant.</p>') +
@@ -240,14 +272,25 @@
     });
     document.getElementById('gd-save').addEventListener('click', () => {
       const c2 = cloneData(cfg());
+      const gwSel = document.getElementById('gd-pbw');
+      const gw = gwSel ? Number(gwSel.value) : 0;
+      const gcEl = document.getElementById('gd-pbc');
+      const globalBorder = {
+        poolBorderW: (gw >= 1 && gw <= 5) ? gw : 0,
+        poolBorderC: gcEl ? String(gcEl.value || '#2563eb') : '#2563eb'
+      };
       c2.layout = Object.assign({}, c2.layout, {
-        poolsCols: gridNLocal(document.getElementById('gd-pools').value)
+        poolsCols: gridNLocal(document.getElementById('gd-pools').value),
+        poolBorderW: globalBorder.poolBorderW,
+        poolBorderC: globalBorder.poolBorderC
       });
       c2.modules = c2.modules.map((m) => {
         if (m.role !== 'associate') return m;
         const colsEl = document.getElementById('rg-cols-' + m.id);
         const colEl = document.getElementById('rg-color-' + m.id);
-        if (!colsEl && !colEl) return m;
+        const bwEl = document.getElementById('rg-pbw-' + m.id);
+        const bcEl = document.getElementById('rg-pbc-' + m.id);
+        if (!colsEl && !colEl && !bwEl) return m;
         const out = Object.assign({}, m);
         if (colsEl) {
           const n = Number(colsEl.value);
@@ -256,6 +299,16 @@
         if (colEl) {
           const col = String(colEl.value || '');
           if (col) out.poolColor = col; else delete out.poolColor;
+        }
+        if (bwEl) {
+          const w = String(bwEl.value);
+          if (w === '') { delete out.poolBorderW; delete out.poolBorderC; }
+          else {
+            const nw = Number(w);
+            out.poolBorderW = (nw >= 1 && nw <= 5) ? nw : 0;
+            if (nw >= 1 && bcEl) out.poolBorderC = String(bcEl.value || globalBorder.poolBorderC);
+            else delete out.poolBorderC;
+          }
         }
         return out;
       });
@@ -280,14 +333,8 @@
       title: 'Présentation du panneau d\u2019information — ' + sideName,
       html:
         '<form id="info-panel-form" novalidate>' +
-          '<div class="field"><label for="ip-pos">Position des panneaux d\'information</label>' +
-            '<select id="ip-pos">' +
-              '<option value="board"' + (asideModeLocal(l) === 'board' ? ' selected' : '') + '>À gauche et à droite du plateau (défaut)</option>' +
-              '<option value="pools"' + (asideModeLocal(l) === 'pools' ? ' selected' : '') + '>À gauche et à droite des réserves</option>' +
-              '<option value="both"' + (asideModeLocal(l) === 'both' ? ' selected' : '') + '>Pleine hauteur — à côté des réserves et du plateau</option>' +
-            '</select>' +
-            '<div class="hint" style="margin-top:.3rem">La position est commune aux deux panneaux (gauche et droit).</div>' +
-          '</div>' +
+          '<div class="hint" style="margin-bottom:.6rem">Les panneaux d\'information vivent dans les marges latérales ' +
+            'de l\'exercice (200 px à gauche et à droite), sur toute la hauteur.</div>' +
           '<div class="field"><label for="ip-cols">Modules par ligne dans ce panneau</label>' +
             '<select id="ip-cols">' +
               '<option value="1"' + (!sideCols || sideCols <= 1 ? ' selected' : '') + '>Empilés — un par ligne (défaut)</option>' +
@@ -325,12 +372,7 @@
     document.getElementById('ip-save').addEventListener('click', () => {
       const n = Number(document.getElementById('ip-cols').value);
       const cols = (n === 2 || n === 3) ? n : 1;
-      const pos = document.getElementById('ip-pos').value;
       const c2 = cloneData(cfg());
-      c2.layout = Object.assign({}, c2.layout, {
-        infosAside: pos,
-        infosBesidePools: pos === 'pools'
-      });
       if (side === 'right') c2.layout.infoColsRight = cols;
       else c2.layout.infoColsLeft = cols;
       App.state.updateConfig(c2);
@@ -1061,8 +1103,10 @@
        quelles ici (la fenêtre d'un module ne propose plus ces options). */
     const prev = (!isNew && c.modules.find((x) => x.id === editingModuleId)) || null;
     const payload = { id, label, kind, role, unlockAfter,
-      poolCols: (prev && prev.poolCols) || null,
-      poolColor: role === 'associate' ? ((prev && prev.poolColor) || '') : '',
+        poolCols: (prev && prev.poolCols) || null,
+        poolColor: role === 'associate' ? ((prev && prev.poolColor) || '') : '',
+        poolBorderW: (prev && prev.poolBorderW != null) ? prev.poolBorderW : null,
+      poolBorderC: (prev && prev.poolBorderC) || '',
       poolTitleOnly: kind === 'richtext' && !!(poolTitleEl && poolTitleEl.checked),
       poolTitleStyle: kind === 'richtext' &&
         !!(document.getElementById('mf-pooltitlestyle') && document.getElementById('mf-pooltitlestyle').checked),
@@ -1274,6 +1318,14 @@
         'Chaque élément garde son texte — et reste personnalisable ensuite.</p>' +
         '<div class="field"><label for="uf-row">Élément modèle</label>' +
         '<select id="uf-row">' + opts + '</select></div>' +
+        '<fieldset class="module-fieldset"><legend>Paramètres à reprendre</legend>' +
+          '<label class="inline" style="gap:.35rem; display:block; margin-bottom:.25rem">' +
+            '<input type="checkbox" id="uf-title" checked> Mise en forme du titre (taille, police, graisse, italique, soulignement, position, interlignage)</label>' +
+          '<label class="inline" style="gap:.35rem; display:block; margin-bottom:.25rem">' +
+            '<input type="checkbox" id="uf-label" checked> Couleur de l\'étiquette de titre (bandeau)</label>' +
+          '<label class="inline" style="gap:.35rem; display:block">' +
+            '<input type="checkbox" id="uf-body" checked> Mise en forme du contenu (taille, couleur, surlignage, alignement, interlignage)</label>' +
+        '</fieldset>' +
         '<div class="form-actions">' +
           '<button type="button" class="btn" data-close>Annuler</button>' +
           '<button type="button" class="btn primary" id="uf-apply">Appliquer à tous</button>' +
@@ -1285,9 +1337,18 @@
       const src = rows.find((r) => String(r.id) === String(rid));
       if (!src || !src.cells[m.id]) { alert('L\'élément modèle est vide.'); return; }
       const sig = src.cells[m.id];
+      const uOpts = {
+        title: !!(document.getElementById('uf-title') || {}).checked,
+        label: !!(document.getElementById('uf-label') || {}).checked,
+        body: !!(document.getElementById('uf-body') || {}).checked
+      };
+      if (!uOpts.title && !uOpts.label && !uOpts.body) {
+        alert('Cochez au moins un paramètre à reprendre.');
+        return;
+      }
       const bulk = rows
         .filter((r) => String(r.id) !== String(src.id) && r.cells[m.id])
-        .map((r) => ({ id: r.id, cells: { [m.id]: App.schema.Types.richtext.uniformize(sig, r.cells[m.id]) } }));
+        .map((r) => ({ id: r.id, cells: { [m.id]: App.schema.Types.richtext.uniformize(sig, r.cells[m.id], uOpts) } }));
       if (!bulk.length) { App.modal.close(); return; }
       App.state.updateRowsBulk(bulk);
       App.modal.close();

@@ -286,16 +286,20 @@
         }
         return App.utils.sanitizeRich(box.innerHTML);
       },
-      uniformize: (src, dst) => {
+      uniformize: (src, dst, opts) => {
         const T = App.schema.Types.richtext;
+        /* À la carte : opts.title / opts.label / opts.body (défaut = tout). */
+        const o = (opts && typeof opts === 'object')
+          ? { title: !!opts.title, label: !!opts.label, body: !!opts.body }
+          : { title: true, label: true, body: true };
         const props = ['font-size', 'font-family', 'font-weight', 'font-style',
           'text-align', 'line-height', 'text-decoration', 'color', 'background-color'];
-        const tFmt = T.extractFmt(src && src.title, props);
-        const bFmt = T.extractFmt(src && src.html, props);
+        const tFmt = o.title ? T.extractFmt(src && src.title, props) : null;
+        const bFmt = o.body ? T.extractFmt(src && src.html, props) : null;
         return {
-          title: T.restyle(dst && dst.title, tFmt),
-          html: T.restyle(dst && dst.html, bFmt),
-          titleColor: (src && src.titleColor) || ''
+          title: (o.title && tFmt) ? T.restyle(dst && dst.title, tFmt) : (dst && dst.title),
+          html: (o.body && bFmt) ? T.restyle(dst && dst.html, bFmt) : (dst && dst.html),
+          titleColor: o.label ? ((src && src.titleColor) || '') : ((dst && dst.titleColor) || '')
         };
       }
     }

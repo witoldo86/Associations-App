@@ -209,6 +209,11 @@ input:focus,textarea:focus{ outline:2px solid #bfdbfe; border-color:var(--primar
 .pool.drop-hover{ border-color:var(--primary); background:#eff6ff; }
 
 /* Items déplaçables */
+.pool :where(.item){
+  border-width:var(--pool-border-w,1px);
+  border-style:solid;
+  border-color:var(--pool-border-c,var(--line));
+}
 .item{
   cursor:grab; user-select:none; touch-action:none;
   border-radius:10px; background:#fff; border:1px solid var(--line);
@@ -573,9 +578,9 @@ body.student-mode .row{ grid-template-columns:var(--cols-tpl,repeat(var(--cols,3
 }
 .student-main-row > .board{ flex:1 1 0; }
 .info-sidebar{
-  flex:0 0 260px; background:#fff; border:1px solid var(--line);
+  background:#fff; border:1px solid var(--line);
   border-radius:var(--radius); padding:.6rem .75rem;
-  overflow-y:auto; min-height:0;
+  overflow-y:auto; min-height:0; min-width:0;
 }
 .info-sidebar h4{
   margin:.4rem 0 .3rem; font-size:.85rem; text-transform:uppercase;
@@ -607,7 +612,7 @@ body.student-mode .row{ grid-template-columns:var(--cols-tpl,repeat(var(--cols,3
 .info-module .item:hover{ box-shadow:none; }
 @media (max-width:780px){
   .student-main-row{ flex-direction:column; }
-  .student-body{ flex-direction:column; }
+  .student-body{ display:flex; flex-direction:column; }
   .info-sidebar{ flex:0 0 auto; max-height:180px; }
 }
 
@@ -953,7 +958,15 @@ body.student-mode #s-pools-zone.has-expanded-module .pool-col.is-expanded .pool{
 .module-contents hr{ border:none; border-top:1px solid var(--line); margin:.5rem 0; }
 
 /* ===== Position des réserves (maquette) ===== */
-.student-body{ display:flex; gap:.75rem; min-height:0; flex:1 1 auto; min-width:0; }
+.student-body{
+  display:grid; grid-template-columns:200px minmax(0,1fr) 200px; gap:.75rem;
+  min-height:0; flex:1 1 auto; min-width:0;
+}
+/* Marges latérales permanentes (200 px) : les panneaux d'info y vivent,
+   sur toute la hauteur ; sans module d'info, la marge reste en place. */
+.student-body > #s-info-left{ grid-column:1; min-width:0; }
+.student-body > .student-center{ grid-column:2; min-width:0; }
+.student-body > #s-info-right{ grid-column:3; min-width:0; }
 .student-center{ flex:1 1 0; min-width:0; display:flex; flex-direction:column; }
 .student.pools-bottom .student-center > .student-main-row{ order:1; }
 .student.pools-bottom .student-center > #s-pools-zone{ order:2; }
@@ -1494,7 +1507,6 @@ body.student-mode #s-pools-zone .pool-col.is-expanded .item-image img{
 .mq-beside-row .mq-zone.mq-side{ flex:0 0 190px; }
 #s-pools-zone.pools-with-infos{ display:flex; gap:.75rem; }
 #s-pools-zone.pools-with-infos > .pools{ flex:1 1 0; }
-#s-pools-zone.pools-with-infos > .info-sidebar{ flex:0 0 240px; }
 
 /* =========================================================
    VUE SYNTHÉTIQUE DES LIGNES (espace prof)

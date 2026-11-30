@@ -66,9 +66,6 @@
       poolsSide: c.layout && c.layout.poolsSide === 'bottom' ? 'bottom' : 'top',
       boardCols: gridN(c.layout && c.layout.boardCols),
       poolsCols: gridN(c.layout && c.layout.poolsCols),
-      infosAside: (c.layout && c.layout.infosAside && ['board','pools','both'].indexOf(c.layout.infosAside) !== -1)
-        ? String(c.layout.infosAside)
-        : ((c.layout && c.layout.infosBesidePools) ? 'pools' : 'board'),
       modules: clone(c.modules),
       rowIds: App.state.rows().map((r) => String(r.id))
     };
@@ -472,9 +469,7 @@
     c.subtitle = draft.subtitle.trim();
     c.theme = T.resolve(draft.theme);
     c.layout = Object.assign({}, c.layout, {
-      poolsSide: draft.poolsSide, boardCols: draft.boardCols, poolsCols: draft.poolsCols,
-      infosAside: draft.infosAside === 'both' ? 'both' : (draft.infosAside === 'pools' ? 'pools' : 'board'),
-      infosBesidePools: draft.infosAside === 'pools'
+      poolsSide: draft.poolsSide, boardCols: draft.boardCols, poolsCols: draft.poolsCols
     });
     c.modules = clone(draft.modules);
     // updateConfig déclenche onChange (le brouillon est reconstruit) :
@@ -714,11 +709,10 @@
     const poolsZone = (name, side) => zoneHtml(name, 'Réserves',
       draft.poolsSide === side ? poolsChip : '', 'mq-pools', '', GRID_POOLS_BTN);
 
-    /* Panneaux d'information : à côté du plateau (défaut), à côté des
-       réserves, ou pleine hauteur (encadrent les réserves ET le plateau) —
-       choix du prof dans la fenêtre Grille. */
-    const asideMode = draft.infosAside === 'both' ? 'both'
-      : (draft.infosAside === 'pools' || draft.infosBesidePools) ? 'pools' : 'board';
+    /* Panneaux d'information : position FIXE — ils vivent dans les marges
+       latérales (200 px), en pleine hauteur, chez le prof comme chez
+       l'élève. (Les anciens modes plateau/réserves ne servent plus.) */
+    const asideMode = 'both';
     const leftZone = sideDrawerHtml('left', 'Infos');
     const rightZone = sideDrawerHtml('right', 'Infos');
     const columnsZone = zoneHtml('columns', 'Plateau — colonnes à associer (dans l\'ordre)',
