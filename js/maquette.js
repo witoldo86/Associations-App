@@ -288,6 +288,9 @@
     setStatus('', false);
 
     root.addEventListener('pointerdown', onPointerDown);
+    /* Perte de focus de la fenêtre (changement d'onglet/alt-tab) : terminer
+       tout geste en cours, sinon la maquette se gèle. */
+    window.addEventListener('blur', () => { if (rz) onResizeEnd(); if (drag) endDrag(); });
     root.addEventListener('input', onFieldInput);
     root.addEventListener('change', onFieldInput);
     root.addEventListener('click', onClick);
@@ -404,7 +407,14 @@
       const act = tb.dataset.tbAct;
       const i = Number(tb.dataset.tbI) || 0;
       if (act === 'switch') St.switchTable(i);
-      else if (act === 'add') St.addTable();
+      else if (act === 'add') {
+        const inherit = window.confirm(
+          'Nouveau tableau : quelle présentation ?\n\n' +
+          'OK — Reprendre la mise en forme du tableau actuel (thème, disposition des bacs et du plateau, liserés, score, bacs, titre, consigne). Seules les lignes démarrent vides.\n\n' +
+          'Annuler — Partir d\'une page blanche (présentation par défaut).'
+        );
+        St.addTable(inherit);
+      }
       else if (act === 'del') {
         if (St.tableCount() > 1 &&
             window.confirm('Supprimer le tableau \u00ab ' + St.tableTitle(i) + ' \u00bb et sa transition ?')) {
@@ -834,6 +844,11 @@
      GLISSER-DÉPOSER (souris et tactile)
      ========================================================= */
   function onPointerDown(e) {
+    /* Sécurité : un geste resté coincé (relâchement hors de la fenêtre,
+       changement d'onglet…) ne doit pas geler la maquette — on le termine
+       d'office avant d'examiner le nouveau geste. */
+    if (rz) onResizeEnd();
+    if (drag) endDrag();
     if (e.target.closest('.mq-resizer')) {
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       startResize(e);

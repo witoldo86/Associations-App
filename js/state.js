@@ -273,15 +273,19 @@
       this._touch();
       this.persist();
     },
-    addTable() {
+    addTable(inherit) {
       this._ensureTables();
       this._syncCurrent();
-      /* Le nouveau tableau est la COPIE CONFORME de la présentation du
-         tableau courant : thème, disposition (bacs par ligne, modules par
-         ligne, liserés, zones d'accueil), scoring, structure des modules
-         (bacs), titre et consigne. Seules les lignes restent vides — au
-         prof d'ajuster ensuite ce qui doit changer. */
-      const conf = JSON.parse(JSON.stringify(this.data.config || {}));
+      /* Deux modes, au choix du prof (question posée par la maquette) :
+         inherit → COPIE CONFORME de la présentation du tableau courant
+         (thème, disposition, liserés, zones d'accueil, scoring, bacs,
+         titre, consigne) ; seules les lignes restent vides.
+         sinon → PAGE BLANCHE : configuration par défaut. */
+      /* Par défaut (appel sans argument) : hériter. La page blanche est
+         un choix explicite (inherit === false, question de la maquette). */
+      const conf = (inherit !== false)
+        ? JSON.parse(JSON.stringify(this.data.config || {}))
+        : App.schema.defaultConfig();
       this.data.tables.push({ config: conf, rows: [] });
       this.switchTable(this.data.tables.length - 1);
     },
