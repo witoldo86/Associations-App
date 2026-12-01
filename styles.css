@@ -1906,3 +1906,12 @@ body.student-mode #s-pools-zone .pool-col.is-expanded .item-image img{
 .result-tables{margin-top:.5rem;}
 .result-table-block{margin-top:1rem;}
 .result-table-block .result-head{display:flex;justify-content:space-between;gap:1rem;margin-bottom:.25rem;}
+
+/* Demande 61 : réponses PARTIELLES dans le tableau des scores —
+   ligne orange (des étiquettes bien associées, pas toutes),
+   compteur « 2/3 » en première colonne, marque ✓/✗ par case. */
+.result-table tr.row-partial td{ background:#fff7ed; }
+.result-table tr.row-partial td:first-child{ color:#b45309; }
+.result-table td .cell-mark{ font-weight:700; margin-left:.35rem; font-size:.85em; }
+.result-table td .cell-mark.ok{ color:#15803d; }
+.result-table td .cell-mark.ko{ color:#b91c1c; }

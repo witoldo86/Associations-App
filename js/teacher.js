@@ -2987,25 +2987,38 @@ function applyRteLineHeight(editor, lineHeightVal) {
         const rowName = {};
         (tb.rows || []).forEach((rw) => { rowName[String(rw.id)] = rw.name || rw.id; });
         const isCurrent = App.state.tableIndex && tb.index === App.state.tableIndex();
+        /* Réponse PARTIELLE : des étiquettes sont bien associées mais pas
+           toutes (détail figé « pairs » à la sauvegarde de l'élève) — la
+           ligne s'affiche en orange avec le compteur, et chaque case porte
+           sa marque ✓/✗. */
         const detail = (tb.answers || []).map((a) => {
           const ok = a.correct === true;
           const cells = a.cells || {};
+          const pairs = a.pairs || null;
+          const good = pairs ? tmods.filter((m) => pairs[m.id]).length : (ok ? tmods.length : 0);
+          const rowCls = ok ? 'row-ok' : (good > 0 ? 'row-partial' : 'row-ko');
           const cellRows = tmods.map((m) => {
             const rowId = cells[m.id];
             if (rowId == null) return '<td><span class="mini-missing">—</span></td>';
+            const mark = pairs ? (pairs[m.id] ? '<span class="cell-mark ok">✓</span>'
+                                              : '<span class="cell-mark ko">✗</span>') : '';
             if (isCurrent) {
               const row = byId[String(rowId)];
               if (row) {
                 const v = row.cells[m.id];
                 const ty = App.schema.Types[m.kind];
                 const s = v == null ? '' : ((ty && ty.summary(v)) || '');
-                if (s) return '<td>' + esc(String(s).slice(0, 60)) + '</td>';
+                if (s) return '<td>' + esc(String(s).slice(0, 60)) + mark + '</td>';
               }
             }
-            return '<td>' + esc(String(rowName[String(rowId)] || '?')) + '</td>';
+            return '<td>' + esc(String(rowName[String(rowId)] || '?')) + mark + '</td>';
           }).join('');
-          return '<tr class="' + (ok ? 'row-ok' : 'row-ko') + '">' +
-            '<td>' + (ok ? '✓' : '✗') + '</td>' + cellRows + '</tr>';
+          const first = ok ? '✓' : (good > 0 ? good + '/' + tmods.length : '✗');
+          const tip = ok ? 'Ligne entièrement correcte'
+            : (good > 0 ? good + ' étiquette(s) bien associée(s) sur ' + tmods.length
+                        : 'Aucune étiquette bien associée');
+          return '<tr class="' + rowCls + '" title="' + tip + '">' +
+            '<td>' + first + '</td>' + cellRows + '</tr>';
         }).join('');
         const qp = (tb.questionAnswers || []).reduce((s, q) => s + (q.points || 0), 0);
         const qm = (tb.questionAnswers || []).reduce((s, q) => s + (q.maxPoints || 0), 0);
@@ -3028,17 +3041,26 @@ function applyRteLineHeight(editor, lineHeightVal) {
       const detail = r.answers.map((a) => {
         const ok = a.correct === true;
         const cells = a.cells || {};
+        const pairs = a.pairs || null;
+        const good = pairs ? mods.filter((m) => pairs[m.id]).length : (ok ? mods.length : 0);
+        const rowCls = ok ? 'row-ok' : (good > 0 ? 'row-partial' : 'row-ko');
         const cellRows = mods.map((m) => {
           const rowId = cells[m.id];
           if (rowId == null) return '<td><span class="mini-missing">—</span></td>';
+          const mark = pairs ? (pairs[m.id] ? '<span class="cell-mark ok">✓</span>'
+                                            : '<span class="cell-mark ko">✗</span>') : '';
           const row = byId[String(rowId)];
-          if (!row) return '<td><span class="mini-missing">?</span></td>';
+          if (!row) return '<td>' + mark + '</td>';
           const v = row.cells[m.id];
           const s = v == null ? '' : (App.schema.Types[m.kind].summary(v) || '');
-          return '<td>' + esc(String(s).slice(0, 60)) + '</td>';
+          return '<td>' + esc(String(s).slice(0, 60)) + mark + '</td>';
         }).join('');
-        return '<tr class="' + (ok ? 'row-ok' : 'row-ko') + '">' +
-          '<td>' + (ok ? '✓' : '✗') + '</td>' + cellRows + '</tr>';
+        const first = ok ? '✓' : (good > 0 ? good + '/' + mods.length : '✗');
+        const tip = ok ? 'Ligne entièrement correcte'
+          : (good > 0 ? good + ' étiquette(s) bien associée(s) sur ' + mods.length
+                      : 'Aucune étiquette bien associée');
+        return '<tr class="' + rowCls + '" title="' + tip + '">' +
+          '<td>' + first + '</td>' + cellRows + '</tr>';
       }).join('');
       return '<div class="result-card">' +
         '<div class="result-head"><strong>' + date + '</strong>' +
