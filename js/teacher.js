@@ -2859,6 +2859,7 @@ function applyRteLineHeight(editor, lineHeightVal) {
         <button type="button" class="btn primary" id="data-portable">📦 Exporter pour la classe (data.js)</button>
         <button type="button" class="btn" id="data-export">Sauvegarder (JSON)</button>
         <button type="button" class="btn" id="data-import-btn">Importer (JSON)</button>
+        <button type="button" class="btn" id="data-cleanup">🧽 Libérer de l'espace</button>
         <input type="file" id="data-import" accept="application/json,.json,application/javascript,.js" hidden>
         <button type="button" class="btn" id="data-results-btn">📂 Résultats élèves</button>
         <input type="file" id="data-results-input" accept="application/json,.json" multiple hidden>
@@ -2927,6 +2928,22 @@ function applyRteLineHeight(editor, lineHeightVal) {
     } catch (err) {
       alert('Erreur : ' + err.message);
     }
+  }
+
+  /* Rangement profond des données + rapport sur l'espace occupé. */
+  async function onCleanup() {
+    const raw = () => { try { return localStorage.getItem(App.storage.KEY) || ''; } catch (e) { return ''; } };
+    const ko = (s) => Math.max(1, Math.round(s.length / 1024));
+    const before = raw();
+    let n = 0;
+    try { n = (App.media && typeof App.media.compact === 'function') ? await App.media.compact(App.state.data) : 0; } catch (err) {}
+    App.state.persist();
+    const after = raw();
+    alert(n
+      ? '✓ ' + n + ' fichier(s) intégrés aux textes rangés dans le magasin de médias.\n\n' +
+        'Taille des données locales : ' + ko(before) + ' Ko → ' + ko(after) + ' Ko (limite du navigateur ≈ 5 000 Ko).'
+      : 'Rien à ranger. Taille des données locales : ' + ko(after) + ' Ko (limite ≈ 5 000 Ko).\n\n' +
+        'Si la taille reste élevée, allégez les gros fichiers (vidéos surtout) : préférez des liens web aux fichiers importés.');
   }
 
   function onClearAll() {
@@ -3019,6 +3036,8 @@ function applyRteLineHeight(editor, lineHeightVal) {
     document.getElementById('data-results-btn').addEventListener('click', () => document.getElementById('data-results-input').click());
     document.getElementById('data-results-input').addEventListener('change', onResultsLoad);
     document.getElementById('data-clear-all').addEventListener('click', onClearAll);
+    { const el = document.getElementById('data-cleanup');
+      if (el) el.addEventListener('click', onCleanup); }
   }
 
   function renderAll() {

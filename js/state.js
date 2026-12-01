@@ -29,10 +29,14 @@
       const saved = this.persist(this._canHydrate() ? { quiet: true } : null);
       if (!this._canHydrate()) return;
       const self = this;
-      App.media.hydrate(this.data).then((changed) => {
-        if (changed) { self._touch(); }
-        if (changed || !saved) self.persist();
-      });
+      App.media.hydrate(this.data)
+        .then((changed) => (App.media.compact ? App.media.compact(this.data) : Promise.resolve(0))
+          .then((n) => changed || n > 0))
+        .then((changed) => {
+          if (changed) { self._touch(); }
+          if (changed || !saved) self.persist();
+        })
+        .catch((e) => { console.warn('[state] rangement des médias impossible', e); });
     },
 
     _canHydrate() {
@@ -208,16 +212,25 @@
     persist(opts) {
       const res = App.storage.save(this.data);
       if (!res.ok) {
-        if (opts && opts.quiet) {
-          console.warn('[state] écriture locale impossible (médias peut-être pas encore rangés).');
-        } else {
+        this._storageFullCount = (this._storageFullCount || 0) + 1;
+        /* Une seule alerte par séance : les tentatives de sauvegarde sont
+           fréquentes (enregistrement automatique), le message ne doit pas
+           bloquer le travail en boucle. */
+        if (this._storageFullCount === 1) {
           alert(
-            "Le stockage du navigateur est plein.\n\n" +
-            "Les fichiers importés sont normalement rangés automatiquement dans le " +
-            "magasin de médias du navigateur (IndexedDB). Rechargez la page et réessayez ; " +
-            "sinon, préférez des URL aux fichiers importés, ou exportez vos données en JSON."
+            "Le stockage du navigateur est plein : vos modifications restent à l'écran, " +
+            "mais ne sont plus sauvegardées.\n\n" +
+            "Remède : dans l'atelier, section « Données », cliquez sur " +
+            "« 🧽 Libérer de l'espace » (range les images intégrées aux textes " +
+            "dans le magasin de médias du navigateur), puis exportez une sauvegarde (📦).\n\n" +
+            "Les fichiers importés sont normalement rangés automatiquement (IndexedDB). " +
+            "Rechargez la page et réessayez ; sinon, préférez des URL aux fichiers importés."
           );
+        } else {
+          console.warn('[state] écriture locale impossible (' + this._storageFullCount + 'e fois).');
         }
+      } else {
+        this._storageFullCount = 0;
       }
       this.emit();
       return res.ok;

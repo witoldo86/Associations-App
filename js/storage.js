@@ -17,6 +17,13 @@
         const raw = App.utils.safeStorage.get(KEY);
         if (raw) cache = JSON.parse(raw);
         if (!(cache && cache.config && Array.isArray(cache.rows))) cache = null;
+        /* Le tableau courant n'est écrit qu'une fois (marqueur « mirror »
+           posé par save) : on le reconstruit depuis le miroir. */
+        if (cache && Array.isArray(cache.tables)) {
+          cache.tables.forEach((t, i) => {
+            if (t && t.mirror) cache.tables[i] = { config: cache.config, rows: cache.rows };
+          });
+        }
       } catch (e) {
         console.warn('[storage] lecture v2 impossible', e);
         cache = null;
@@ -56,7 +63,19 @@
 
     save(data) {
       try {
-        localStorage.setItem(KEY, JSON.stringify(data));
+        /* Le tableau courant est présent deux fois dans les données (miroir
+           config/rows + tables[tableIndex]) : on ne l'écrit qu'une fois. */
+        let out = data;
+        if (data && Array.isArray(data.tables) && data.tables.length) {
+          const i = Math.max(0, Math.min(Math.floor(Number(data.tableIndex)) || 0, data.tables.length - 1));
+          const t = data.tables[i];
+          if (t && t.config === data.config && t.rows === data.rows) {
+            out = Object.assign({}, data);
+            out.tables = data.tables.slice();
+            out.tables[i] = { mirror: true };
+          }
+        }
+        localStorage.setItem(KEY, JSON.stringify(out));
         return { ok: true };
       } catch (e) {
         console.warn('[storage] écriture impossible', e);

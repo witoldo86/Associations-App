@@ -87,6 +87,25 @@
     };
   }
 
+  /* Parcourt récursivement toutes les chaînes d'un jeu de données
+     (cellules, textes enrichis, questions, étapes de transition, tableaux). */
+  function walkStrings(node, fn, seen) {
+    if (!node || typeof node !== 'object') return;
+    if (seen.has(node)) return;
+    seen.add(node);
+    if (Array.isArray(node)) {
+      node.forEach((el) => walkStrings(el, fn, seen));
+      return;
+    }
+    Object.keys(node).forEach((k) => {
+      const v = node[k];
+      if (typeof v === 'string') fn(node, k, v);
+      else if (v && typeof v === 'object') walkStrings(v, fn, seen);
+    });
+  }
+
+  const RE_DATA_URL = /data:[a-zA-Z0-9.+-]+\/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9+\/=]+/g;
+
   /** data: URL (base64 ou texte, paramètres acceptés) -> Blob. Synchrone ; null si illisible. */
   function dataUrlToBlob(dataUrl) {
     const s = String(dataUrl);
@@ -234,6 +253,50 @@
       });
     },
 
+    /* Rangement profond : TOUTES les sources « data: » (base64) trouvées
+       dans les chaînes — y compris les images collées dans les textes
+       enrichis — sont déplacées dans le magasin (IndexedDB) et remplacées
+       par une référence légère « media: » (résolue à l'affichage par
+       resolveMediaInHtml). Renvoie le nombre de fichiers rangés. */
+    compact(data) {
+      return openDb().then((db) => {
+        if (!db || !data) return 0;
+        const targets = [];
+        const uniq = new Map();   // data: URL -> référence media: (ou null)
+        walkStrings(data, (obj, k, s) => {
+          if (s.length < 30 || s.indexOf('data:') === -1) return;
+          RE_DATA_URL.lastIndex = 0;
+          if (!RE_DATA_URL.test(s)) return;
+          targets.push({ obj: obj, k: k });
+          RE_DATA_URL.lastIndex = 0;
+          let m;
+          while ((m = RE_DATA_URL.exec(s)) !== null) { if (!uniq.has(m[0])) uniq.set(m[0], null); }
+        }, new Set());
+        if (!targets.length) return 0;
+        /* Phase 1 : chaque fichier unique est rangé UNE fois (en série). */
+        let stored = 0;
+        const urls = Array.from(uniq.keys());
+        let chain = Promise.resolve();
+        urls.forEach((du) => {
+          chain = chain.then(() => {
+            const blob = dataUrlToBlob(du);
+            if (!blob) return null;
+            return api.put(blob, 'texte-integre').then((ref) => { stored++; uniq.set(du, ref); })
+              .catch(() => { uniq.set(du, null); });
+          });
+        });
+        /* Phase 2 : remplacement des occurrences. */
+        return chain.then(() => {
+          targets.forEach((t) => {
+            let s = t.obj[t.k];
+            uniq.forEach((ref, du) => { if (ref) s = s.split(du).join(ref); });
+            if (s !== t.obj[t.k]) t.obj[t.k] = s;
+          });
+          return stored;
+        });
+      });
+    },
+
     /* Recopie profonde du jeu de données avec les références « media: »
        réintégrées en « data: » (exports JSON / data.js autonomes). */
     inline(data) {
@@ -289,6 +352,40 @@
             });
             jobs.push(work);
           });
+        });
+        /* Textes enrichis : réintégrer aussi les images rangées
+           (références « media: » dans les attributs src du HTML)
+           pour un export autonome. */
+        const htargets = [];
+        walkStrings(out, (obj, k, s) => {
+          if (s.indexOf('src="media:') !== -1) htargets.push({ obj: obj, k: k });
+        }, new Set());
+        htargets.forEach((t) => {
+          const work = new Promise((done) => {
+            const s0 = t.obj[t.k];
+            const keys = [];
+            const re = /src="media:([A-Za-z0-9_-]+)"/g;
+            let m;
+            while ((m = re.exec(s0)) !== null) { if (keys.indexOf(m[1]) === -1) keys.push(m[1]); }
+            if (!keys.length) return done();
+            let s = s0;
+            let pending = keys.length;
+            keys.forEach((key) => {
+              const finish = (du) => {
+                if (du) s = s.split('src="media:' + key + '"').join('src="' + du + '"');
+                if (--pending === 0) { if (s !== s0) t.obj[t.k] = s; done(); }
+              };
+              const fromBlob = (blob) => blobToDataUrl(blob).then((d) => finish(d || null));
+              const cached = blobs.get(key);
+              if (cached) { fromBlob(cached).catch(() => finish(null)); return; }
+              const store = tx(db, 'readonly');
+              if (!store) { finish(null); return; }
+              reqPromise(store.get(key))
+                .then((rec) => (rec && rec.blob ? fromBlob(rec.blob) : finish(null)))
+                .catch(() => finish(null));
+            });
+          });
+          jobs.push(work);
         });
         return Promise.all(jobs).then(() => out);
       });
