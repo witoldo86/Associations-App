@@ -743,7 +743,7 @@
         fxShow(r.left + r.width / 2, r.top + r.height / 2, 0.45);
       }
       if (b.parentNode) b.parentNode.removeChild(b);
-    }, 1500);
+    }, 1800);
   }
 
   function rowScoreRatio(rowIndex) {
