@@ -147,6 +147,11 @@
       if (e.key === 'Escape' && expandedModuleId) closeExpandedModule();
     });
 
+    /* Touches « cachées » (V / R) maintenues pendant un clic sur l'œil. */
+    window.addEventListener('keydown', trackHiddenKeys(true));
+    window.addEventListener('keyup', trackHiddenKeys(false));
+    window.addEventListener('blur', () => hiddenKeys.clear());
+
     let resizeTimer = 0;
     window.addEventListener('resize', () => {
       clearTimeout(resizeTimer);
@@ -985,6 +990,122 @@
   }
 
   /* =========================================================
+     FONCTION CACHÉE : œil + touche V (bien placer) / R (au hasard)
+     L'état des touches est suivi en continu ; cliquer le bouton œil
+     d'un module pendant que V (ou R) est enfoncée place automatiquement
+     les éléments de sa réserve sur le plateau : au bon endroit avec une
+     petite animation de « vol » (V), ou répartis au hasard dans les
+     lignes (R). La fenêtre agrandie n'est pas ouverte/fermée.
+     ========================================================= */
+  const hiddenKeys = new Set();
+  const trackHiddenKeys = (down) => (e) => {
+    const k = (e.key || '').toLowerCase();
+    if (k === 'v' || k === 'r') {
+      if (down) hiddenKeys.add(k); else hiddenKeys.delete(k);
+    }
+  };
+
+  function poolItemEl(moduleId, key) {
+    return root.querySelector('#pool-' + cssId(moduleId) +
+      ' [data-item-key="' + cssId(key) + '"]');
+  }
+
+  function slotElAt(moduleId, rowIndex) {
+    return root.querySelector('.slot[data-slot-module="' + cssId(moduleId) +
+      '"][data-row="' + rowIndex + '"]');
+  }
+
+  /* Petit clone « volant » : l'étiquette semble être draguée de la
+     réserve jusqu'à sa case. */
+  function flyClone(itemEl, toRect, duration) {
+    return new Promise((resolve) => {
+      const from = itemEl.getBoundingClientRect();
+      if (!from.width || !from.height) { resolve(); return; }
+      const clone = itemEl.cloneNode(true);
+      clone.classList.add('fly-clone');
+      clone.style.position = 'fixed';
+      clone.style.left = from.left + 'px';
+      clone.style.top = from.top + 'px';
+      clone.style.width = from.width + 'px';
+      clone.style.height = from.height + 'px';
+      clone.style.margin = '0';
+      document.body.appendChild(clone);
+      const dx = toRect.left - from.left;
+      const dy = toRect.top - from.top;
+      const sx = from.width ? toRect.width / from.width : 1;
+      const sy = from.height ? toRect.height / from.height : 1;
+      if (!clone.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        clone.remove(); resolve(); return;
+      }
+      const anim = clone.animate([
+        { transform: 'translate(0,0) scale(1,1)' },
+        { transform: 'translate(' + dx + 'px,' + dy + 'px) scale(' + sx + ',' + sy + ')' }
+      ], { duration: duration, easing: 'cubic-bezier(.3,.7,.4,1)', fill: 'forwards' });
+      const finish = () => { if (clone.parentNode) clone.remove(); resolve(); };
+      anim.onfinish = finish;
+      anim.oncancel = finish;
+    });
+  }
+
+  let autoPlacing = false;
+  async function autoPlacePool(moduleId, mode) {
+    if (autoPlacing) return;
+    const keys = (board.keys[moduleId] || []).slice();
+    if (!keys.length) return;
+    autoPlacing = true;
+    const wait = (ms) => new Promise((res) => setTimeout(res, ms));
+    try {
+      const rows = App.state.rows();
+      if (mode === 'v') {
+        /* Chaque étiquette de la réserve rejoint SA case (celle de sa
+           ligne de référence), l'une après l'autre, en « volant ». */
+        for (const key of keys) {
+          if (board.placement[key] !== null) continue;
+          const item = board.items[key];
+          const idx = rows.findIndex((r) => String(r.id) === String(item.rowId));
+          const slotEl = idx >= 0 ? slotElAt(moduleId, idx) : null;
+          const itemEl = poolItemEl(moduleId, key);
+          if (!slotEl || !itemEl) continue;
+          await flyClone(itemEl, slotEl.getBoundingClientRect(), 190);
+          performDrop(key, slotEl);
+          await wait(40);
+        }
+      } else {
+        /* Au hasard : les étiquettes restées dans la réserve sont
+           réparties dans les cases libres, dans un ordre mêté. */
+        const unplaced = keys.filter((k) => board.placement[k] === null);
+        for (let i = unplaced.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          const t = unplaced[i]; unplaced[i] = unplaced[j]; unplaced[j] = t;
+        }
+        const empty = [];
+        rows.forEach((r, i) => { if (occupantOf(moduleId, i) === null) empty.push(i); });
+        for (let i = empty.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          const t = empty[i]; empty[i] = empty[j]; empty[j] = t;
+        }
+        for (let n = 0; n < unplaced.length; n++) {
+          const key = unplaced[n];
+          const itemEl = poolItemEl(moduleId, key);
+          let slotEl = empty[n] != null ? slotElAt(moduleId, empty[n]) : null;
+          if (!slotEl) {
+            /* Plus de case libre : échange avec une case occupée au hasard. */
+            const occ = rows.map((r, i) => i).filter((i) => occupantOf(moduleId, i) !== null);
+            if (!occ.length) break;
+            slotEl = slotElAt(moduleId, occ[Math.floor(Math.random() * occ.length)]);
+          }
+          if (!slotEl || !itemEl) continue;
+          await flyClone(itemEl, slotEl.getBoundingClientRect(), 170);
+          performDrop(key, slotEl);
+          await wait(30);
+        }
+      }
+    } finally {
+      autoPlacing = false;
+    }
+  }
+
+  /* =========================================================
      AGRANDISSEMENT ANIMÉ D'UN MODULE (bouton œil)
      ========================================================= */
   function onModuleExpandClick(e) {
@@ -996,6 +1117,10 @@
     const button = e.target.closest('.module-preview-open');
     if (!button || button.disabled) return;
     const id = button.dataset.previewModule;
+    /* Fonction cachée : œil + V = tout bien placer (animé),
+       œil + R = répartition au hasard. */
+    if (hiddenKeys.has('v')) { autoPlacePool(id, 'v'); return; }
+    if (hiddenKeys.has('r')) { autoPlacePool(id, 'r'); return; }
     if (expandedModuleId === id) closeExpandedModule();
     else expandModule(id);
   }

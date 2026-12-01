@@ -1915,3 +1915,6 @@ body.student-mode #s-pools-zone .pool-col.is-expanded .item-image img{
 .result-table td .cell-mark{ font-weight:700; margin-left:.35rem; font-size:.85em; }
 .result-table td .cell-mark.ok{ color:#15803d; }
 .result-table td .cell-mark.ko{ color:#b91c1c; }
+
+/* Étiquette « volante » de la fonction cachée (œil + V / œil + R) */
+.fly-clone{z-index:9999;pointer-events:none;box-shadow:0 6px 24px rgba(0,0,0,.35);border-radius:10px;overflow:hidden;}
