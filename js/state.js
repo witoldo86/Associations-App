@@ -276,7 +276,13 @@
     addTable() {
       this._ensureTables();
       this._syncCurrent();
-      this.data.tables.push({ config: App.schema.defaultConfig(), rows: [] });
+      /* Le nouveau tableau est la COPIE CONFORME de la présentation du
+         tableau courant : thème, disposition (bacs par ligne, modules par
+         ligne, liserés, zones d'accueil), scoring, structure des modules
+         (bacs), titre et consigne. Seules les lignes restent vides — au
+         prof d'ajuster ensuite ce qui doit changer. */
+      const conf = JSON.parse(JSON.stringify(this.data.config || {}));
+      this.data.tables.push({ config: conf, rows: [] });
       this.switchTable(this.data.tables.length - 1);
     },
     removeTable(i) {
