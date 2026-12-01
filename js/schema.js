@@ -145,6 +145,36 @@
                           v.html.replace(/<[^>]+>/g, '').trim().length),
       summary:  (v) => (v && v.title && App.utils.stripHtml(String(v.title))) ||
                        App.utils.stripHtml((v && v.html) || '').slice(0, 60),
+      /* Contenu affichable sans doublon : quand le texte du titre se retrouve
+         aussi au début du contenu (saisie en double), les blocs concernés
+         sont retirés À L'AFFICHAGE — l'étiquette ne montre plus le même
+         texte deux fois. Les données du module ne sont pas modifiées. */
+      contentHtmlOf: (v) => {
+        if (!v || !v.title || !v.html) return (v && v.html) || '';
+        const titlePlain = App.utils.stripHtml(String(v.title));
+        if (!titlePlain) return v.html;
+        const tpl = document.createElement('template');
+        tpl.innerHTML = v.html;
+        const content = tpl.content;
+        let rest = titlePlain;
+        let changed = false;
+        while (content.firstChild) {
+          const node = content.firstChild;
+          if (node.nodeType === 3 && !node.textContent.trim()) { content.removeChild(node); continue; }
+          const box = document.createElement('div');
+          box.appendChild(node.cloneNode(true));
+          const plain = App.utils.stripHtml(box.innerHTML);
+          if (!plain || rest.indexOf(plain) !== 0) break;
+          rest = rest.slice(plain.length).replace(/^[\s\u00a0]+/, '');
+          content.removeChild(node);
+          changed = true;
+          if (!rest) break;
+        }
+        if (!changed || rest) return v.html;   // dédoublonnage incomplet : on ne retire rien
+        const box2 = document.createElement('div');
+        box2.appendChild(content);
+        return box2.innerHTML;
+      },
       formSchema: (v) => [
         { name:'title',      type:'richtext', label:'Titre (facultatif — mêmes outils de mise en forme que le contenu)', value:(v&&v.title)||'' },
         { name:'titleColor', type:'color',    label:'Couleur de l\'étiquette de titre (bandeau de la fenêtre de lecture)', value:(v&&v.titleColor)||'', allowEmpty:true,
@@ -227,7 +257,7 @@
           '" data-item-type="richtext">' +
           ((th || (v && v.title)) ? '<strong class="item-title-rich"' + tc + '>' +
             (th || esc(plain)) + '</strong>' : '') +
-          '<div class="rich clamp">' + ((v && v.html) ? App.utils.resolveMediaInHtml(v.html) : '') + '</div>' +
+          '<div class="rich clamp">' + ((v && v.html) ? App.utils.resolveMediaInHtml(App.schema.Types.richtext.contentHtmlOf(v)) : '') + '</div>' +
           '</div>';
       },
       /* Titre enrichi pour la fenêtre de lecture : la mise en forme du
@@ -254,7 +284,7 @@
         title: (v && v.title) ? (App.utils.stripHtml(String(v.title)) || 'Cartel') : 'Cartel',
         titleHtml: App.schema.Types.richtext.modalTitleHtml(v),
         titleColor: (v && v.titleColor) || '',
-        html: '<div class="modal-rich">' + ((v && v.html) ? App.utils.resolveMediaInHtml(v.html) : '') + '</div>'
+        html: '<div class="modal-rich">' + ((v && v.html) ? App.utils.resolveMediaInHtml(App.schema.Types.richtext.contentHtmlOf(v)) : '') + '</div>'
       }),
       /* ---- OUTIL « UNIFORMISER LE STYLE » ----
          Le prof choisit un élément modèle ; tous les autres éléments de la
