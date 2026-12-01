@@ -167,7 +167,7 @@
         <div class="field"><label for="mq-score-mode">Associations</label>
           <select id="mq-score-mode">
             <option value="all-or-nothing"${sc.mode==='all-or-nothing'?' selected':''}>Ligne entière juste = 1 point</option>
-            <option value="pairs"${sc.mode==='pairs'?' selected':''}>1 point par paire correcte</option>
+            <option value="pairs"${sc.mode==='pairs'?' selected':''}>1 point par paire correcte (à partir de 2 étiquettes justes)</option>
             <option value="weighted"${sc.mode==='weighted'?' selected':''}>Pondéré par module</option>
           </select></div>
         <div class="field"><label for="mq-score-questions">Questions</label>

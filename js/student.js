@@ -1655,6 +1655,11 @@ function refreshDropDisplay(moduleId, rowIndex, previousRow) {
       return m ? weightOf(m) : 1;
     };
 
+    /* « 1 point par paire correcte » : une SEULE étiquette bien placée ne
+       forme pas d'association — il en faut au moins 2 (quand la ligne en
+       compte au moins 2) pour gagner des points. Au-delà du seuil, 1 point
+       par étiquette correcte. */
+    const need = Math.min(2, mods.length);
     let total = 0;
     let max = 0;
     const answers = App.state.rows().map((r, index) => {
@@ -1689,10 +1694,10 @@ function refreshDropDisplay(moduleId, rowIndex, previousRow) {
 
       if (mode === 'pairs') {
         max += mods.length;
-        total += bestOk;
+        total += bestOk >= need ? bestOk : 0;
       } else if (mode === 'weighted') {
         max += mods.reduce((s, m) => s + weightOf(m), 0);
-        total += bestWeighted;
+        total += bestOk >= need ? bestWeighted : 0;
       } else {                                   // 'all-or-nothing'
         max += 1;
         total += correct ? 1 : 0;

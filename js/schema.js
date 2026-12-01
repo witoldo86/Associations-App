@@ -143,8 +143,8 @@
       createEmpty: () => ({ title: '', html: '' }),
       validate: (v) => !!(v && typeof v.html === 'string' &&
                           v.html.replace(/<[^>]+>/g, '').trim().length),
-      summary:  (v) => (v && v.title && App.utils.stripHtml(String(v.title)).trim()) ||
-                       (v && (v.html || '').replace(/<[^>]+>/g, '').slice(0, 60)),
+      summary:  (v) => (v && v.title && App.utils.stripHtml(String(v.title))) ||
+                       App.utils.stripHtml((v && v.html) || '').slice(0, 60),
       formSchema: (v) => [
         { name:'title',      type:'richtext', label:'Titre (facultatif — mêmes outils de mise en forme que le contenu)', value:(v&&v.title)||'' },
         { name:'titleColor', type:'color',    label:'Couleur de l\'étiquette de titre (bandeau de la fenêtre de lecture)', value:(v&&v.titleColor)||'', allowEmpty:true,

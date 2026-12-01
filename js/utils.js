@@ -139,9 +139,24 @@
     return box.innerHTML;
   };
 
-  /** Texte brut d'un fragment HTML (aperçus, résumés). */
+  const RE_ENTITY = /&(#x?[0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]*);/g;
+  const ENTITIES = { nbsp: '\u00a0', amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+  /** Texte brut d'un fragment HTML (aperçus, résumés) : les balises sont
+      retirées et les entités HTML décodées (&nbsp; ne s'affiche plus
+      littéralement dans les aperçus et tableaux de scores). */
   utils.stripHtml = function (html) {
-    return String(html || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    return String(html || '')
+      .replace(/<[^>]+>/g, ' ')
+      .replace(RE_ENTITY, (m, code) => {
+        if (Object.prototype.hasOwnProperty.call(ENTITIES, code)) return ENTITIES[code];
+        if (code.charAt(0) === '#') {
+          const n = /^#x/i.test(code) ? parseInt(code.slice(2), 16) : parseInt(code.slice(1), 10);
+          return (Number.isFinite(n) && n >= 0 && n <= 0x10ffff) ? String.fromCodePoint(n) : m;
+        }
+        return m;
+      })
+      .replace(/[\s\u00a0]+/g, ' ')
+      .trim();
   };
 
   /** Couleur de texte lisible sur un fond donné (bandeaux colorés) :
