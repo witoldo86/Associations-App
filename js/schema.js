@@ -170,18 +170,27 @@
         if (typeof v.titleColor === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(v.titleColor)) {
           out.color = v.titleColor;
         }
-        /* On balaie TOUS les attributs style="…" du titre (le premier
-           élément stylé peut n'être qu'un surlignage, tandis que la
-           taille/police est posée sur un autre passage). */
+        /* Seuls les éléments qui couvrent TOUT le texte du titre font
+           autorité pour la mise en forme d'ensemble (taille, police,
+           italique…) : un passage isolé (un seul mot en italique, un
+           surlignage) ne doit pas s'étendre à tout le titre — il reste
+           en place dans le HTML du titre (titleHtmlOf). */
         const props = ['font-size','font-family','font-weight','font-style','line-height','text-align'];
-        const stRe = /style="([^"]*)"/gi;
-        let st;
-        while ((st = stRe.exec(String(v.title || ''))) !== null) {
-          props.forEach((p) => {
-            if (p in out) return;
-            const mm = new RegExp('(?:^|;)\\s*' + p + '\\s*:\\s*([^;]+)', 'i').exec(st[1]);
-            if (mm) out[p] = mm[1].trim();
-          });
+        const t = String(v.title || '');
+        if (/<[a-z][\s\S]*>/i.test(t) && typeof document !== 'undefined') {
+          const tpl = document.createElement('template');
+          tpl.innerHTML = t;
+          const full = tpl.content.textContent.replace(/\u00a0/g, ' ').trim();
+          if (full) {
+            tpl.content.querySelectorAll('[style]').forEach((el) => {
+              if (el.textContent.replace(/\u00a0/g, ' ').trim() !== full) return;
+              props.forEach((p) => {
+                if (p in out) return;
+                const val = el.style.getPropertyValue(p);
+                if (val) out[p] = val.trim();
+              });
+            });
+          }
         }
         return Object.keys(out).length ? out : null;
       },

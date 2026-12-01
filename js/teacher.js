@@ -2978,6 +2978,49 @@ function applyRteLineHeight(editor, lineHeightVal) {
     rows.forEach((r) => { byId[String(r.id)] = r; });
     const mods = assocMods();
 
+    /* Enchaînement de tableaux : détail par tableau (titre, score, cases).
+       Pour le tableau courant de l'atelier, le contenu des cases est résolu ;
+       pour les autres, le nom court de la ligne (figé à la sauvegarde de l'élève). */
+    function tableBlocks(r) {
+      return '<div class="result-tables">' + r.tables.map((tb) => {
+        const tmods = tb.modules || [];
+        const rowName = {};
+        (tb.rows || []).forEach((rw) => { rowName[String(rw.id)] = rw.name || rw.id; });
+        const isCurrent = App.state.tableIndex && tb.index === App.state.tableIndex();
+        const detail = (tb.answers || []).map((a) => {
+          const ok = a.correct === true;
+          const cells = a.cells || {};
+          const cellRows = tmods.map((m) => {
+            const rowId = cells[m.id];
+            if (rowId == null) return '<td><span class="mini-missing">—</span></td>';
+            if (isCurrent) {
+              const row = byId[String(rowId)];
+              if (row) {
+                const v = row.cells[m.id];
+                const ty = App.schema.Types[m.kind];
+                const s = v == null ? '' : ((ty && ty.summary(v)) || '');
+                if (s) return '<td>' + esc(String(s).slice(0, 60)) + '</td>';
+              }
+            }
+            return '<td>' + esc(String(rowName[String(rowId)] || '?')) + '</td>';
+          }).join('');
+          return '<tr class="' + (ok ? 'row-ok' : 'row-ko') + '">' +
+            '<td>' + (ok ? '✓' : '✗') + '</td>' + cellRows + '</tr>';
+        }).join('');
+        const qp = (tb.questionAnswers || []).reduce((s, q) => s + (q.points || 0), 0);
+        const qm = (tb.questionAnswers || []).reduce((s, q) => s + (q.maxPoints || 0), 0);
+        return '<div class="result-table-block">' +
+          '<div class="result-head"><strong>' + esc(tb.title || ('Tableau ' + ((tb.index || 0) + 1))) + '</strong>' +
+          '<span class="result-score">Score : ' + ((tb.score && tb.score.total != null) ? tb.score.total : '—') + ' / ' +
+          ((tb.score && tb.score.max != null) ? tb.score.max : '—') + '</span></div>' +
+          '<table class="result-table"><thead><tr><th></th>' +
+          tmods.map((m) => '<th>' + esc(m.label || m.id) + '</th>').join('') +
+          '</tr></thead><tbody>' + detail + '</tbody></table>' +
+          (qm ? '<p class="hint">Questions : ' + qp + ' / ' + qm + '</p>' : '') +
+          '</div>';
+      }).join('') + '</div>';
+    }
+
     const html = results.map((r) => {
       const date = esc((r.student && (r.student.name || r.student.date)) || '—');
       const score = (r.score && r.score.total != null) ? r.score.total : '—';
@@ -3000,9 +3043,12 @@ function applyRteLineHeight(editor, lineHeightVal) {
       return '<div class="result-card">' +
         '<div class="result-head"><strong>' + date + '</strong>' +
         '<span class="result-score">Score : ' + score + ' / ' + max + '</span></div>' +
-        '<table class="result-table"><thead><tr><th></th>' +
-        mods.map((m) => '<th>' + esc(m.label || m.id) + '</th>').join('') +
-        '</tr></thead><tbody>' + detail + '</tbody></table></div>';
+        (Array.isArray(r.tables) && r.tables.length
+          ? tableBlocks(r)
+          : '<table class="result-table"><thead><tr><th></th>' +
+            mods.map((m) => '<th>' + esc(m.label || m.id) + '</th>').join('') +
+            '</tr></thead><tbody>' + detail + '</tbody></table>') +
+        '</div>';
     }).join('');
 
     App.modal.open({

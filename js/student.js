@@ -22,12 +22,18 @@
   /* Réponses aux questions des étapes de transition : gardées d'un tableau
      à l'autre (questionAnswers est remis à zéro à chaque tableau). */
   let stepAnswers = {};
+  /* Scores figés des tableaux déjà terminés (enchaînement) : quand l'élève
+     passe au tableau suivant, on garde titre, score et détail des réponses
+     — le score global CUMULE les tableaux et le fichier de résultats
+     montre tous les exercices. */
+  let tableResults = [];
   // Bacs dont la taille des vignettes est déjà figée (voir freezePoolColumns)
   const frozenPools = {};
   /* Lignes complètes au rendu précédent : pour ne fêter que les lignes qui
      VIENNENT d'être complétées (pas un simple re-rendu, ni le chargement). */
   let completedPrev = null;
   let expandedModuleId = null;
+  let lastSeenIdx = null;   // détection du retour en arrière (Recommencer)
   let hoverEl = null;
   let moveFrame = 0;
   let lastMove = null;
@@ -250,6 +256,11 @@
     viewed = {};
     pwOk = {};
     questionAnswers = {};   // nouvelles données du prof : réponses reparties à zéro
+    /* Retour en arrière (Recommencer) : les scores cumulés repartent de
+       zéro. Passer au tableau SUIVANT les conserve. */
+    const nowIdx = App.state.tableIndex ? App.state.tableIndex() : 0;
+    if (typeof lastSeenIdx === 'number' && nowIdx < lastSeenIdx) tableResults = [];
+    lastSeenIdx = nowIdx;
     Object.keys(frozenPools).forEach((k) => { delete frozenPools[k]; });
     mods.forEach((m) => { viewed[m.id] = new Set(); });
     buildBoard();
@@ -526,7 +537,15 @@
     const hasNext = App.state.tableCount && App.state.tableCount() > App.state.tableIndex() + 1;
     const endOff = !!(c.layout && c.layout.rewardsEnd === false) && msgOverride == null;
     if (endOff && !hasNext) return;
-    const { total, max } = computeAnswers();
+    const snap = computeAnswers();
+    const done = doneTables();
+    /* Score CUMULÉ : tableaux déjà terminés + tableau courant. */
+    const total = done.reduce((s, t) => s + t.score.total, 0) + snap.total;
+    const max = done.reduce((s, t) => s + t.score.max, 0) + snap.max;
+    const detail = done.length
+      ? done.map((t) => esc(t.title) + ' : ' + t.score.total + ' / ' + t.score.max)
+          .concat(['Ce tableau : ' + snap.total + ' / ' + snap.max]).join(' · ')
+      : '';
     const ratio = max > 0 ? total / max : 0;
     const stars = ratio >= 0.999 ? 3 : ratio >= 0.6 ? 2 : 1;
     const msg = (msgOverride != null && String(msgOverride).trim()) ||
@@ -544,6 +563,7 @@
       '</div>' +
       '<h3>Exercice terminé</h3>' +
       '<p class="fx-end-score">Score : ' + total + ' / ' + max + '</p>' +
+      (detail ? '<p class="fx-end-detail">' + detail + '</p>' : '') +
       '<p class="fx-end-msg">' + esc(msg) + '</p>';
     el.innerHTML = '<div class="fx-end-card">' + endCard +
       (hasNext
@@ -557,6 +577,7 @@
     });
     const nextBtn = document.getElementById('fx-end-next');
     if (nextBtn) nextBtn.addEventListener('click', () => {
+      snapshotCurrentTable();               // on fige le score du tableau terminé
       if (el.parentNode) el.remove();
       runTransition(App.state.tableIndex());
     });
@@ -1573,6 +1594,43 @@ function refreshDropDisplay(moduleId, rowIndex, previousRow) {
   /* =========================================================
      CALCUL DES RÉSULTATS
      ========================================================= */
+  /* Nom court d'une ligne de référence (fichier de résultats multi-tableaux :
+     le prof n'a pas forcément ces lignes sous les yeux). */
+  function rowShortName(r, mods, idx) {
+    for (let i = 0; i < mods.length; i++) {
+      const v = r.cells[mods[i].id];
+      const s = v == null ? '' : (App.schema.Types[mods[i].kind].summary(v) || '');
+      if (String(s).trim()) return String(s).slice(0, 60);
+    }
+    return 'Ligne ' + (idx + 1);
+  }
+
+  /* Fige le score du tableau courant dans tableResults (une entrée par
+     tableau, remplacée si l'élève refait le tableau). */
+  function snapshotCurrentTable() {
+    if (!App.state.tableCount || App.state.tableCount() <= 1) return;
+    const idx = App.state.tableIndex();
+    const snap = computeAnswers();
+    const mods = assocMods();
+    const rows = App.state.rows();
+    tableResults = tableResults.filter((t) => t.index !== idx);
+    tableResults.push({
+      index: idx,
+      title: (App.state.tableTitle ? App.state.tableTitle(idx) : ('Tableau ' + (idx + 1))),
+      score: { total: snap.total, max: snap.max },
+      modules: mods.map((m) => ({ id: m.id, label: m.label || m.id, kind: m.kind })),
+      rows: rows.map((r, i) => ({ id: r.id, name: rowShortName(r, mods, i) })),
+      answers: snap.answers.map((a) => ({ rowId: a.row.id, cells: a.cells, pairs: a.pairs, correct: a.correct })),
+      questionAnswers: snap.questionItems
+    });
+  }
+
+  /* Scores des tableaux déjà terminés (hors tableau courant). */
+  function doneTables() {
+    const cur = App.state.tableIndex ? App.state.tableIndex() : 0;
+    return tableResults.filter((t) => t.index !== cur).sort((a, b) => a.index - b.index);
+  }
+
   function computeAnswers() {
     const c = cfg();
     const mods = assocMods();
@@ -1691,7 +1749,16 @@ function refreshDropDisplay(moduleId, rowIndex, previousRow) {
 
   function onSave() {
     if ($('#s-save').disabled) return;
-    const { answers, total, max, questionItems } = computeAnswers();
+    const snap = computeAnswers();
+    const answers = snap.answers;
+    const questionItems = snap.questionItems;
+    /* Fichier de résultats : score CUMULÉ des tableaux de l'enchaînement
+       et détail par tableau (le prof voit tous les exercices). */
+    const multi = App.state.tableCount && App.state.tableCount() > 1;
+    if (multi) snapshotCurrentTable();
+    const done = multi ? doneTables() : [];
+    const total = done.reduce((s, t) => s + t.score.total, 0) + snap.total;
+    const max = done.reduce((s, t) => s + t.score.max, 0) + snap.max;
 
     const input = prompt('Ton nom (nom + prénom) :', '');
     if (input === null) return;
@@ -1706,7 +1773,9 @@ function refreshDropDisplay(moduleId, rowIndex, previousRow) {
       answers,
       /* Détail des questions : points par question, réponse donnée ou non
          (réponse en clair pour les champs libres, textes cochés sinon). */
-      questionAnswers: questionItems
+      questionAnswers: questionItems,
+      /* Enchaînement : détail par tableau (titre, score, réponses). */
+      tables: multi ? tableResults.slice().sort((a, b) => a.index - b.index) : undefined
     };
 
     const safeName = name.replace(/[^a-z0-9_\-]/gi, '_').toLowerCase() || 'anonyme';

@@ -1900,3 +1900,9 @@ body.student-mode #s-pools-zone .pool-col.is-expanded .item-image img{
   line-height:1; padding:2px 3px; border-radius:8px; pointer-events:none;
 }
 .mq-chip.mq-snap, .mq-mini.mq-snap{ outline:2px solid #16a34a; outline-offset:-2px; }
+
+/* Demande 61 : score cumulé entre tableaux — détail par tableau */
+.fx-end-detail{font-size:.85rem;opacity:.85;margin:.25rem 0 0;}
+.result-tables{margin-top:.5rem;}
+.result-table-block{margin-top:1rem;}
+.result-table-block .result-head{display:flex;justify-content:space-between;gap:1rem;margin-bottom:.25rem;}
