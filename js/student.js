@@ -539,11 +539,14 @@
     if (endOff && !hasNext) return;
     const snap = computeAnswers();
     const done = doneTables();
-    /* Score CUMULÉ : tableaux déjà terminés + tableau courant. */
-    const total = done.reduce((s, t) => s + t.score.total, 0) + snap.total;
-    const max = done.reduce((s, t) => s + t.score.max, 0) + snap.max;
-    const detail = done.length
+    const steps = stepQuestionScore();    // questions de transition : une seule fois
+    /* Score CUMULÉ : tableaux déjà terminés + tableau courant + questions
+       des transitions déjà jouées. */
+    const total = done.reduce((s, t) => s + t.score.total, 0) + snap.total + steps.total;
+    const max = done.reduce((s, t) => s + t.score.max, 0) + snap.max + steps.max;
+    const detail = (done.length || steps.max)
       ? done.map((t) => esc(t.title) + ' : ' + t.score.total + ' / ' + t.score.max)
+          .concat(steps.max ? ['Transitions : ' + steps.total + ' / ' + steps.max] : [])
           .concat(['Ce tableau : ' + snap.total + ' / ' + snap.max]).join(' · ')
       : '';
     const ratio = max > 0 ? total / max : 0;
@@ -1666,9 +1669,22 @@ function refreshDropDisplay(moduleId, rowIndex, previousRow) {
       /* Agencement : la ligne est juste si elle reproduit l'assemblage d'une
          ligne de référence — SUR N'IMPORTE LAQUELLE ligne du plateau. */
       const scores = arrangementScores(index);
-      const bestOk = scores.reduce((s, x) => Math.max(s, x.ok), 0);
-      const bestWeighted = scores.reduce((s, x) =>
-        Math.max(s, x.matched.reduce((sum, id) => sum + weightById(id), 0)), 0);
+      /* Meilleure ligne de référence pour cette ligne du plateau. Une ÉGALITÉ
+         (ex. 2 étiquettes de la ligne A + 2 de la ligne B, ou des étiquettes
+         toutes de lignes différentes) ne rapporte RIEN : aucune association
+         n'est alors réellement établie. Avant, ces égalités rapportaient des
+         points « gratuits » — la moitié des points sans une seule ligne
+         correctement assemblée. */
+      let bestRef = null;
+      let bestCount = 0;
+      let tie = false;
+      scores.forEach((s) => {
+        if (s.ok > bestCount) { bestRef = s; bestCount = s.ok; tie = false; }
+        else if (s.ok === bestCount && s.ok > 0) tie = true;
+      });
+      const bestOk = tie ? 0 : bestCount;
+      const bestWeighted = (tie || !bestRef) ? 0 :
+        bestRef.matched.reduce((sum, id) => sum + weightById(id), 0);
       const correct = mods.length > 0 && bestOk === mods.length;
 
       if (mode === 'pairs') {
@@ -1736,15 +1752,38 @@ function refreshDropDisplay(moduleId, rowIndex, previousRow) {
       max += mx;
       items.push({ moduleId: m.id, label: modLabel(m), results, points: pts, maxPoints: mx });
     });
-    /* Questions des étapes de transition (enchaînement de tableaux) :
-       comptées pour l'ensemble de l'exercice — les réponses sont gardées
-       d'un tableau à l'autre (stepAnswers). */
-    (Array.isArray(App.state.data.transitions) ? App.state.data.transitions : []).forEach((list) => {
+    return { items, total, max };
+  }
+
+  /* Questions des étapes de transition : comptées UNE SEULE fois pour tout
+     l'enchaînement (elles étaient incluses dans le score de CHAQUE tableau :
+     leur barème gonflait le score cumulé d'autant de fois qu'il y a de
+     tableaux). Seules les transitions DÉJÀ jouées par l'élève comptent. */
+  function stepQuestionScore() {
+    const idx = App.state.tableIndex ? App.state.tableIndex() : 0;
+    const qmode = (cfg().scoring && cfg().scoring.questions) || 'points';
+    const items = [];
+    let total = 0;
+    let max = 0;
+    (Array.isArray(App.state.data.transitions) ? App.state.data.transitions : []).forEach((list, boundary) => {
+      if (boundary >= idx) return;               // transition pas encore jouée
       (list || []).forEach((st) => {
         const qs = App.utils.qNormalize(st);
         if (!qs.length) return;
+        const saved = stepAnswers['qa_' + st.id] || {};
         const results = [];
-        pushResults(results, qs, stepAnswers['qa_' + st.id] || {}, null);
+        qs.forEach((q, qi) => {
+          const resp = saved[qi];
+          const hasResp = Array.isArray(resp) ? resp.length > 0
+            : (resp != null && String(resp).length > 0);
+          const chk = hasResp ? App.utils.qCheck(q, resp) : { correct: false, points: 0 };
+          const scored = qmode === 'off' ? { points: 0, maxPoints: 0 }
+            : qmode === 'one' ? { points: chk.correct ? 1 : 0, maxPoints: 1 }
+            : { points: chk.points, maxPoints: App.utils.qMaxPoints(q) };
+          results.push({ i: results.length, rowId: null, answered: hasResp,
+                         correct: !!chk.correct, points: scored.points,
+                         maxPoints: scored.maxPoints });
+        });
         const pts = results.reduce((s, r) => s + r.points, 0);
         const mx = results.reduce((s, r) => s + r.maxPoints, 0);
         total += pts;
@@ -1761,13 +1800,14 @@ function refreshDropDisplay(moduleId, rowIndex, previousRow) {
     const snap = computeAnswers();
     const answers = snap.answers;
     const questionItems = snap.questionItems;
+    const steps = stepQuestionScore();    // questions de transition : une seule fois
     /* Fichier de résultats : score CUMULÉ des tableaux de l'enchaînement
        et détail par tableau (le prof voit tous les exercices). */
     const multi = App.state.tableCount && App.state.tableCount() > 1;
     if (multi) snapshotCurrentTable();
     const done = multi ? doneTables() : [];
-    const total = done.reduce((s, t) => s + t.score.total, 0) + snap.total;
-    const max = done.reduce((s, t) => s + t.score.max, 0) + snap.max;
+    const total = done.reduce((s, t) => s + t.score.total, 0) + snap.total + steps.total;
+    const max = done.reduce((s, t) => s + t.score.max, 0) + snap.max + steps.max;
 
     const input = prompt('Ton nom (nom + prénom) :', '');
     if (input === null) return;
@@ -1782,7 +1822,7 @@ function refreshDropDisplay(moduleId, rowIndex, previousRow) {
       answers,
       /* Détail des questions : points par question, réponse donnée ou non
          (réponse en clair pour les champs libres, textes cochés sinon). */
-      questionAnswers: questionItems,
+      questionAnswers: questionItems.concat(steps.items),
       /* Enchaînement : détail par tableau (titre, score, réponses). */
       tables: multi ? tableResults.slice().sort((a, b) => a.index - b.index) : undefined
     };
