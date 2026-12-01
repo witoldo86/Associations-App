@@ -2978,6 +2978,42 @@ function applyRteLineHeight(editor, lineHeightVal) {
     rows.forEach((r) => { byId[String(r.id)] = r; });
     const mods = assocMods();
 
+    /* Cohérence statut / marques : chaque ligne de réponse est confrontée à
+       la ligne de référence qu'elle reproduit le mieux (même barème que le
+       score élève : égalité = 0 point). Une ligne correcte mais assemblée à
+       un autre endroit du plateau s'affiche donc entièrement ✓ au lieu de
+       contredire son statut. */
+    function bestRefOf(cells, refIds, rmods) {
+      let best = null; let bestC = 0; let tie = false;
+      refIds.forEach((rid) => {
+        let c = 0;
+        rmods.forEach((m) => { if (String(cells[m.id]) === rid) c++; });
+        if (c > bestC) { best = rid; bestC = c; tie = false; }
+        else if (c === bestC && c > 0) tie = true;
+      });
+      return { refId: tie ? null : best, good: tie ? 0 : bestC };
+    }
+    function answerLine(a, refIds, rmods, cellContent) {
+      const cells = a.cells || {};
+      const total = rmods.length;
+      const m0 = bestRefOf(cells, refIds, rmods);
+      const ok = total > 0 && m0.good === total;
+      const rowCls = ok ? 'row-ok' : (m0.good > 0 ? 'row-partial' : 'row-ko');
+      const cellRows = rmods.map((m) => {
+        const rowId = cells[m.id];
+        if (rowId == null) return '<td><span class="mini-missing">—</span></td>';
+        const mark = (m0.refId != null && String(rowId) === m0.refId)
+          ? '<span class="cell-mark ok">✓</span>' : '<span class="cell-mark ko">✗</span>';
+        return '<td>' + cellContent(m, rowId) + mark + '</td>';
+      }).join('');
+      const first = ok ? '✓' : (m0.good > 0 ? m0.good + '/' + total : '✗');
+      const tip = ok ? 'Ligne entièrement correcte'
+        : (m0.good > 0 ? m0.good + ' étiquette(s) bien associée(s) sur ' + total
+                       : 'Aucune étiquette bien associée');
+      return '<tr class="' + rowCls + '" title="' + tip + '">' +
+        '<td>' + first + '</td>' + cellRows + '</tr>';
+    }
+
     /* Enchaînement de tableaux : détail par tableau (titre, score, cases).
        Pour le tableau courant de l'atelier, le contenu des cases est résolu ;
        pour les autres, le nom court de la ligne (figé à la sauvegarde de l'élève). */
@@ -2987,39 +3023,23 @@ function applyRteLineHeight(editor, lineHeightVal) {
         const rowName = {};
         (tb.rows || []).forEach((rw) => { rowName[String(rw.id)] = rw.name || rw.id; });
         const isCurrent = App.state.tableIndex && tb.index === App.state.tableIndex();
-        /* Réponse PARTIELLE : des étiquettes sont bien associées mais pas
-           toutes (détail figé « pairs » à la sauvegarde de l'élève) — la
-           ligne s'affiche en orange avec le compteur, et chaque case porte
-           sa marque ✓/✗. */
-        const detail = (tb.answers || []).map((a) => {
-          const ok = a.correct === true;
-          const cells = a.cells || {};
-          const pairs = a.pairs || null;
-          const good = pairs ? tmods.filter((m) => pairs[m.id]).length : (ok ? tmods.length : 0);
-          const rowCls = ok ? 'row-ok' : (good > 0 ? 'row-partial' : 'row-ko');
-          const cellRows = tmods.map((m) => {
-            const rowId = cells[m.id];
-            if (rowId == null) return '<td><span class="mini-missing">—</span></td>';
-            const mark = pairs ? (pairs[m.id] ? '<span class="cell-mark ok">✓</span>'
-                                              : '<span class="cell-mark ko">✗</span>') : '';
-            if (isCurrent) {
-              const row = byId[String(rowId)];
-              if (row) {
-                const v = row.cells[m.id];
-                const ty = App.schema.Types[m.kind];
-                const s = v == null ? '' : ((ty && ty.summary(v)) || '');
-                if (s) return '<td>' + esc(String(s).slice(0, 60)) + mark + '</td>';
-              }
+        /* Réponses partielles visibles : ligne orange, compteur, ✓/✗ par
+           case — marques recalculées face à la référence la mieux reproduite. */
+        const refIds = (tb.rows || []).map((rw) => String(rw.id));
+        const cellContent = (m, rowId) => {
+          if (isCurrent) {
+            const row = byId[String(rowId)];
+            if (row) {
+              const v = row.cells[m.id];
+              const ty = App.schema.Types[m.kind];
+              const s = v == null ? '' : ((ty && ty.summary(v)) || '');
+              if (s) return esc(String(s).slice(0, 60));
             }
-            return '<td>' + esc(String(rowName[String(rowId)] || '?')) + mark + '</td>';
-          }).join('');
-          const first = ok ? '✓' : (good > 0 ? good + '/' + tmods.length : '✗');
-          const tip = ok ? 'Ligne entièrement correcte'
-            : (good > 0 ? good + ' étiquette(s) bien associée(s) sur ' + tmods.length
-                        : 'Aucune étiquette bien associée');
-          return '<tr class="' + rowCls + '" title="' + tip + '">' +
-            '<td>' + first + '</td>' + cellRows + '</tr>';
-        }).join('');
+          }
+          return esc(String(rowName[String(rowId)] || '?'));
+        };
+        const detail = (tb.answers || []).map((a) =>
+          answerLine(a, refIds, tmods, cellContent)).join('');
         const qp = (tb.questionAnswers || []).reduce((s, q) => s + (q.points || 0), 0);
         const qm = (tb.questionAnswers || []).reduce((s, q) => s + (q.maxPoints || 0), 0);
         return '<div class="result-table-block">' +
@@ -3038,30 +3058,16 @@ function applyRteLineHeight(editor, lineHeightVal) {
       const date = esc((r.student && (r.student.name || r.student.date)) || '—');
       const score = (r.score && r.score.total != null) ? r.score.total : '—';
       const max = (r.score && r.score.max != null) ? r.score.max : '—';
-      const detail = r.answers.map((a) => {
-        const ok = a.correct === true;
-        const cells = a.cells || {};
-        const pairs = a.pairs || null;
-        const good = pairs ? mods.filter((m) => pairs[m.id]).length : (ok ? mods.length : 0);
-        const rowCls = ok ? 'row-ok' : (good > 0 ? 'row-partial' : 'row-ko');
-        const cellRows = mods.map((m) => {
-          const rowId = cells[m.id];
-          if (rowId == null) return '<td><span class="mini-missing">—</span></td>';
-          const mark = pairs ? (pairs[m.id] ? '<span class="cell-mark ok">✓</span>'
-                                            : '<span class="cell-mark ko">✗</span>') : '';
-          const row = byId[String(rowId)];
-          if (!row) return '<td>' + mark + '</td>';
-          const v = row.cells[m.id];
-          const s = v == null ? '' : (App.schema.Types[m.kind].summary(v) || '');
-          return '<td>' + esc(String(s).slice(0, 60)) + mark + '</td>';
-        }).join('');
-        const first = ok ? '✓' : (good > 0 ? good + '/' + mods.length : '✗');
-        const tip = ok ? 'Ligne entièrement correcte'
-          : (good > 0 ? good + ' étiquette(s) bien associée(s) sur ' + mods.length
-                      : 'Aucune étiquette bien associée');
-        return '<tr class="' + rowCls + '" title="' + tip + '">' +
-          '<td>' + first + '</td>' + cellRows + '</tr>';
-      }).join('');
+      const refIds = rows.map((rw) => String(rw.id));
+      const cellContent = (m, rowId) => {
+        const row = byId[String(rowId)];
+        if (!row) return '';
+        const v = row.cells[m.id];
+        const s = v == null ? '' : (App.schema.Types[m.kind].summary(v) || '');
+        return esc(String(s).slice(0, 60));
+      };
+      const detail = r.answers.map((a) =>
+        answerLine(a, refIds, mods, cellContent)).join('');
       return '<div class="result-card">' +
         '<div class="result-head"><strong>' + date + '</strong>' +
         '<span class="result-score">Score : ' + score + ' / ' + max + '</span></div>' +
