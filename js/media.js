@@ -187,7 +187,14 @@
       return openDb().then((db) => {
         if (!db || !data || !Array.isArray(data.rows)) return false;
         const ops = [];
-        data.rows.forEach((row) => {
+        /* Cellules du tableau courant ET de chaque tableau de l'enchaînement
+           (sinon les images des autres tableaux ne seraient ni rangées dans
+           le magasin, ni réintégrées à l'export). */
+        const rowLists = [data.rows];
+        (Array.isArray(data.tables) ? data.tables : []).forEach((t) => {
+          if (t && Array.isArray(t.rows)) rowLists.push(t.rows);
+        });
+        rowLists.forEach((rows) => rows.forEach((row) => {
           const cells = row && row.cells;
           if (!cells || typeof cells !== 'object') return;
           Object.keys(cells).forEach((id) => {
@@ -200,7 +207,7 @@
             const rec = newRecord(blob, 'cellule-' + id);
             ops.push({ rec, cell: v });
           });
-        });
+        }));
         /* Étapes de transition (enchaînements de tableaux) : même rangement. */
         (Array.isArray(data.transitions) ? data.transitions : []).forEach((list) => {
           (list || []).forEach((st) => {
@@ -237,7 +244,12 @@
         catch (e) { return data; }
         if (!db || !Array.isArray(out.rows)) return out;
         const jobs = [];
-        out.rows.forEach((row) => {
+        /* Cellules du tableau courant ET de chaque tableau de l'enchaînement. */
+        const rowLists = [out.rows];
+        (Array.isArray(out.tables) ? out.tables : []).forEach((t) => {
+          if (t && Array.isArray(t.rows)) rowLists.push(t.rows);
+        });
+        rowLists.forEach((rows) => rows.forEach((row) => {
           const cells = row && row.cells;
           if (!cells || typeof cells !== 'object') return;
           Object.keys(cells).forEach((id) => {
@@ -257,7 +269,7 @@
             });
             jobs.push(work);
           });
-        });
+        }));
         /* Étapes de transition (enchaînements de tableaux) : même réintégration. */
         (Array.isArray(out.transitions) ? out.transitions : []).forEach((list) => {
           (list || []).forEach((st) => {

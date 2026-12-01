@@ -96,7 +96,17 @@
       const s = typeof structuredClone === 'function' ? structuredClone(raw) : JSON.parse(JSON.stringify(raw));
 
       if (s.config && Array.isArray(s.rows)) {
-        return { version: 2, updated: s.updated || 0, config: s.config, rows: s.rows };
+        const out = { version: 2, updated: s.updated || 0, config: s.config, rows: s.rows };
+        /* Enchaînements de tableaux : un export (data.js) contient TOUTE la
+           structure (tables, tableIndex, transitions). On la conserve — sinon,
+           au chargement, l'application repartait du seul tableau affiché au
+           moment de l'export et les autres tableaux étaient perdus. */
+        if (Array.isArray(s.tables) && s.tables.length) {
+          out.tables = s.tables;
+          out.tableIndex = Math.max(0, Math.min(Math.floor(Number(s.tableIndex)) || 0, s.tables.length - 1));
+        }
+        if (Array.isArray(s.transitions)) out.transitions = s.transitions;
+        return out;
       }
 
       if (Array.isArray(s.triplets)) {

@@ -2859,7 +2859,7 @@ function applyRteLineHeight(editor, lineHeightVal) {
         <button type="button" class="btn primary" id="data-portable">📦 Exporter pour la classe (data.js)</button>
         <button type="button" class="btn" id="data-export">Sauvegarder (JSON)</button>
         <button type="button" class="btn" id="data-import-btn">Importer (JSON)</button>
-        <input type="file" id="data-import" accept="application/json,.json" hidden>
+        <input type="file" id="data-import" accept="application/json,.json,application/javascript,.js" hidden>
         <button type="button" class="btn" id="data-results-btn">📂 Résultats élèves</button>
         <input type="file" id="data-results-input" accept="application/json,.json" multiple hidden>
         <button type="button" class="btn danger" id="data-clear-all">Tout effacer</button>
@@ -2893,7 +2893,12 @@ function applyRteLineHeight(editor, lineHeightVal) {
     e.target.value = '';
     if (!file) return;
     try {
-      const data = JSON.parse(await file.text());
+      let text = await file.text();
+      /* Un « data.js » exporté pour la classe est aussi accepté : on en
+         extrait l'objet ASSOC3_SEED (pratique pour restaurer une sauvegarde). */
+      const mSeed = text.match(/window\.ASSOC3_SEED\s*=\s*([\s\S]*?);\s*$/);
+      if (mSeed) text = mSeed[1];
+      const data = JSON.parse(text);
       const isV2 = data && data.config && Array.isArray(data.rows);
       const isV1 = data && Array.isArray(data.triplets);
       if (!isV2 && !isV1) { alert('Format non reconnu.'); return; }
