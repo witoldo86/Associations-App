@@ -2902,11 +2902,28 @@ function applyRteLineHeight(editor, lineHeightVal) {
       const isV2 = data && data.config && Array.isArray(data.rows);
       const isV1 = data && Array.isArray(data.triplets);
       if (!isV2 && !isV1) { alert('Format non reconnu.'); return; }
-      const ask = isV2 ? 'Remplacer TOUTES les données actuelles ?'
-                       : 'Format ancien détecté. Remplacer toutes les données par cet import ?';
-      if (!confirm(ask)) return;
-      App.state.replaceAll(data);
-      alert('✓ ' + (isV2 ? data.rows : data.triplets).length + ' ligne(s) importée(s)' + (isV1 ? ' (migration).' : '.'));
+      if (isV1) {
+        if (!confirm('Format ancien détecté. Remplacer toutes les données par cet import ?')) return;
+        App.state.replaceAll(data);
+        alert('✓ ' + data.triplets.length + ' ligne(s) importée(s) (migration).');
+        return;
+      }
+      const nTables = (Array.isArray(data.tables) && data.tables.length) ? data.tables.length : 1;
+      const replace = window.confirm(
+        'Import de « ' + (file.name || 'fichier') + ' » — ' + nTables + ' tableau(x).\n\n' +
+        'OK — Remplacer TOUTES les données actuelles par ce fichier.\n\n' +
+        'Annuler — Conserver les données actuelles et AJOUTER ce contenu ' +
+        'à la fin de l’enchaînement, comme nouveau(x) tableau(x).');
+      if (replace) {
+        App.state.replaceAll(data);
+        alert('✓ Données remplacées (' + data.rows.length + ' ligne(s) dans le tableau affiché).');
+      } else {
+        const added = App.state.importTables(data);
+        if (!added) { alert('Rien à ajouter (tableau non reconnu).'); return; }
+        alert('✓ ' + added + ' tableau(x) ajouté(s) à la fin de l’enchaînement.\n\n' +
+              'La transition vers ce tableau est vide : ouvrez ⛓ dans la barre ' +
+              '« Enchaînement » pour la créer si besoin.');
+      }
     } catch (err) {
       alert('Erreur : ' + err.message);
     }

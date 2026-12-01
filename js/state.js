@@ -289,6 +289,39 @@
       this.data.tables.push({ config: conf, rows: [] });
       this.switchTable(this.data.tables.length - 1);
     },
+    /* Ajoute à la FIN de l'enchaînement le contenu d'un import (JSON ou
+       data.js) : soit un export complet (tables), soit un tableau isolé
+       (config + rows). Les données actuelles sont conservées. Renvoie le
+       nombre de tableaux ajoutés. */
+    importTables(data) {
+      this._ensureTables();
+      this._syncCurrent();
+      if (!data) return 0;
+      const items = [];
+      if (Array.isArray(data.tables) && data.tables.length) {
+        data.tables.forEach((t) => {
+          if (t && t.config) items.push({ config: t.config, rows: Array.isArray(t.rows) ? t.rows : [] });
+        });
+      } else if (data.config) {
+        items.push({ config: data.config, rows: Array.isArray(data.rows) ? data.rows : [] });
+      }
+      if (!items.length) return 0;
+      const seam = this.data.tables.length - 1;   // position de la transition « couture »
+      this.data.tables.push.apply(this.data.tables, items);
+      this._ensureTables();                       // complète le tableau des transitions
+      /* Les transitions internes à l'import (entre ses propres tableaux)
+         sont reprises ; la couture avec l'existant démarre vide (au prof
+         de la créer avec ⛓ si besoin). */
+      if (Array.isArray(data.transitions)) {
+        data.transitions.forEach((tr, i) => {
+          const pos = seam + 1 + i;
+          if (pos < this.data.transitions.length && tr && tr.length) this.data.transitions[pos] = tr;
+        });
+      }
+      this.switchTable(seam + 1);                 // on montre le tableau ajouté
+      return items.length;
+    },
+
     removeTable(i) {
       this._ensureTables();
       this._syncCurrent();
