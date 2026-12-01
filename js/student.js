@@ -501,9 +501,15 @@
     return s;
   }
   /* Confettis : pluie du haut de l'écran (petits rectangles qui tournoient). */
+  /* Curseur d'intensité du prof (Normale → Énorme) : multiplie la
+     puissance des récompenses visuelles. */
+  function fxBoostMult() {
+    const b = Number(cfg().layout && cfg().layout.rewardsBoost) || 0;
+    return 1 + 0.75 * Math.max(0, Math.min(3, b));
+  }
   function fxRain(power) {
     const layer = fxLayer();
-    const p = Math.max(0.15, Math.min(1.6, power == null ? 1 : power));
+    const p = Math.max(0.15, Math.min(4, (power == null ? 1 : power) * fxBoostMult()));
     const PK = FX_PACKS.confetti;
     const n = Math.round(30 + 60 * p);
     for (let i = 0; i < n; i++) {
@@ -521,7 +527,7 @@
   }
   function fxShow(x, y, power, packOverride) {
     const PK = FX_PACKS[packOverride || fxPackName()] || FX_PACKS.fireworks;
-    const p = Math.max(0.15, Math.min(1.6, power == null ? 1 : power));
+    const p = Math.max(0.15, Math.min(4, (power == null ? 1 : power) * fxBoostMult()));
     if (PK.shape === 'confetti') { fxRain(power); return; }
     const layer = fxLayer();
     const n = Math.round(10 + 38 * p);
@@ -687,6 +693,59 @@
     });
   }
 
+  /* Points gagnés par une ligne du plateau (même barème que le score) :
+     affichés dans la bulle de savon quand l'option est activée. */
+  function rowPoints(rowIndex) {
+    const mods = assocMods();
+    const c = cfg();
+    const mode = (c.scoring && c.scoring.mode) || 'all-or-nothing';
+    const weights = (c.scoring && c.scoring.weights) || {};
+    const weightOf = (m) => Number(weights[m.id]) || 1;
+    const scores = arrangementScores(rowIndex);
+    let bestRef = null; let bestCount = 0; let tie = false;
+    scores.forEach((s) => {
+      if (s.ok > bestCount) { bestRef = s; bestCount = s.ok; tie = false; }
+      else if (s.ok === bestCount && s.ok > 0) tie = true;
+    });
+    const bestOk = tie ? 0 : bestCount;
+    const need = Math.min(2, mods.length);
+    if (mode === 'pairs') return bestOk >= need ? bestOk : 0;
+    if (mode === 'weighted') {
+      return (tie || !bestRef || bestOk < need) ? 0 :
+        bestRef.matched.reduce((sum, id) => {
+          const m = mods.find((x) => x.id === id);
+          return sum + (m ? weightOf(m) : 1);
+        }, 0);
+    }
+    return (mods.length > 0 && bestOk === mods.length) ? 1 : 0;
+  }
+
+  /* Bulle de savon : elle émerge de la case, monte en vacillant, puis
+     éclate (petite gerbe) et disparaît — les points gagnés y sont
+     affichés (option « Bulle de points »). */
+  function showScoreBubble(anchorEl, pts) {
+    const base = anchorEl && anchorEl.getBoundingClientRect ? anchorEl.getBoundingClientRect() : null;
+    const x = (base && base.width) ? base.left + base.width / 2 : window.innerWidth / 2;
+    const y = (base && base.height) ? base.top : window.innerHeight / 3;
+    const b = document.createElement('div');
+    b.className = 'fx-bubble';
+    b.textContent = '+' + pts + (pts > 1 ? ' pts' : ' pt');
+    const size = Math.round(48 + Math.min(36, pts * 5));
+    b.style.width = size + 'px';
+    b.style.height = size + 'px';
+    b.style.left = Math.round(x) + 'px';
+    b.style.top = Math.round(y) + 'px';
+    b.style.setProperty('--fx-bx', Math.round(Math.random() * 44 - 22) + 'px');
+    fxLayer().appendChild(b);
+    setTimeout(() => {
+      if (fxEnabled()) {
+        const r = b.getBoundingClientRect();
+        fxShow(r.left + r.width / 2, r.top + r.height / 2, 0.45);
+      }
+      if (b.parentNode) b.parentNode.removeChild(b);
+    }, 1500);
+  }
+
   function rowScoreRatio(rowIndex) {
     const mods = assocMods();
     if (!mods.length) return 0;
@@ -714,6 +773,15 @@
       setTimeout(() => rowEl.classList.remove('row-glow'), 1500);
     }
     fxShow(x, y, power);
+    /* Bulle de points : en plus de la récompense visuelle, une bulle
+       émerge de la case venant d'être remplie et montre les points
+       gagnés par la ligne (option du prof). */
+    const pts = rowPoints(rowIndex);
+    if (cfg().layout && cfg().layout.rewardsBubbles && pts > 0) {
+      const anchor = (lastDropSlot && lastDropSlot.closest && lastDropSlot.closest('.row') === rowEl)
+        ? lastDropSlot : rowEl;
+      showScoreBubble(anchor, pts);
+    }
   }
 
   function render() {
@@ -1420,6 +1488,8 @@ function cleanupDrag() {
   drag = null;
 }
 
+  let lastDropSlot = null;
+
   function performDrop(key, target) {
     const item = board.items[key];
     const moduleId = target.dataset.slotModule || target.dataset.poolModule;
@@ -1441,6 +1511,7 @@ function cleanupDrag() {
     const occupant = occupantOf(moduleId, rowIndex);
     if (occupant === key) return;
 
+    lastDropSlot = target;
     setPlacement(key, rowIndex);
     
     if (occupant) { 

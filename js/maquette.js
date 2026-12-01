@@ -161,6 +161,8 @@
     const rMode = (l.rewards === 'on' || l.rewards === true) ? 'on'
       : (l.rewards === 'progressive' ? 'progressive' : 'off');
     const fx = ['fireworks','confetti','stars','nature','museum'].indexOf(l.rewardsFx) !== -1 ? l.rewardsFx : 'fireworks';
+    const boost = Math.max(0, Math.min(3, Number(l.rewardsBoost) || 0));
+    const boostLabels = ['Normale', 'Forte', 'Très forte', 'Énorme'];
     return `
       <div class="mq-stylebar mq-scorebar" id="mq-scorebar">
         <span class="mq-stylebar-title">Score &amp; récompenses</span>
@@ -184,6 +186,14 @@
           </select></div>
         <div class="field"><label for="mq-rewards-fx">Forme</label>
           <select id="mq-rewards-fx">${rewardsPackOptions(fx)}</select></div>
+        <div class="field"><label for="mq-rewards-boost">Intensité</label>
+          <input type="range" id="mq-rewards-boost" min="0" max="3" step="1" value="${boost}">
+          <span class="hint" id="mq-rewards-boost-val">${boostLabels[boost]}</span></div>
+        <div class="field"><label for="mq-rewards-bubbles">Bulle de points</label>
+          <select id="mq-rewards-bubbles">
+            <option value="on"${l.rewardsBubbles ? ' selected' : ''}>Oui — +N pts dans une bulle</option>
+            <option value="off"${l.rewardsBubbles ? '' : ' selected'}>Non</option>
+          </select></div>
         <div class="field"><label for="mq-rewards-end">Écran de fin</label>
           <select id="mq-rewards-end">
             <option value="on"${l.rewardsEnd===false?'':' selected'}>Afficher — score, étoiles, message</option>
@@ -216,10 +226,21 @@
       else if (id === 'mq-rewards') write((sc, l) => { l.rewards = e.target.value; });
       else if (id === 'mq-rewards-fx') write((sc, l) => { l.rewardsFx = e.target.value; });
       else if (id === 'mq-rewards-end') write((sc, l) => { l.rewardsEnd = e.target.value === 'on'; });
+      else if (id === 'mq-rewards-boost') {
+        write((sc, l) => { l.rewardsBoost = Number(e.target.value) || 0; });
+        updateBoostLabel();
+      }
+      else if (id === 'mq-rewards-bubbles') write((sc, l) => { l.rewardsBubbles = e.target.value === 'on'; });
     });
-    /* Message de fin : enregistré à la frappe (la barre n'est pas
-       reconstruite, la saisie n'est pas interrompue). */
+    /* Curseur d'intensité : le libellé suit la poignée pendant le
+       glissement (sans écrire la config avant le relâchement). */
+    const updateBoostLabel = () => {
+      const inp = bar.querySelector('#mq-rewards-boost');
+      const lab = bar.querySelector('#mq-rewards-boost-val');
+      if (inp && lab) lab.textContent = ['Normale', 'Forte', 'Très forte', 'Énorme'][Math.max(0, Math.min(3, Number(inp.value) || 0))];
+    };
     bar.addEventListener('input', (e) => {
+      if (e.target.id === 'mq-rewards-boost') { updateBoostLabel(); return; }
       if (e.target.id !== 'mq-rewards-msg') return;
       write((sc, l) => { l.rewardsMessage = e.target.value; });
     });
@@ -247,6 +268,10 @@
     set('mq-rewards', rMode);
     set('mq-rewards-fx', ['fireworks','confetti','stars','nature','museum'].indexOf(l.rewardsFx) !== -1 ? l.rewardsFx : 'fireworks');
     set('mq-rewards-end', l.rewardsEnd === false ? 'off' : 'on');
+    set('mq-rewards-boost', Math.max(0, Math.min(3, Number(l.rewardsBoost) || 0)));
+    const boostLab = root.querySelector('#mq-rewards-boost-val');
+    if (boostLab) boostLab.textContent = ['Normale', 'Forte', 'Très forte', 'Énorme'][Math.max(0, Math.min(3, Number(l.rewardsBoost) || 0))];
+    set('mq-rewards-bubbles', l.rewardsBubbles ? 'on' : 'off');
     const msg = root.querySelector('#mq-rewards-msg');
     if (msg && document.activeElement !== msg) msg.value = l.rewardsMessage || '';
   }

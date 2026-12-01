@@ -1918,3 +1918,19 @@ body.student-mode #s-pools-zone .pool-col.is-expanded .item-image img{
 
 /* Étiquette « volante » de la fonction cachée (œil + V / œil + R) */
 .fly-clone{z-index:9999;pointer-events:none;box-shadow:0 6px 24px rgba(0,0,0,.35);border-radius:10px;overflow:hidden;}
+
+/* Bulle de savon des points gagnés (option « Bulle de points ») :
+   elle émerge de la case, monte en vacillant, puis éclate. */
+.fx-bubble{position:fixed;z-index:9998;pointer-events:none;display:flex;align-items:center;justify-content:center;
+  border-radius:50%;font-weight:700;color:#075985;text-shadow:0 1px 0 rgba(255,255,255,.8);
+  background:radial-gradient(circle at 32% 28%,rgba(255,255,255,.95),rgba(186,230,253,.5) 58%,rgba(125,211,252,.35));
+  border:2px solid rgba(186,230,253,.95);
+  box-shadow:0 0 18px rgba(125,211,252,.55),inset 0 0 14px rgba(255,255,255,.65);
+  animation:fx-bubble-rise 1.5s cubic-bezier(.25,.6,.35,1) forwards;}
+@keyframes fx-bubble-rise{
+  0%{transform:translate(calc(-50% + var(--fx-bx,0px)*.2),-30%) scale(.2);opacity:0;}
+  18%{transform:translate(calc(-50% + var(--fx-bx,0px)*.4),-120%) scale(1);opacity:1;}
+  55%{transform:translate(calc(-50% + var(--fx-bx,0px)*.8),-280%) scale(1.04);opacity:1;}
+  82%{transform:translate(calc(-50% + var(--fx-bx,0px)),-400%) scale(1.12);opacity:1;}
+  100%{transform:translate(calc(-50% + var(--fx-bx,0px)),-470%) scale(1.55);opacity:0;}
+}
