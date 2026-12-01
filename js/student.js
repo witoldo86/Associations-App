@@ -815,17 +815,26 @@
       }
       if (rows.length && completedNow.length === rows.length &&
           completedPrev.length < rows.length) {
+        /* Le score du tableau est figé DÈS la complétion (pas seulement au
+           clic sur « Tableau suivant ») : le fichier de résultats contient
+           ainsi toujours le détail des tableaux précédents, même si l'élève
+           passe par un chemin inattendu. */
+        snapshotCurrentTable();
         setTimeout(() => {
           const mode = rewardsMode();
-          if (mode === 'off') return;
-          let power = 1.5;                             // toutes les lignes : grande salve
-          if (mode === 'progressive') {
-            const { total, max } = computeAnswers();
-            const ratio = max > 0 ? total / max : 0;
-            if (ratio <= 0) return;                    // tout faux : pas de célébration
-            power = 0.6 + 0.9 * ratio;
+          /* Récompenses désactivées : pas de feu d'artifice, MAIS l'écran
+             de fin s'affiche quand même — sinon l'élève ne peut jamais
+             passer au tableau suivant (bouton bloqué). */
+          if (mode !== 'off') {
+            let power = 1.5;                           // toutes les lignes : grande salve
+            if (mode === 'progressive') {
+              const { total, max } = computeAnswers();
+              const ratio = max > 0 ? total / max : 0;
+              if (ratio <= 0) power = 0;               // tout faux : pas de célébration
+              else power = 0.6 + 0.9 * ratio;
+            }
+            if (power > 0) fxShow(window.innerWidth / 2, window.innerHeight / 2, power);
           }
-          fxShow(window.innerWidth / 2, window.innerHeight / 2, power);
           showEndScreen();
         }, 550);
       }
