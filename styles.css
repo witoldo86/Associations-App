@@ -1995,7 +1995,17 @@ body.student-mode #s-pools-zone .pool-col.is-expanded .item-image img{
    Contenus légèrement compactés pour rester lisibles dans
    une colonne étroite.
    ========================================================= */
-/* Chaîne de contraintes de hauteur (défensive) */
+/* Chaîne de contraintes de hauteur (défensive) :
+   la ligne de grille .student-body doit rester À la hauteur de la
+   fenêtre (sinon elle grandit avec le contenu, l'excédent est rogné
+   par les ancêtres « overflow:hidden » — un bac disparaît et les
+   dernières lignes du plateau deviennent inatteignables). */
+.student.pools-left .student-body,
+.student.pools-right .student-body{
+  grid-template-rows:minmax(0,1fr);
+}
+.student.pools-left .student-center,
+.student.pools-right .student-center{ min-height:0; }
 .student.pools-left .student-center > #s-pools-zone,
 .student.pools-right .student-center > #s-pools-zone{
   height:100%; min-height:0; overflow:hidden;
@@ -2007,6 +2017,14 @@ body.student-mode #s-pools-zone .pool-col.is-expanded .item-image img{
   grid-template-columns:1fr;
   grid-auto-rows:minmax(0,1fr);
   gap:.45rem; margin-bottom:0; min-height:0;
+}
+/* Groupes « N bacs par ligne » (pools-line) : en colonne latérale on
+   force aussi l'empilement vertical, chaque groupe partage la hauteur. */
+.student.pools-left .pools-line,
+.student.pools-right .pools-line{
+  grid-template-columns:1fr !important;
+  grid-auto-rows:minmax(0,1fr);
+  min-height:0;
 }
 .student.pools-left .pool-col, .student.pools-right .pool-col{ min-height:0; }
 .student.pools-left .pool-col h3, .student.pools-right .pool-col h3{
