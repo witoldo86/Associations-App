@@ -188,7 +188,10 @@
     } else {
       subEl.textContent = sub;
     }
-    $('.student').classList.toggle('pools-bottom', !!(c.layout && c.layout.poolsSide === 'bottom'));
+    const side = c.layout && c.layout.poolsSide;
+    $('.student').classList.toggle('pools-bottom', side === 'bottom');
+    $('.student').classList.toggle('pools-left', side === 'left');
+    $('.student').classList.toggle('pools-right', side === 'right');
 
     /* Panneaux d'information : ils vivent DANS les marges latérales
        (200 px à gauche et à droite), sur toute la hauteur de l'exercice.

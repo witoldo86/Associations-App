@@ -375,7 +375,16 @@
       title: 'Présentation des réserves',
       html:
         '<form id="grid-form" novalidate>' +
-          '<div class="field"><label for="gd-pools">Bacs par ligne dans les réserves</label>' +
+          '<div class="field"><label for="gd-pos">Position des réserves</label>' +
+            '<select id="gd-pos">' +
+              '<option value="top"' + (l.poolsSide !== 'bottom' && l.poolsSide !== 'left' && l.poolsSide !== 'right' ? ' selected' : '') + '>Au-dessus du plateau</option>' +
+              '<option value="bottom"' + (l.poolsSide === 'bottom' ? ' selected' : '') + '>En dessous du plateau</option>' +
+              '<option value="left"' + (l.poolsSide === 'left' ? ' selected' : '') + '>À gauche du plateau</option>' +
+              '<option value="right"' + (l.poolsSide === 'right' ? ' selected' : '') + '>À droite du plateau</option>' +
+            '</select>' +
+            '<div class="hint" style="margin:.3rem 0 0">Le choix s’applique à la maquette comme à la vue élève.</div>' +
+          '</div>' +
+        '<div class="field"><label for="gd-pools">Bacs par ligne dans les réserves</label>' +
             '<select id="gd-pools">' + gridOptsLocal(l.poolsCols) + '</select></div>' +
           '<fieldset class="module-fieldset"><legend>Liseré des éléments — TOUTES les réserves</legend>' +
             '<div class="inline" style="gap:1rem; align-items:center; flex-wrap:wrap">' +
@@ -412,6 +421,11 @@
         poolBorderC: gcEl ? String(gcEl.value || '#2563eb') : '#2563eb'
       };
       c2.layout = Object.assign({}, c2.layout, {
+        poolsSide: (function () {
+          const sel = document.getElementById('gd-pos');
+          const v = sel ? sel.value : '';
+          return ['bottom', 'left', 'right'].indexOf(v) !== -1 ? v : 'top';
+        })(),
         poolsCols: gridNLocal(document.getElementById('gd-pools').value),
         poolBorderW: globalBorder.poolBorderW,
         poolBorderC: globalBorder.poolBorderC

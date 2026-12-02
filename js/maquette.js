@@ -11,11 +11,11 @@
   // Zones acceptées par type d'élément glissé (pools-order = réordonner dans les Réserves)
   const ACCEPTS = {
     module: ['columns', 'left', 'right', 'hidden', 'pools-order'],
-    pools: ['pools-top', 'pools-bottom'],
+    pools: ['pools-top', 'pools-bottom', 'pools-left', 'pools-right'],
     row: ['rows']
   };
   // Zones recevant un bouton « + » d'ajout de module
-  const ADD_ZONE = { columns: 'columns', 'pools-top': 'pools', 'pools-bottom': 'pools', left: 'left', right: 'right', hidden: 'hidden' };
+  const ADD_ZONE = { columns: 'columns', 'pools-top': 'pools', 'pools-bottom': 'pools', 'pools-left': 'pools', 'pools-right': 'pools', left: 'left', right: 'right', hidden: 'hidden' };
 
   const chipActions = (id, withColor, withContents) =>
     '<span class="mq-acts">' +
@@ -63,7 +63,7 @@
       title: c.title || '',
       subtitle: c.subtitle || '',
       theme: T.resolve(c.theme),
-      poolsSide: c.layout && c.layout.poolsSide === 'bottom' ? 'bottom' : 'top',
+      poolsSide: ['bottom', 'left', 'right'].indexOf(c.layout && c.layout.poolsSide) !== -1 ? c.layout.poolsSide : 'top',
       boardCols: gridN(c.layout && c.layout.boardCols),
       poolsCols: gridN(c.layout && c.layout.poolsCols),
       modules: clone(c.modules),
@@ -842,6 +842,15 @@
       leftZone +
       (draft.poolsSide === 'top' ? poolsZone('pools-top', 'top') : poolsZone('pools-bottom', 'bottom')) +
       rightZone + '</div>';
+    /* Réserves au-dessus / en dessous du plateau (zones empilées) ou
+       à gauche / à droite du plateau (rangée horizontale mq-hrow). */
+    const centerRow = () => (draft.poolsSide === 'left' || draft.poolsSide === 'right')
+      ? '<div class="mq-hrow">' +
+          (draft.poolsSide === 'left'
+            ? poolsZone('pools-left', 'left') + mainRow
+            : mainRow + poolsZone('pools-right', 'right')) +
+        '</div>'
+      : poolsZone('pools-top', 'top') + mainRow + poolsZone('pools-bottom', 'bottom');
 
     $('#mq-preview').innerHTML =
       tableBarHtml() +
@@ -852,8 +861,7 @@
           editBtn('subtitle', 'Modifier la consigne (texte enrichi, taille, police)') + '</div>' +
         (asideMode === 'both'
           ? '<div class="mq-canvas">' + leftZone +
-              '<div class="mq-center">' +
-                poolsZone('pools-top', 'top') + mainRow + poolsZone('pools-bottom', 'bottom') +
+              '<div class="mq-center">' + centerRow() +
               '</div>' + rightZone + '</div>'
           : asideMode === 'pools'
             ? (draft.poolsSide === 'top'
@@ -1040,7 +1048,10 @@
   }
 
   function drop(d, zone, index) {
-    if (d.kind === 'pools') draft.poolsSide = zone === 'pools-bottom' ? 'bottom' : 'top';
+    if (d.kind === 'pools') draft.poolsSide =
+      zone === 'pools-bottom' ? 'bottom' :
+      zone === 'pools-left' ? 'left' :
+      zone === 'pools-right' ? 'right' : 'top';
     else if (d.kind === 'row') moveRow(d.id, index);
     else if (zone === 'pools-order') moveInPools(d.id, index);
     else if (d.kind === 'module') moveModule(d.id, zone, index);

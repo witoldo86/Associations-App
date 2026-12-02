@@ -101,7 +101,7 @@
       cfg.modules.forEach((m) => { if (m.role === 'informative') mergeInfo(m); });
       cfg.layout = Object.assign({}, cfg.layout);
       delete cfg.layout.infoSide;
-      if (cfg.layout.poolsSide !== 'bottom') cfg.layout.poolsSide = 'top';
+      if (['bottom', 'left', 'right'].indexOf(cfg.layout.poolsSide) === -1) cfg.layout.poolsSide = 'top';
       cfg.theme = App.theme.resolve(cfg.theme);
 
       // Consigne enrichie : on ne fait confiance au HTML reçu (import)
