@@ -791,7 +791,14 @@
     };
     let poolsInner;
     let poolsMiniAttr = '';
-    if (poolsOneLine) {
+    /* Réserves à gauche/droite du plateau : la colonne est étroite, on
+       montre donc les bacs EMPILÉS verticalement dans la maquette
+       (un bac par ligne), comme chez l'élève. */
+    const verticalPools = draft.poolsSide === 'left' || draft.poolsSide === 'right';
+    if (verticalPools) {
+      poolsInner = assoc.map((m) =>
+        '<div class="mq-mrow">' + miniChip(m, true) + '</div>').join('');
+    } else if (poolsOneLine) {
       const n = assoc.length;
       const fair = n > 1 ? 'calc((100% - ' + (9 * (n - 1)) + 'px)/' + n + ')' : '100%';
       const poolParts = [];
