@@ -157,6 +157,11 @@
       clearTimeout(resizeTimer);
       resizeTimer = setTimeout(() => { balancePools(); fitRichSlots(); fitTextLabels(); }, 150);
     });
+    /* Une police personnalisée qui charge APRÈS le premier rendu fausse
+       les mesures : on réajuste dès qu'elle est prête. */
+    if (document.fonts && document.fonts.ready && document.fonts.ready.then) {
+      document.fonts.ready.then(() => { balancePools(); fitRichSlots(); fitTextLabels(); }).catch(() => {});
+    }
   }
 
   /* =========================================================
@@ -1301,11 +1306,39 @@
       /* Vue cachée : toutes les mesures valent 0, on ne décide rien
          (l'ajustement est relancé au rendu suivant / au redimensionnement). */
       if (!box.offsetWidth && !box.offsetHeight) return;
-      let size = parseFloat(window.getComputedStyle(el).fontSize);
+      const cs = window.getComputedStyle(el);
+      let size = parseFloat(cs.fontSize);
       if (!isFinite(size) || size <= 0) size = 16;   // valeur de repli (mesure indisponible)
-      let guard = 16;
-      while (guard-- > 0 &&
-             (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1)) {
+      const px = (v) => { const n = parseFloat(v); return isFinite(n) ? n : 0; };
+      /* Largeur/hauteur DISPONIBLE à l'intérieur de l'étiquette (sans les marges internes) */
+      const availW = () => el.clientWidth - px(cs.paddingLeft) - px(cs.paddingRight);
+      const availH = () => el.clientHeight - px(cs.paddingTop) - px(cs.paddingBottom);
+      /* Mesure RÉELLE du texte (Range) : contrairement à scrollWidth, elle
+         détecte aussi le léger débordement d'un texte centré (un chiffre
+         qui touche ou dépasse le bord de l'étiquette). */
+      const span = el.firstElementChild || el;
+      const textRects = () => {
+        try {
+          const range = document.createRange();
+          range.selectNodeContents(span);
+          return range.getClientRects();
+        } catch (e) { return null; }
+      };
+      /* Marge de sécurité de 2 px : un chiffre qui touche le bord est
+         déjà perçu comme rogné. */
+      const MARGE = 2;
+      const deborde = () => {
+        const rects = textRects();
+        if (rects && rects.length) {
+          let w = 0, h = 0;
+          for (const r of rects) { if (r.width > w) w = r.width; h += r.height; }
+          return w > availW() - MARGE || h > availH() - MARGE;
+        }
+        /* Repli (environnement sans mesures de texte) */
+        return el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight;
+      };
+      let guard = 18;
+      while (guard-- > 0 && deborde()) {
         const next = Math.max(9, size * 0.9);
         if (next >= size) break;
         size = next;
