@@ -193,7 +193,6 @@
     const sel = new Set();       /* bacs sélectionnés */
     const edits = {};            /* réglages modifiés, par bac */
     let gridVal = opts.gridVal;  /* valeur du curseur (0 = Auto) */
-    let innerVal = (opts.inner && opts.inner.val) || 0;  /* 2e curseur facultatif (0 = Auto) */
 
     const spanOfB = (b) => Math.max(0.5, Number(b.span) || 1);
     const stateOf = (b) => Object.assign({ w: b.w, c: b.c, bg: b.bg }, edits[b.id] || {});
@@ -284,12 +283,6 @@
             '<input type="range" id="rg-cols-r" min="0" max="4" step="1" value="' + gridVal + '" aria-label="' + esc(opts.gridLabel) + '">' +
             '<div class="rg-scale" aria-hidden="true"><span>Auto</span><span>1</span><span>2</span><span>3</span><span>4</span></div>' +
           '</div>' +
-          (opts.inner ?
-            '<div class="field rg-slider-field"><label for="rg-inner-r">' + esc(opts.inner.label) +
-              ' : <strong id="rg-inner-val">' + (innerVal >= 1 ? innerVal + ' par ligne' : 'Auto') + '</strong></label>' +
-              '<input type="range" id="rg-inner-r" min="0" max="4" step="1" value="' + innerVal + '" aria-label="' + esc(opts.inner.label) + '">' +
-              '<div class="rg-scale" aria-hidden="true"><span>Auto</span><span>1</span><span>2</span><span>3</span><span>4</span></div>' +
-            '</div>' : '') +
           '<div class="field"><label>' + esc(opts.mapLabel) + '</label>' +
             '<div class="rg-map" id="rg-map"></div>' +
           '</div>' +
@@ -313,7 +306,7 @@
           (opts.extraHtml || '') +
           '<div class="form-actions"><button type="button" class="btn" data-close>Fermer</button></div>' +
         '</form>',
-      onClose: () => opts.apply(gridVal, edits, innerVal)
+      onClose: () => opts.apply(gridVal, edits)
     });
 
     const slider = document.getElementById('rg-cols-r');
@@ -335,12 +328,6 @@
     ['rg-w', 'rg-c', 'rg-bg'].forEach((id) => {
       const el = document.getElementById(id);
       if (el) el.addEventListener('change', zoneChange);
-    });
-    const innerR = document.getElementById('rg-inner-r');
-    if (innerR) innerR.addEventListener('input', (ev) => {
-      innerVal = Math.max(0, Math.min(4, Math.floor(Number(ev.target.value) || 0)));
-      const lbl = document.getElementById('rg-inner-val');
-      if (lbl) lbl.textContent = innerVal >= 1 ? innerVal + ' par ligne' : 'Auto';
     });
     renderMap(); syncZone();
   }
@@ -441,18 +428,10 @@
      se choisit maintenant directement sur la ligne du titre de la maquette. */
   function openReserveGridDialog() {
     const l = cfg().layout || {};
-    /* Organisation des étiquettes DANS chaque bac : désormais un seul
-       réglage global (curseur), commun à tous les bacs. La valeur affichée
-       au départ reprend celle d'un bac existant si elle existe. */
-    const innerDef = assocMods().map((m) => m.poolCols).find((v) => v != null) || 0;
     openBacsDialog({
       title: 'Présentation des réserves',
       gridVal: l.poolsCols || 0,
       gridLabel: 'Bacs par ligne dans les réserves',
-      inner: {
-        label: 'Étiquettes par ligne dans chaque bac',
-        val: innerDef
-      },
       mapLabel: 'Bacs des réserves — cliquez pour en régler un, Ctrl+clic pour en choisir plusieurs',
       bacs: () => assocMods().map((m) => ({
         id: m.id, label: modLabelOf(m), span: m.poolSpan,
@@ -468,18 +447,18 @@
       extraHtml:
         '<p class="hint">Le <strong>contour</strong> s’applique aux éléments du bac ' +
           'et la couleur teinte le <strong>fond du bac</strong> côté élève. ' +
-          '« Étiquettes par ligne » règle l’organisation <strong>à l’intérieur de chaque bac</strong> ' +
-          '(Auto : les étiquettes remplissent la largeur du bac). ' +
+          'L’organisation des étiquettes <strong>à l’intérieur de chaque bac</strong> ' +
+          '(étiquettes par ligne) se règle dans la fenêtre du module, sous le type de contenu. ' +
           'Le plateau se règle avec le bouton ⌗ de la zone « Plateau », ' +
           'les panneaux d’information avec le bouton ⚙ de chaque tiroir « Infos ».</p>',
-      apply: (gridVal, edits, innerVal) => {
+      apply: (gridVal, edits) => {
         const c2 = cloneData(cfg());
         c2.layout = Object.assign({}, c2.layout, { poolsCols: gridVal });
         c2.modules = c2.modules.map((m) => {
           if (m.role !== 'associate') return m;
           const out = Object.assign({}, m);
-          delete out.poolCols;   /* un seul réglage d’organisation désormais (curseur global) */
-          if (innerVal >= 1) out.poolCols = innerVal;
+          /* L'organisation des étiquettes dans le bac (poolCols) se règle
+             désormais dans la fenêtre du module — on n'y touche plus ici. */
           const ed = edits[m.id];
           if (ed) {
             out.poolBorderW = ed.w;
@@ -1052,6 +1031,16 @@
           </select>
         </div>
       </div>
+      <div class="field" id="mf-poolcols-row">
+        <label>Étiquettes par ligne dans ce bac (réserves de l'élève)</label>
+        <select id="mf-poolcols">
+          <option value="" ${!(m && m.poolCols) ? 'selected' : ''}>Auto — remplit la largeur du bac</option>
+          ${[1, 2, 3, 4].map((n2) => `<option value="${n2}" ${m && m.poolCols === n2 ? 'selected' : ''}>${n2} par ligne</option>`).join('')}
+        </select>
+        <span class="hint">Utile quand les éléments de ce bac ont des tailles très différentes :
+          forcez par exemple 1 ou 2 par ligne pour laisser de la place aux grands éléments.
+          Ce réglage vaut pour CE bac seul — « Auto » laisse les étiquettes remplir la largeur.</span>
+      </div>
       <div class="field" id="mf-clickable-row">
         <label class="inline" style="gap:.45rem">
           <input id="mf-clickable" type="checkbox" ${m && m.clickable ? 'checked' : ''}>
@@ -1082,9 +1071,9 @@
           <span class="hint">Sans cette coche, les éléments des réserves restent
             neutres. La couleur de l'étiquette, elle, colore toujours le bandeau
             de la fenêtre de lecture — jamais le texte des réserves (un titre
-            surligné reste lisible). La disposition des éléments dans le bac et
-            la couleur du bac se règlent dans la fenêtre ⌗ « Présentation des
-            réserves » de la maquette.</span>
+            surligné reste lisible). La disposition des éléments dans le bac se
+            règle ci-dessus (sous le type de contenu) ; la couleur du bac, dans
+            la fenêtre ⌗ « Présentation des réserves » de la maquette.</span>
         </div>`}
       </div>
       ${isInfo ? '' : `<div class="modal-tabpane" data-pane="contents" hidden>
@@ -1321,12 +1310,18 @@
     const roleSel = document.getElementById('mf-role');
     const clickCb = document.getElementById('mf-clickable');
     const clickRow = document.getElementById('mf-clickable-row');
+    const pcRow = document.getElementById('mf-poolcols-row');
     const syncClickable = () => {
       const info = roleSel.value === 'informative';
       if (clickCb) clickCb.disabled = !info;
       if (clickRow) {
         clickRow.classList.toggle('is-disabled', !info);
         clickRow.title = info ? '' : 'Option réservée aux modules informatifs (panneaux latéraux) — le rôle est « À associer ».';
+      }
+      /* La disposition dans le bac ne vaut que pour les modules « à associer ». */
+      if (pcRow) {
+        pcRow.classList.toggle('is-disabled', info);
+        pcRow.title = info ? 'Option réservée aux modules « à associer » (bacs des réserves de l’élève).' : '';
       }
     };
     if (roleSel) roleSel.addEventListener('change', syncClickable);
@@ -1409,12 +1404,14 @@
     const pwOnEl = document.getElementById('mf-pw-on');
     const pwEl = document.getElementById('mf-password');
     const password = (pwOnEl && pwOnEl.checked && pwEl) ? pwEl.value.trim() : '';
-    /* Disposition dans le bac et couleur du bac : réglées dans la fenêtre ⌗
-       « Présentation des réserves » de la maquette — on les conserve telles
-       quelles ici (la fenêtre d'un module ne propose plus ces options). */
+    /* Disposition dans le bac : réglée ICI, bac par bac (sous le type de
+       contenu) — « Auto » (vide) retire le forçage. La couleur du bac reste
+       dans la fenêtre ⌗ « Présentation des réserves » et est conservée. */
     const prev = (!isNew && c.modules.find((x) => x.id === editingModuleId)) || null;
+    const pcEl = document.getElementById('mf-poolcols');
+    const poolCols = (role === 'associate' && pcEl && pcEl.value) ? Number(pcEl.value) : null;
     const payload = { id, label, kind, role, unlockAfter,
-        poolCols: (prev && prev.poolCols) || null,
+        poolCols,
         poolColor: role === 'associate' ? ((prev && prev.poolColor) || '') : '',
         poolBorderW: (prev && prev.poolBorderW != null) ? prev.poolBorderW : null,
       poolBorderC: (prev && prev.poolBorderC) || '',
