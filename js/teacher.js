@@ -193,6 +193,7 @@
     const sel = new Set();       /* bacs sélectionnés */
     const edits = {};            /* réglages modifiés, par bac */
     let gridVal = opts.gridVal;  /* valeur du curseur (0 = Auto) */
+    let innerVal = (opts.inner && opts.inner.val) || 0;  /* 2e curseur facultatif (0 = Auto) */
 
     const spanOfB = (b) => Math.max(0.5, Number(b.span) || 1);
     const stateOf = (b) => Object.assign({ w: b.w, c: b.c, bg: b.bg }, edits[b.id] || {});
@@ -283,6 +284,12 @@
             '<input type="range" id="rg-cols-r" min="0" max="4" step="1" value="' + gridVal + '" aria-label="' + esc(opts.gridLabel) + '">' +
             '<div class="rg-scale" aria-hidden="true"><span>Auto</span><span>1</span><span>2</span><span>3</span><span>4</span></div>' +
           '</div>' +
+          (opts.inner ?
+            '<div class="field rg-slider-field"><label for="rg-inner-r">' + esc(opts.inner.label) +
+              ' : <strong id="rg-inner-val">' + (innerVal >= 1 ? innerVal + ' par ligne' : 'Auto') + '</strong></label>' +
+              '<input type="range" id="rg-inner-r" min="0" max="4" step="1" value="' + innerVal + '" aria-label="' + esc(opts.inner.label) + '">' +
+              '<div class="rg-scale" aria-hidden="true"><span>Auto</span><span>1</span><span>2</span><span>3</span><span>4</span></div>' +
+            '</div>' : '') +
           '<div class="field"><label>' + esc(opts.mapLabel) + '</label>' +
             '<div class="rg-map" id="rg-map"></div>' +
           '</div>' +
@@ -306,7 +313,7 @@
           (opts.extraHtml || '') +
           '<div class="form-actions"><button type="button" class="btn" data-close>Fermer</button></div>' +
         '</form>',
-      onClose: () => opts.apply(gridVal, edits)
+      onClose: () => opts.apply(gridVal, edits, innerVal)
     });
 
     const slider = document.getElementById('rg-cols-r');
@@ -328,6 +335,12 @@
     ['rg-w', 'rg-c', 'rg-bg'].forEach((id) => {
       const el = document.getElementById(id);
       if (el) el.addEventListener('change', zoneChange);
+    });
+    const innerR = document.getElementById('rg-inner-r');
+    if (innerR) innerR.addEventListener('input', (ev) => {
+      innerVal = Math.max(0, Math.min(4, Math.floor(Number(ev.target.value) || 0)));
+      const lbl = document.getElementById('rg-inner-val');
+      if (lbl) lbl.textContent = innerVal >= 1 ? innerVal + ' par ligne' : 'Auto';
     });
     renderMap(); syncZone();
   }
@@ -428,10 +441,18 @@
      se choisit maintenant directement sur la ligne du titre de la maquette. */
   function openReserveGridDialog() {
     const l = cfg().layout || {};
+    /* Organisation des étiquettes DANS chaque bac : désormais un seul
+       réglage global (curseur), commun à tous les bacs. La valeur affichée
+       au départ reprend celle d'un bac existant si elle existe. */
+    const innerDef = assocMods().map((m) => m.poolCols).find((v) => v != null) || 0;
     openBacsDialog({
       title: 'Présentation des réserves',
       gridVal: l.poolsCols || 0,
       gridLabel: 'Bacs par ligne dans les réserves',
+      inner: {
+        label: 'Étiquettes par ligne dans chaque bac',
+        val: innerDef
+      },
       mapLabel: 'Bacs des réserves — cliquez pour en régler un, Ctrl+clic pour en choisir plusieurs',
       bacs: () => assocMods().map((m) => ({
         id: m.id, label: modLabelOf(m), span: m.poolSpan,
@@ -447,15 +468,18 @@
       extraHtml:
         '<p class="hint">Le <strong>contour</strong> s’applique aux éléments du bac ' +
           'et la couleur teinte le <strong>fond du bac</strong> côté élève. ' +
+          '« Étiquettes par ligne » règle l’organisation <strong>à l’intérieur de chaque bac</strong> ' +
+          '(Auto : les étiquettes remplissent la largeur du bac). ' +
           'Le plateau se règle avec le bouton ⌗ de la zone « Plateau », ' +
           'les panneaux d’information avec le bouton ⚙ de chaque tiroir « Infos ».</p>',
-      apply: (gridVal, edits) => {
+      apply: (gridVal, edits, innerVal) => {
         const c2 = cloneData(cfg());
         c2.layout = Object.assign({}, c2.layout, { poolsCols: gridVal });
         c2.modules = c2.modules.map((m) => {
           if (m.role !== 'associate') return m;
           const out = Object.assign({}, m);
-          delete out.poolCols;   /* un seul réglage de grille désormais (curseur global) */
+          delete out.poolCols;   /* un seul réglage d’organisation désormais (curseur global) */
+          if (innerVal >= 1) out.poolCols = innerVal;
           const ed = edits[m.id];
           if (ed) {
             out.poolBorderW = ed.w;
