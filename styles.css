@@ -209,7 +209,7 @@ input:focus,textarea:focus{ outline:2px solid #bfdbfe; border-color:var(--primar
 .pool.drop-hover{ border-color:var(--primary); background:#eff6ff; }
 
 /* Items déplaçables */
-/* Liseré des éléments des réserves (variables posées sur .pools par le
+/* Contour des éléments des réserves (variables posées sur .pools par le
    réglage global, sur .pool par le réglage propre à chaque bac).
    Spécificité 0,2,0 : elle bat la règle de base .item (0,1,0) mais reste
    battue par .item:hover / .item.item-clicked définies plus bas. */
@@ -2048,3 +2048,30 @@ body.student-mode #s-pools-zone .pool-col.is-expanded .item-image img{
   .student.pools-right #s-pools-zone > .pools{ height:auto; grid-auto-rows:auto; }
   .student.pools-left .pool-col h3, .student.pools-right .pool-col h3{ font-size:.78rem; margin:0 0 .5rem; }
 }
+
+/* ===== Ligne du titre : sélecteur de disposition des réserves ===== */
+.mq-titleline{ display:flex; align-items:center; gap:.75rem; flex-wrap:wrap; }
+.mq-titleline .mq-title{ margin:0; }
+.mq-dispo{ margin:0 auto; display:inline-flex; align-items:center; gap:.2rem;
+  background:rgba(148,163,184,.14); border:1px solid rgba(148,163,184,.35);
+  border-radius:999px; padding:.15rem .3rem; }
+.mq-dispo-label{ font-size:.78rem; color:#64748b; padding:0 .45rem; }
+.mq-dispo-btn{ border:1px solid transparent; background:transparent; color:#475569;
+  font:inherit; font-size:.8rem; line-height:1; padding:.25rem .6rem; border-radius:999px;
+  cursor:pointer; white-space:nowrap; }
+.mq-dispo-btn:hover{ background:rgba(148,163,184,.25); }
+.mq-dispo-btn.is-current{ background:var(--primary,#2563eb); color:#fff; }
+
+/* ===== Fenêtres « Présentation » : curseur de grille + mini-maquette des bacs ===== */
+.rg-slider-field input[type="range"]{ width:100%; max-width:26rem; display:block; margin-top:.3rem; }
+.rg-scale{ display:flex; justify-content:space-between; max-width:26rem;
+  font-size:.75rem; color:#64748b; margin-top:.15rem; }
+.rg-map{ display:flex; flex-direction:column; gap:.45rem; margin-top:.35rem; }
+.rg-map-line{ display:grid; gap:.45rem; }
+.rg-map-bac{ min-height:58px; border-radius:8px; display:flex; align-items:center;
+  justify-content:center; text-align:center; padding:.4rem .5rem; font-size:.85rem;
+  cursor:pointer; user-select:none; background:#f8fafc; border:1px dashed #cbd5e1; }
+.rg-map-bac:hover{ box-shadow:0 1px 4px rgba(15,23,42,.15); }
+.rg-map-bac.is-sel{ outline:2px solid var(--primary,#2563eb); outline-offset:2px;
+  box-shadow:0 2px 8px rgba(37,99,235,.25); }
+#rg-zone.is-disabled{ opacity:.45; }

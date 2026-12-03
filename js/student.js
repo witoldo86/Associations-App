@@ -251,7 +251,7 @@
           '<div class="pools-line" style="grid-template-columns:' + groupTpl(g, 'poolSpan') + '">' +
           g.map((m) => colHtml(m)).join('') + '</div>').join('')
       : mods.map((m) => colHtml(m)).join('');
-    /* Liseré global des éléments (réglé dans ⌗ réserves) : variables CSS
+    /* Contour global des éléments (réglé dans ⌗ réserves) : variables CSS
        posées sur le conteneur, chaque bac pouvant les redéfinir. */
     const gl = c.layout || {};
     const gw = Number(gl.poolBorderW);
@@ -374,7 +374,7 @@
   /* =========================================================
      RENDU
      ========================================================= */
-  /* Zones d'accueil du plateau : réglages du prof (⌗ plateau) — liseré,
+  /* Zones d'accueil du plateau : réglages du prof (⌗ plateau) — contour,
      couleur de fond (globaux + surcharge par colonne) et mise en forme du
      texte affiché dans la case vide. */
   const slotStyleOf = (m) => {

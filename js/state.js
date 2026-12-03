@@ -291,7 +291,7 @@
       this._syncCurrent();
       /* Deux modes, au choix du prof (question posée par la maquette) :
          inherit → COPIE CONFORME de la présentation du tableau courant
-         (thème, disposition, liserés, zones d'accueil, scoring, bacs,
+         (thème, disposition, contours, zones d'accueil, scoring, bacs,
          titre, consigne) ; seules les lignes restent vides.
          sinon → PAGE BLANCHE : configuration par défaut. */
       /* Par défaut (appel sans argument) : hériter. La page blanche est

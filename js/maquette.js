@@ -435,7 +435,7 @@
       else if (act === 'add') {
         const inherit = window.confirm(
           'Nouveau tableau : quelle présentation ?\n\n' +
-          'OK — Reprendre la mise en forme du tableau actuel (thème, disposition des bacs et du plateau, liserés, score, bacs, titre, consigne). Seules les lignes démarrent vides.\n\n' +
+          'OK — Reprendre la mise en forme du tableau actuel (thème, disposition des bacs et du plateau, contours, score, bacs, titre, consigne). Seules les lignes démarrent vides.\n\n' +
           'Annuler — Partir d\'une page blanche (présentation par défaut).'
         );
         St.addTable(inherit);
@@ -502,6 +502,15 @@
       e.preventDefault();
       e.stopPropagation();
       draft.rowIds = App.utils.shuffle(draft.rowIds);
+      renderPreview();
+      scheduleApply();
+      return;
+    }
+    const dispoBtn = e.target.closest('[data-dispo]');
+    if (dispoBtn) {
+      e.preventDefault();
+      e.stopPropagation();
+      draft.poolsSide = dispoBtn.dataset.dispo;
       renderPreview();
       scheduleApply();
       return;
@@ -859,11 +868,25 @@
         '</div>'
       : poolsZone('pools-top', 'top') + mainRow + poolsZone('pools-bottom', 'bottom');
 
+    /* Sélecteur de disposition réserves/plateau, sur la ligne du titre
+       (au centre) : 4 choix, appliqués à la maquette comme à l'élève. */
+    const dispoChoices = [['top', 'Au-dessus'], ['bottom', 'En dessous'], ['left', 'À gauche'], ['right', 'À droite']];
+    const dispo = '<div class="mq-dispo" role="group" aria-label="Position des réserves par rapport au plateau">' +
+      '<span class="mq-dispo-label">Réserves :</span>' +
+      dispoChoices.map((d) =>
+        '<button type="button" class="mq-dispo-btn' + (draft.poolsSide === d[0] ? ' is-current' : '') +
+        '" data-dispo="' + d[0] + '"' + (draft.poolsSide === d[0] ? ' aria-pressed="true"' : ' aria-pressed="false"') +
+        '>' + d[1] + '</button>').join('') +
+      '</div>';
+
     $('#mq-preview').innerHTML =
       tableBarHtml() +
       '<div class="' + screenCls + '" style="' + esc(style) + '">' +
-        '<div class="mq-title">' + esc(draft.title || 'Titre') +
-          editBtn('title', 'Modifier le titre (texte, taille, couleur, police)') + '</div>' +
+        '<div class="mq-titleline">' +
+          '<div class="mq-title">' + esc(draft.title || 'Titre') +
+            editBtn('title', 'Modifier le titre (texte, taille, couleur, police)') + '</div>' +
+          dispo +
+        '</div>' +
         '<div class="mq-subtitle">' + esc(App.utils.stripHtml(draft.subtitle)) +
           editBtn('subtitle', 'Modifier la consigne (texte enrichi, taille, police)') + '</div>' +
         (asideMode === 'both'
@@ -993,7 +1016,7 @@
     let b = clampSpan(pair - a);
     /* Aimant « largeurs égales » : quand les deux voisins arrivent à
        quelques pour-cent l'une de l'autre, on accroche exactement la même
-       taille et on signale l'égalité (poignée en vert + liseré des blocs). */
+       taille et on signale l'égalité (poignée en vert + contour des blocs). */
     const eps = Math.max(0.08, pair * 0.04);
     const half = pair / 2;
     rz.snap = (Math.abs(a - b) <= eps && half >= 0.5 && half <= 3);

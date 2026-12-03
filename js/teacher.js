@@ -180,143 +180,236 @@
       ((cur || '') === v ? ' selected' : '') + '>' + esc(lbl) + '</option>').join('') +
     '</select>';
 
-  function openBoardGridDialog() {
-    const l = cfg().layout || {};
-    const assoc = allMods().filter((x) => x.role === 'associate');
-    const slotRow = (m) =>
-      '<div class="rg-bac">' +
-        '<div class="rg-bac-name">' + esc(modLabelOf(m)) + '</div>' +
-        '<div class="rg-bac-field"><label>Liseré de ses zones d’accueil</label>' +
-          '<div class="inline" style="gap:.6rem; align-items:center; flex-wrap:wrap">' +
-            '<select id="sb-sbw-' + esc(m.id) + '" aria-label="Liseré des zones de ce module">' +
-              '<option value=""' + (m.slotBorderW == null ? ' selected' : '') + '>Comme le réglage global</option>' +
-              '<option value="0"' + (m.slotBorderW === 0 ? ' selected' : '') + '>Aucun liseré</option>' +
-              [2, 3, 4, 5].map((k) => '<option value="' + k + '"' + (m.slotBorderW === k ? ' selected' : '') +
-                '>' + k + ' px</option>').join('') +
-            '</select>' +
-            '<input type="color" id="sb-sbc-' + esc(m.id) + '" value="' + esc(m.slotBorderC || l.slotBorderC || '#cbd5e1') + '"' +
-            ' aria-label="Couleur du liseré de ce module" title="Couleur du liseré de ce module">' +
-          '</div>' +
-        '</div>' +
-        '<div class="rg-bac-field"><label>Couleur de fond de ses zones</label>' +
-          selHtml('sb-sbg-' + esc(m.id), POOL_PASTELS, m.slotBg || '', 'Couleur de fond des zones de ce module') +
-        '</div>' +
-      '</div>';
+  /* =========================================================
+     FENÊTRES « PRÉSENTATION » (réserves et plateau) — socle commun :
+     - curseur de grille (Auto + 1 à 4) en haut de la fenêtre ;
+     - mini-maquette des bacs telle qu'ils sont disposés chez l'élève ;
+     - sélection d'un bac au clic (Ctrl+clic : plusieurs à la fois) ;
+     - UNE zone de réglage (contour + fond) appliquée aux bacs choisis ;
+     - plus de bouton « Appliquer » : enregistré automatiquement à la
+       fermeture de la fenêtre.
+     ========================================================= */
+  function openBacsDialog(opts) {
+    const sel = new Set();       /* bacs sélectionnés */
+    const edits = {};            /* réglages modifiés, par bac */
+    let gridVal = opts.gridVal;  /* valeur du curseur (0 = Auto) */
+
+    const spanOfB = (b) => Math.max(0.5, Number(b.span) || 1);
+    const stateOf = (b) => Object.assign({ w: b.w, c: b.c, bg: b.bg }, edits[b.id] || {});
+
+    const bacBox = (b) => {
+      const st = stateOf(b);
+      const css = [];
+      if (st.w >= 1) css.push('border:' + st.w + 'px solid ' + st.c);
+      else css.push('border:1px dashed #cbd5e1');
+      if (st.bg) css.push('background:' + st.bg);
+      return '<div class="rg-map-bac' + (sel.has(b.id) ? ' is-sel' : '') +
+        '" data-rg-bac="' + esc(b.id) + '" style="' + esc(css.join(';')) +
+        '" title="' + esc(b.label) + ' — cliquez pour sélectionner (Ctrl+clic : plusieurs)">' +
+        '<span>' + esc(b.label) + '</span></div>';
+    };
+
+    /* Mini-maquette : mêmes groupements que chez l'élève (grille N par
+       ligne avec les largeurs relatives, ou une seule ligne en Auto). */
+    const renderMap = () => {
+      const mapEl = document.getElementById('rg-map');
+      if (!mapEl) return;
+      const bacs = opts.bacs();
+      let html = '';
+      if (bacs.length) {
+        if (gridVal >= 1 && bacs.length > gridVal) {
+          const rows = [];
+          for (let i = 0; i < bacs.length; i += gridVal) {
+            const g = bacs.slice(i, i + gridVal);
+            rows.push('<div class="rg-map-line" style="display:grid;grid-template-columns:' +
+              g.map((b) => spanOfB(b) + 'fr').join(' ') + '">' + g.map(bacBox).join('') + '</div>');
+          }
+          html = rows.join('');
+        } else {
+          html = '<div class="rg-map-line" style="display:grid;grid-template-columns:' +
+            bacs.map((b) => spanOfB(b) + 'fr').join(' ') + '">' + bacs.map(bacBox).join('') + '</div>';
+        }
+      } else {
+        html = '<p class="hint">Aucun module « à associer » pour l’instant.</p>';
+      }
+      mapEl.innerHTML = html;
+    };
+
+    /* Zone de réglage : reflète le (ou les) bac(s) sélectionné(s). */
+    const syncZone = () => {
+      const zoneEl = document.getElementById('rg-zone');
+      if (!zoneEl) return;
+      zoneEl.classList.toggle('is-disabled', !sel.size);
+      const first = [...sel][0];
+      const b0 = first ? opts.bacs().find((b) => b.id === first) : null;
+      if (b0) {
+        const st = stateOf(b0);
+        const wSel = document.getElementById('rg-w');
+        const cIn = document.getElementById('rg-c');
+        const bgSel = document.getElementById('rg-bg');
+        if (wSel) wSel.value = String(st.w);
+        if (cIn) cIn.value = st.c;
+        if (bgSel) bgSel.value = st.bg || '';
+      }
+      const cnt = document.getElementById('rg-sel-count');
+      if (cnt) cnt.textContent = sel.size === 0 ? 'aucun sélectionné'
+        : sel.size === 1 ? '1 sélectionné' : sel.size + ' sélectionnés';
+    };
+
+    /* Changement dans la zone : mémorisé pour chaque bac sélectionné,
+       aperçu immédiat dans la mini-maquette, enregistré à la fermeture. */
+    const zoneChange = () => {
+      if (!sel.size) return;
+      const wSel = document.getElementById('rg-w');
+      const cIn = document.getElementById('rg-c');
+      const bgSel = document.getElementById('rg-bg');
+      const w = wSel ? Math.max(0, Math.min(5, Math.floor(Number(wSel.value) || 0))) : 0;
+      const c = cIn ? String(cIn.value || opts.zone.colorDefault) : opts.zone.colorDefault;
+      const bg = bgSel ? String(bgSel.value || '') : '';
+      sel.forEach((id) => { edits[id] = { w, c, bg }; });
+      renderMap();
+    };
+
+    const wOpts = '<option value="0">Aucun contour</option>' +
+      [1, 2, 3, 4, 5].map((n) => '<option value="' + n + '">' + n + ' px</option>').join('');
+
     App.modal.open({
-      title: 'Grille du plateau',
+      title: opts.title,
+      wide: true,
       html:
         '<form id="grid-form" novalidate>' +
-          '<div class="field"><label for="gd-board">Modules par ligne sur le plateau</label>' +
-            '<select id="gd-board">' + gridOptsLocal(l.boardCols) + '</select></div>' +
-          '<fieldset class="module-fieldset"><legend>Zones d’accueil — TOUTES les cases du plateau</legend>' +
-            '<div class="inline" style="gap:1rem; align-items:center; flex-wrap:wrap">' +
-              '<label class="inline" style="gap:.35rem">Liseré' +
-                selHtml('gd-sbw',
-                  [['', 'Pointillé par défaut (1 px)'], ['0', 'Aucun liseré'],
-                   ['2', '2 px'], ['3', '3 px'], ['4', '4 px'], ['5', '5 px']],
-                  (l.slotBorderW == null) ? '' : String(l.slotBorderW), 'Taille du liseré des zones').replace('<select ', '<select ') +
-              '</label>' +
-              '<label class="inline" style="gap:.35rem">Couleur' +
-                '<input type="color" id="gd-sbc" value="' + esc(l.slotBorderC || '#cbd5e1') + '"' +
-                ' aria-label="Couleur du liseré des zones">' +
-              '</label>' +
-              '<label class="inline" style="gap:.35rem">Fond des cases' +
-                selHtml('gd-sbg', POOL_PASTELS, l.slotBg || '', 'Couleur de fond des cases') +
-              '</label>' +
-            '</div>' +
-            '<div class="inline" style="gap:1rem; align-items:center; flex-wrap:wrap; margin-top:.5rem">' +
-              '<label class="inline" style="gap:.35rem">Texte des cases' +
-                selHtml('gd-sfont', SLOT_FONTS, l.slotFont || '', 'Police du texte des zones') +
-              '</label>' +
-              '<label class="inline" style="gap:.35rem">' +
-                selHtml('gd-stsize', SLOT_SIZES, l.slotTextSize || '', 'Taille du texte des zones') +
-              '</label>' +
-              '<label class="inline" style="gap:.35rem">Couleur' +
-                '<input type="color" id="gd-stc" value="' + esc(l.slotTextColor || '#b6bfcc') + '"' +
-                ' aria-label="Couleur du texte des zones">' +
-              '</label>' +
-              '<label class="inline" style="gap:.35rem">Opacité' +
-                selHtml('gd-sop', SLOT_OPS, l.slotTextO === undefined ? '' : String(l.slotTextO), 'Opacité du texte des zones') +
-              '</label>' +
-            '</div>' +
-            '<div class="hint" style="margin:.4rem 0 0">Ces réglages s’appliquent à toutes les cases vides du plateau ' +
-              '(le nom du module y est affiché). Chaque colonne peut avoir son propre liseré et son propre fond (ci-dessous).</div>' +
-          '</fieldset>' +
-          (assoc.length
-            ? '<div class="rg-bacs">' + assoc.map(slotRow).join('') + '</div>'
-            : '<p class="hint">Aucun module « à associer » pour l’instant.</p>') +
-          '<p class="hint">Le <strong>plateau</strong> est la zone où l’élève dépose ses réponses. ' +
-            'Dans chaque ligne, les largeurs réglées avec les poignées sont conservées. ' +
-            'Les réserves se règlent avec le bouton ⌗ de la zone « Réserves », ' +
-            'les panneaux d\'information avec le bouton ⚙ de chaque tiroir « Infos ».</p>' +
-          '<div class="form-actions">' +
-            '<button type="button" class="btn" data-close>Fermer</button>' +
-            '<button type="button" class="btn primary" id="gd-save">Appliquer</button>' +
+          '<div class="field rg-slider-field"><label for="rg-cols-r">' + esc(opts.gridLabel) +
+            ' : <strong id="rg-cols-val">' + (gridVal >= 1 ? gridVal + ' par ligne' : 'Auto') + '</strong></label>' +
+            '<input type="range" id="rg-cols-r" min="0" max="4" step="1" value="' + gridVal + '" aria-label="' + esc(opts.gridLabel) + '">' +
+            '<div class="rg-scale" aria-hidden="true"><span>Auto</span><span>1</span><span>2</span><span>3</span><span>4</span></div>' +
           '</div>' +
-        '</form>'
+          '<div class="field"><label>' + esc(opts.mapLabel) + '</label>' +
+            '<div class="rg-map" id="rg-map"></div>' +
+          '</div>' +
+          '<fieldset class="module-fieldset" id="rg-zone"><legend>' + esc(opts.zone.legend) +
+            ' — <span id="rg-sel-count">aucun sélectionné</span></legend>' +
+            '<div class="inline" style="gap:1rem;align-items:center;flex-wrap:wrap">' +
+              '<label class="inline" style="gap:.35rem">Contour' +
+                '<select id="rg-w" aria-label="Taille du contour">' + wOpts + '</select>' +
+              '</label>' +
+              '<label class="inline" style="gap:.35rem">Couleur du contour' +
+                '<input type="color" id="rg-c" value="' + esc(opts.zone.colorDefault) + '" aria-label="Couleur du contour">' +
+              '</label>' +
+              '<label class="inline" style="gap:.35rem">' + esc(opts.zone.bgLabel) +
+                selHtml('rg-bg', POOL_PASTELS, '', 'Couleur de fond') +
+              '</label>' +
+            '</div>' +
+            '<div class="hint" style="margin:.3rem 0 0">Cliquez sur un bac dans la maquette ci-dessus ' +
+              '(Ctrl+clic pour en choisir plusieurs), réglez son contour et son fond ici : ' +
+              'l’aperçu se met à jour aussitôt et tout est enregistré à la fermeture de la fenêtre.</div>' +
+          '</fieldset>' +
+          (opts.extraHtml || '') +
+          '<div class="form-actions"><button type="button" class="btn" data-close>Fermer</button></div>' +
+        '</form>',
+      onClose: () => opts.apply(gridVal, edits)
     });
-    document.getElementById('gd-save').addEventListener('click', () => {
-      const c2 = cloneData(cfg());
-      const num = (id) => {
-        const el = document.getElementById(id);
-        return el ? String(el.value) : '';
-      };
-      const col = (id, dflt) => {
-        const el = document.getElementById(id);
-        return el ? String(el.value || dflt) : dflt;
-      };
-      const lay = {
-        boardCols: gridNLocal(document.getElementById('gd-board').value)
-      };
-      const wv = num('gd-sbw');
-      if (wv === '') { delete lay.slotBorderW; delete lay.slotBorderC; }
-      else {
-        const n = Number(wv);
-        lay.slotBorderW = (n >= 2 && n <= 5) ? n : 0;
-        lay.slotBorderC = col('gd-sbc', '#cbd5e1');
-      }
-      const bg = num('gd-sbg');
-      if (bg) lay.slotBg = bg; else delete lay.slotBg;
-      const fnt = num('gd-sfont');
-      if (fnt) lay.slotFont = fnt; else delete lay.slotFont;
-      const sz = num('gd-stsize');
-      if (sz) lay.slotTextSize = sz; else delete lay.slotTextSize;
-      lay.slotTextColor = col('gd-stc', '#b6bfcc');
-      const op = num('gd-sop');
-      if (op) lay.slotTextO = Number(op); else delete lay.slotTextO;
-      c2.layout = Object.assign({}, c2.layout, lay);
-      c2.modules = c2.modules.map((m) => {
-        if (m.role !== 'associate') return m;
-        const bwEl = document.getElementById('sb-sbw-' + m.id);
-        const bcEl = document.getElementById('sb-sbc-' + m.id);
-        const bgEl = document.getElementById('sb-sbg-' + m.id);
-        if (!bwEl && !bgEl) return m;
-        const out = Object.assign({}, m);
-        if (bwEl) {
-          const w = String(bwEl.value);
-          if (w === '') { delete out.slotBorderW; delete out.slotBorderC; }
-          else {
-            const n = Number(w);
-            out.slotBorderW = (n >= 2 && n <= 5) ? n : 0;
-            if (n >= 2 && bcEl) out.slotBorderC = String(bcEl.value || lay.slotBorderC || '#cbd5e1');
-            else delete out.slotBorderC;
-          }
-        }
-        if (bgEl) {
-          const b = String(bgEl.value || '');
-          if (b) out.slotBg = b; else delete out.slotBg;
-        }
-        return out;
-      });
-      App.state.updateConfig(c2);
-      App.modal.close();
+
+    const slider = document.getElementById('rg-cols-r');
+    if (slider) slider.addEventListener('input', (ev) => {
+      gridVal = Math.max(0, Math.min(4, Math.floor(Number(ev.target.value) || 0)));
+      const lbl = document.getElementById('rg-cols-val');
+      if (lbl) lbl.textContent = gridVal >= 1 ? gridVal + ' par ligne' : 'Auto';
+      renderMap();
     });
+    const mapEl = document.getElementById('rg-map');
+    if (mapEl) mapEl.addEventListener('click', (e) => {
+      const bac = e.target.closest('[data-rg-bac]');
+      if (!bac) return;
+      const id = bac.getAttribute('data-rg-bac');
+      if (e.ctrlKey || e.metaKey) { if (sel.has(id)) sel.delete(id); else sel.add(id); }
+      else { sel.clear(); sel.add(id); }
+      syncZone(); renderMap();
+    });
+    ['rg-w', 'rg-c', 'rg-bg'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.addEventListener('change', zoneChange);
+    });
+    renderMap(); syncZone();
   }
 
-  /* Fenêtre ⌗ des RÉSERVES : uniquement la présentation des réserves —
-     bacs par ligne, schéma de disposition des éléments dans chaque bac
-     (ex-onglet « Présentation » de la fenêtre module) et couleur de chaque
-     bac (ex-couleur de l'onglet « Présentation »). */
+  /* Fenêtre ⌗ du PLATEAU : grille (curseur), mini-maquette des colonnes,
+     contour et fond par colonne sélectionnée, texte des cases vides. */
+  function openBoardGridDialog() {
+    const l = cfg().layout || {};
+    /* Réglages du TEXTE des cases : mémorisés à la volée (la fenêtre
+       étant enregistrée à la fermeture, le DOM n'est plus lisible alors). */
+    const textSet = {};
+    const grabText = () => {
+      const g = (id) => { const el = document.getElementById(id); return el ? String(el.value) : ''; };
+      const fnt = g('gd-sfont'); if (fnt) textSet.slotFont = fnt; else delete textSet.slotFont;
+      const sz = g('gd-stsize'); if (sz) textSet.slotTextSize = sz; else delete textSet.slotTextSize;
+      textSet.slotTextColor = g('gd-stc') || '#b6bfcc';
+      const op = g('gd-sop'); if (op) textSet.slotTextO = Number(op); else delete textSet.slotTextO;
+    };
+    openBacsDialog({
+      title: 'Présentation du plateau',
+      gridVal: l.boardCols || 0,
+      gridLabel: 'Modules par ligne sur le plateau',
+      mapLabel: 'Colonnes du plateau — cliquez pour en régler une, Ctrl+clic pour en choisir plusieurs',
+      bacs: () => assocMods().map((m) => ({
+        id: m.id, label: modLabelOf(m), span: m.span,
+        w: (m.slotBorderW != null) ? m.slotBorderW : (l.slotBorderW != null ? l.slotBorderW : 1),
+        c: m.slotBorderC || l.slotBorderC || '#cbd5e1',
+        bg: m.slotBg || l.slotBg || ''
+      })),
+      zone: {
+        legend: 'Colonne(s) sélectionnée(s)',
+        bgLabel: 'Fond des cases',
+        colorDefault: '#cbd5e1'
+      },
+      extraHtml:
+        '<fieldset class="module-fieldset"><legend>Texte affiché dans les cases vides (tout le plateau)</legend>' +
+          '<div class="inline" style="gap:1rem;align-items:center;flex-wrap:wrap">' +
+            '<label class="inline" style="gap:.35rem">Police' +
+              selHtml('gd-sfont', SLOT_FONTS, l.slotFont || '', 'Police du texte des zones') +
+            '</label>' +
+            '<label class="inline" style="gap:.35rem">' +
+              selHtml('gd-stsize', SLOT_SIZES, l.slotTextSize || '', 'Taille du texte des zones') +
+            '</label>' +
+            '<label class="inline" style="gap:.35rem">Couleur' +
+              '<input type="color" id="gd-stc" value="' + esc(l.slotTextColor || '#b6bfcc') + '" aria-label="Couleur du texte des zones">' +
+            '</label>' +
+            '<label class="inline" style="gap:.35rem">Opacité' +
+              selHtml('gd-sop', SLOT_OPS, l.slotTextO === undefined ? '' : String(l.slotTextO), 'Opacité du texte des zones') +
+            '</label>' +
+          '</div>' +
+        '</fieldset>' +
+        '<p class="hint">Le <strong>plateau</strong> est la zone où l’élève dépose ses réponses. ' +
+          'Dans chaque ligne, les largeurs réglées avec les poignées sont conservées. ' +
+          'Les réserves se règlent avec le bouton ⌗ de la zone « Réserves », ' +
+          'la position des réserves (au-dessus, en dessous, à gauche, à droite) se choisit ' +
+          'directement sur la ligne du titre de la maquette.</p>',
+      apply: (gridVal, edits) => {
+        /* textSet est mémorisé à la volée (change) ET une première fois
+           à l'ouverture : à la fermeture, le DOM est déjà vidé. */
+        const c2 = cloneData(cfg());
+        c2.layout = Object.assign({}, c2.layout, Object.assign({ boardCols: gridVal }, textSet));
+        c2.modules = c2.modules.map((m) => {
+          if (m.role !== 'associate') return m;
+          const ed = edits[m.id];
+          if (!ed) return m;
+          const out = Object.assign({}, m);
+          out.slotBorderW = ed.w;
+          if (ed.w >= 1) out.slotBorderC = ed.c; else delete out.slotBorderC;
+          if (ed.bg) out.slotBg = ed.bg; else delete out.slotBg;
+          return out;
+        });
+        App.state.updateConfig(c2);
+      }
+    });
+    ['gd-sfont', 'gd-stsize', 'gd-stc', 'gd-sop'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.addEventListener('change', grabText);
+    });
+    grabText();   /* mémorise l'état initial (relevé à chaque changement ensuite) */
+  }
+
+
   const POOL_PASTELS = [
     ['', 'Aucune (couleur par défaut)'],
     ['#fde68a', 'Jaune pastel'],
@@ -329,137 +422,50 @@
     ['#e5e7eb', 'Gris clair']
   ];
 
-  const borderSel = (cur, isGlobal) => {
-    const n = (cur == null) ? 0 : Number(cur);
-    return '<option value="0"' + (n === 0 ? ' selected' : '') + '>' +
-      (isGlobal ? 'Aucun liseré (par défaut)' : 'Aucun liseré') + '</option>' +
-      [1, 2, 3, 4, 5].map((k) => '<option value="' + k + '"' + (n === k ? ' selected' : '') +
-        '>' + k + ' px</option>').join('');
-  };
-
+  /* Fenêtre ⌗ des RÉSERVES : curseur de grille, mini-maquette des bacs
+     (tels que disposés chez l'élève), contour et fond par bac sélectionné.
+     La POSITION des réserves (au-dessus / en dessous / à gauche / à droite)
+     se choisit maintenant directement sur la ligne du titre de la maquette. */
   function openReserveGridDialog() {
     const l = cfg().layout || {};
-    const assoc = allMods().filter((x) => x.role === 'associate');
-    const colsSel = (id, cur) =>
-      '<select id="' + id + '" aria-label="Disposition dans ce bac">' +
-        '<option value=""' + (!cur ? ' selected' : '') + '>Auto — remplit la largeur du bac</option>' +
-        [1, 2, 3, 4].map((n) => '<option value="' + n + '"' + (cur === n ? ' selected' : '') +
-          '>' + n + ' par ligne (contenu adapté)</option>').join('') +
-      '</select>';
-    const colorSel = (id, cur) =>
-      '<select id="' + id + '" aria-label="Couleur du bac">' +
-        POOL_PASTELS.map(([v, lbl]) => '<option value="' + esc(v) + '"' +
-          ((cur || '') === v ? ' selected' : '') + '>' + esc(lbl) + '</option>').join('') +
-      '</select>';
-    const bacRow = (m) =>
-      '<div class="rg-bac">' +
-        '<div class="rg-bac-name">' + esc(modLabelOf(m)) + '</div>' +
-        '<div class="rg-bac-field"><label>Disposition dans le bac</label>' +
-          colsSel('rg-cols-' + esc(m.id), m.poolCols || 0) + '</div>' +
-        '<div class="rg-bac-field"><label>Couleur du bac (réserves de l’élève)</label>' +
-          colorSel('rg-color-' + esc(m.id), m.poolColor || '') + '</div>' +
-        '<div class="rg-bac-field"><label>Liseré de ce bac</label>' +
-          '<div class="inline" style="gap:.6rem; align-items:center; flex-wrap:wrap">' +
-            '<select id="rg-pbw-' + esc(m.id) + '" aria-label="Liseré de ce bac">' +
-              '<option value=""' + (m.poolBorderW == null ? ' selected' : '') + '>Comme le réglage global</option>' +
-              '<option value="0"' + (m.poolBorderW === 0 ? ' selected' : '') + '>Aucun liseré</option>' +
-              [1, 2, 3, 4, 5].map((n) => '<option value="' + n + '"' + (m.poolBorderW === n ? ' selected' : '') +
-                '>' + n + ' px</option>').join('') +
-            '</select>' +
-            '<input type="color" id="rg-pbc-' + esc(m.id) + '" value="' + esc(m.poolBorderC || l.poolBorderC || '#2563eb') + '"' +
-            ' aria-label="Couleur du liseré de ce bac" title="Couleur du liseré de ce bac">' +
-          '</div>' +
-        '</div>' +
-      '</div>';
-    App.modal.open({
+    openBacsDialog({
       title: 'Présentation des réserves',
-      html:
-        '<form id="grid-form" novalidate>' +
-          '<div class="field"><label for="gd-pos">Position des réserves</label>' +
-            '<select id="gd-pos">' +
-              '<option value="top"' + (l.poolsSide !== 'bottom' && l.poolsSide !== 'left' && l.poolsSide !== 'right' ? ' selected' : '') + '>Au-dessus du plateau</option>' +
-              '<option value="bottom"' + (l.poolsSide === 'bottom' ? ' selected' : '') + '>En dessous du plateau</option>' +
-              '<option value="left"' + (l.poolsSide === 'left' ? ' selected' : '') + '>À gauche du plateau</option>' +
-              '<option value="right"' + (l.poolsSide === 'right' ? ' selected' : '') + '>À droite du plateau</option>' +
-            '</select>' +
-            '<div class="hint" style="margin:.3rem 0 0">Le choix s’applique à la maquette comme à la vue élève.</div>' +
-          '</div>' +
-        '<div class="field"><label for="gd-pools">Bacs par ligne dans les réserves</label>' +
-            '<select id="gd-pools">' + gridOptsLocal(l.poolsCols) + '</select></div>' +
-          '<fieldset class="module-fieldset"><legend>Liseré des éléments — TOUTES les réserves</legend>' +
-            '<div class="inline" style="gap:1rem; align-items:center; flex-wrap:wrap">' +
-              '<label class="inline" style="gap:.35rem">Taille' +
-                '<select id="gd-pbw" aria-label="Taille du liseré (global)">' + borderSel(l.poolBorderW, true) + '</select>' +
-              '</label>' +
-              '<label class="inline" style="gap:.35rem">Couleur' +
-                '<input type="color" id="gd-pbc" value="' + esc(l.poolBorderC || '#2563eb') + '"' +
-                ' aria-label="Couleur du liseré (global)">' +
-              '</label>' +
-            '</div>' +
-            '<div class="hint" style="margin:.3rem 0 0">Chaque bac peut garder ce réglage global ou avoir son propre liseré (voir ci-dessous).</div>' +
-          '</fieldset>' +
-          (assoc.length
-            ? '<div class="rg-bacs">' + assoc.map(bacRow).join('') + '</div>'
-            : '<p class="hint">Aucun module « à associer » pour l’instant.</p>') +
-          '<p class="hint">Les <strong>réserves</strong> sont les bacs d’où l’élève pioche les éléments ; ' +
-            'la couleur teinte le fond du bac côté élève. Le plateau se règle avec ' +
-            'le bouton ⌗ de la zone « Plateau », les panneaux d\'information avec le ' +
-            'bouton ⚙ de chaque tiroir « Infos ».</p>' +
-          '<div class="form-actions">' +
-            '<button type="button" class="btn" data-close>Fermer</button>' +
-            '<button type="button" class="btn primary" id="gd-save">Appliquer</button>' +
-          '</div>' +
-        '</form>'
-    });
-    document.getElementById('gd-save').addEventListener('click', () => {
-      const c2 = cloneData(cfg());
-      const gwSel = document.getElementById('gd-pbw');
-      const gw = gwSel ? Number(gwSel.value) : 0;
-      const gcEl = document.getElementById('gd-pbc');
-      const globalBorder = {
-        poolBorderW: (gw >= 1 && gw <= 5) ? gw : 0,
-        poolBorderC: gcEl ? String(gcEl.value || '#2563eb') : '#2563eb'
-      };
-      c2.layout = Object.assign({}, c2.layout, {
-        poolsSide: (function () {
-          const sel = document.getElementById('gd-pos');
-          const v = sel ? sel.value : '';
-          return ['bottom', 'left', 'right'].indexOf(v) !== -1 ? v : 'top';
-        })(),
-        poolsCols: gridNLocal(document.getElementById('gd-pools').value),
-        poolBorderW: globalBorder.poolBorderW,
-        poolBorderC: globalBorder.poolBorderC
-      });
-      c2.modules = c2.modules.map((m) => {
-        if (m.role !== 'associate') return m;
-        const colsEl = document.getElementById('rg-cols-' + m.id);
-        const colEl = document.getElementById('rg-color-' + m.id);
-        const bwEl = document.getElementById('rg-pbw-' + m.id);
-        const bcEl = document.getElementById('rg-pbc-' + m.id);
-        if (!colsEl && !colEl && !bwEl) return m;
-        const out = Object.assign({}, m);
-        if (colsEl) {
-          const n = Number(colsEl.value);
-          if (n >= 1 && n <= 4) out.poolCols = n; else delete out.poolCols;
-        }
-        if (colEl) {
-          const col = String(colEl.value || '');
-          if (col) out.poolColor = col; else delete out.poolColor;
-        }
-        if (bwEl) {
-          const w = String(bwEl.value);
-          if (w === '') { delete out.poolBorderW; delete out.poolBorderC; }
-          else {
-            const nw = Number(w);
-            out.poolBorderW = (nw >= 1 && nw <= 5) ? nw : 0;
-            if (nw >= 1 && bcEl) out.poolBorderC = String(bcEl.value || globalBorder.poolBorderC);
-            else delete out.poolBorderC;
+      gridVal: l.poolsCols || 0,
+      gridLabel: 'Bacs par ligne dans les réserves',
+      mapLabel: 'Bacs des réserves — cliquez pour en régler un, Ctrl+clic pour en choisir plusieurs',
+      bacs: () => assocMods().map((m) => ({
+        id: m.id, label: modLabelOf(m), span: m.poolSpan,
+        w: (m.poolBorderW != null) ? m.poolBorderW : (l.poolBorderW != null ? l.poolBorderW : 1),
+        c: m.poolBorderC || l.poolBorderC || '#2563eb',
+        bg: m.poolColor || ''
+      })),
+      zone: {
+        legend: 'Bac(s) sélectionné(s)',
+        bgLabel: 'Fond du bac',
+        colorDefault: '#2563eb'
+      },
+      extraHtml:
+        '<p class="hint">Le <strong>contour</strong> s’applique aux éléments du bac ' +
+          'et la couleur teinte le <strong>fond du bac</strong> côté élève. ' +
+          'Le plateau se règle avec le bouton ⌗ de la zone « Plateau », ' +
+          'les panneaux d’information avec le bouton ⚙ de chaque tiroir « Infos ».</p>',
+      apply: (gridVal, edits) => {
+        const c2 = cloneData(cfg());
+        c2.layout = Object.assign({}, c2.layout, { poolsCols: gridVal });
+        c2.modules = c2.modules.map((m) => {
+          if (m.role !== 'associate') return m;
+          const out = Object.assign({}, m);
+          delete out.poolCols;   /* un seul réglage de grille désormais (curseur global) */
+          const ed = edits[m.id];
+          if (ed) {
+            out.poolBorderW = ed.w;
+            if (ed.w >= 1) out.poolBorderC = ed.c; else delete out.poolBorderC;
+            if (ed.bg) out.poolColor = ed.bg; else delete out.poolColor;
           }
-        }
-        return out;
-      });
-      App.state.updateConfig(c2);
-      App.modal.close();
+          return out;
+        });
+        App.state.updateConfig(c2);
+      }
     });
   }
 
