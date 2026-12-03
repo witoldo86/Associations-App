@@ -155,7 +155,7 @@
     let resizeTimer = 0;
     window.addEventListener('resize', () => {
       clearTimeout(resizeTimer);
-      resizeTimer = setTimeout(() => { balancePools(); fitRichSlots(); }, 150);
+      resizeTimer = setTimeout(() => { balancePools(); fitRichSlots(); fitTextLabels(); }, 150);
     });
   }
 
@@ -870,6 +870,7 @@
     boardEl.innerHTML = html;
     balancePools();
     fitRichSlots();
+    fitTextLabels();
 
     checkCompletions();
   }
@@ -1281,6 +1282,39 @@
      progressif) pour que la même quantité d'infos reste visible, en plus
      petit. Hauteur de référence = les autres cases de la ligne (ou la
      hauteur standard d'une case vide). */
+  /* =========================================================
+     AJUSTEMENT AUTOMATIQUE DES ÉTIQUETTES TEXTE
+     Si le contenu d'une étiquette (ex. « 1846 », « -150 ») dépasse de
+     sa boîte — case du plateau trop étroite, bac en colonne latérale,
+     taille de police imposée par le prof… — on réduit la police par
+     petits paliers jusqu'à ce que le texte tienne DANS l'étiquette.
+     Le centrage (flex) est conservé : le texte rétréci reste centré.
+     Sans débordement, on ne touche à rien (police CSS habituelle).
+     ========================================================= */
+  function fitTextLabels(scope) {
+    const base = scope || root || document;
+    base.querySelectorAll('.item-text').forEach((el) => {
+      el.style.fontSize = '';
+      const item = el.closest('.item');
+      const box = item && item.parentElement;
+      if (!box) return;
+      /* Vue cachée : toutes les mesures valent 0, on ne décide rien
+         (l'ajustement est relancé au rendu suivant / au redimensionnement). */
+      if (!box.offsetWidth && !box.offsetHeight) return;
+      let size = parseFloat(window.getComputedStyle(el).fontSize);
+      if (!isFinite(size) || size <= 0) size = 16;   // valeur de repli (mesure indisponible)
+      let guard = 16;
+      while (guard-- > 0 &&
+             (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1)) {
+        const next = Math.max(9, size * 0.9);
+        if (next >= size) break;
+        size = next;
+        el.style.fontSize = size.toFixed(1) + 'px';
+      }
+    });
+  }
+  S.fitTextLabels = fitTextLabels;   // exposé pour les tests
+
   function fitRichSlots() {
     document.querySelectorAll('#board .row').forEach((row) => {
       const slots = [...row.querySelectorAll('.slot')];
@@ -1551,6 +1585,7 @@ function refreshDropDisplay(moduleId, rowIndex, previousRow) {
   });
 
   fitRichSlots();
+  fitTextLabels();
   updateSaveButton();
   renderInfoSidebars();
 }
