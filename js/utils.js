@@ -17,6 +17,42 @@
     return a;
   };
 
+  /* « Auto » intelligent pour la grille d'un bac (réserves) : estime la
+     lisibilité des éléments déjà saisis (longueur des textes) et propose
+     un nombre de colonnes (1 à 4). Utilisé par la vue élève (choix
+     « Auto ») et par l'aperçu de la fenêtre module.
+     - textes courts (dates, mots) → 4 par ligne ;
+     - moyennes → 3, puis 2 ; textes longs → 1 par ligne ;
+     - images / médias → côte à côte (2 par ligne) ;
+     - jamais plus de colonnes que d'éléments. */
+  utils.autoPoolCols = function (mod, rows) {
+    const kind = (mod && mod.kind) || 'text';
+    const vals = [];
+    (rows || []).forEach((r) => {
+      const v = r && r.cells ? r.cells[mod.id] : null;
+      if (v != null) vals.push(v);
+    });
+    const n = vals.length;
+    if (kind === 'image' || kind === 'audio' || kind === 'video') {
+      return Math.max(1, Math.min(2, n || 2));
+    }
+    const type = (App.schema && App.schema.Types) ? App.schema.Types[kind] : null;
+    const lens = [];
+    vals.forEach((v) => {
+      if (!type || (type.validate && !type.validate(v))) return;
+      const s = String((type.summary && type.summary(v)) || '').trim();
+      if (s) lens.push(s.length);
+    });
+    if (!lens.length) return 1;
+    let maxLen = 0; let sum = 0;
+    lens.forEach((L) => { if (L > maxLen) maxLen = L; sum += L; });
+    const avg = sum / lens.length;
+    /* Le pire élément pilote la lisibilité, tempéré par la moyenne. */
+    const ref = 0.75 * maxLen + 0.25 * avg;
+    const cols = ref <= 10 ? 4 : ref <= 20 ? 3 : ref <= 40 ? 2 : 1;
+    return Math.max(1, Math.min(cols, lens.length));
+  };
+
   utils.escapeHtml = function (str) {
     return String(str == null ? '' : str)
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')

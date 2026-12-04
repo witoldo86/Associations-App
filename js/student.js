@@ -217,8 +217,12 @@
     zone.classList.remove('has-expanded-module');
     const poolPlan = gridPlan(mods, c.layout && c.layout.poolsCols, 'poolSpan');
     const colHtml = (m) => {
+      /* Nombre de colonnes du bac : choix du prof, sinon « Auto »
+         intelligent (estimation de lisibilité des éléments saisis). */
+      const effCols = m.poolCols ? Number(m.poolCols)
+        : App.utils.autoPoolCols(m, App.state.rows());
       const poolStyle = [
-        m.poolCols ? '--pool-cols:' + Number(m.poolCols) : '',
+        effCols ? '--pool-cols:' + Number(effCols) : '',
         m.poolColor ? '--pool-color:' + esc(m.poolColor) : '',
         (m.poolBorderW != null) ? '--pool-border-w:' + Number(m.poolBorderW) + 'px' : '',
         m.poolBorderC ? '--pool-border-c:' + esc(m.poolBorderC) : ''
@@ -237,7 +241,7 @@
               </svg>
             </button>
           </h3>
-          <div class="pool${m.poolCols ? ' is-gridded' : ''}${m.poolColor ? ' has-color' : ''}" data-pool-module="${esc(m.id)}" id="pool-${esc(m.id)}"${poolStyle ? ' style="' + poolStyle + '"' : ''}></div>
+          <div class="pool is-gridded${m.poolColor ? ' has-color' : ''}" data-pool-module="${esc(m.id)}" id="pool-${esc(m.id)}"${poolStyle ? ' style="' + poolStyle + '"' : ''}></div>
           <button type="button" class="module-nav" data-nav-dir="prev"
             aria-label="Module précédent" title="Module précédent"
             style="display:none;position:absolute;top:50%;transform:translateY(-50%);left:.15rem;width:40px;height:56px;font-size:2.4rem;line-height:1;border:none;background:transparent;color:#475569;opacity:.35;cursor:pointer;z-index:6">‹</button>
@@ -428,7 +432,11 @@
 
   /* Conditions de figage partagées entre render() et les nouvelles tentatives */
   function freezeEligible(m, pool) {
-    return !m.poolCols && !frozenPools[pool.id] && board && board.keys[m.id] &&
+    /* Tous les bacs reçoivent désormais leur grille dès le rendu
+       (choix du prof ou « Auto » intelligent) : le figeage mesuré
+       n'a plus de rôle — on ne touche plus à la grille en cours d'exercice. */
+    return !m.poolCols && !frozenPools[pool.id] && pool &&
+      !pool.classList.contains('is-gridded') && board && board.keys[m.id] &&
       board.keys[m.id].length &&
       board.keys[m.id].every((k) => board.placement[k] === null) &&
       !(moduleState[m.id] && moduleState[m.id].locked);

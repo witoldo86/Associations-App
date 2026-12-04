@@ -2075,3 +2075,17 @@ body.student-mode #s-pools-zone .pool-col.is-expanded .item-image img{
 .rg-map-bac.is-sel{ outline:2px solid var(--primary,#2563eb); outline-offset:2px;
   box-shadow:0 2px 8px rgba(37,99,235,.25); }
 #rg-zone.is-disabled{ opacity:.45; }
+
+/* ===== Fenêtre module : actions en haut + aperçu de la grille du bac ===== */
+.mf-top-actions{ margin:0 0 .8rem; }
+.pcx{ display:flex; gap:.5rem; flex-wrap:wrap; margin-top:.45rem; }
+.pcx-card{ border:1px solid var(--line,#e2e8f0); border-radius:8px; background:#fff;
+  padding:.4rem; cursor:pointer; flex:1 1 120px; max-width:190px; text-align:center; font:inherit; }
+.pcx-card:hover{ border-color:var(--primary,#2563eb); }
+.pcx-card.is-current{ outline:2px solid var(--primary,#2563eb); outline-offset:1px; }
+.pcx-grid{ display:grid; gap:3px; min-height:48px; }
+.pcx-mini{ font-size:.64rem; line-height:1.15; padding:.2rem .25rem; border:1px solid #cbd5e1;
+  border-radius:4px; background:#f8fafc; display:flex; align-items:center; justify-content:center;
+  text-align:center; overflow:hidden; min-height:1.6em; word-break:break-word; }
+.pcx-mini img{ max-width:100%; max-height:44px; object-fit:contain; }
+.pcx-label{ display:block; font-size:.72rem; color:#64748b; margin-top:.3rem; }

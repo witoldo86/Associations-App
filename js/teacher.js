@@ -1002,6 +1002,11 @@
 
     return `
     ${tabHtml}
+    <div class="form-actions mf-top-actions">
+      <button type="button" class="btn primary" id="mf-save">${isNew ? 'Ajouter' : 'Enregistrer'}</button>
+      <button type="button" class="btn" id="mf-cancel">Annuler</button>
+      <span class="hint" style="margin:0">L\'enregistrement est en haut de la fenêtre : inutile de descendre pour valider.</span>
+    </div>
     <form id="module-form" novalidate>
       <input id="mf-zone" type="hidden" value="${zoneOk ? esc(zone) : ''}">
       <div class="modal-tabpane is-active" data-pane="module">
@@ -1034,12 +1039,14 @@
       <div class="field" id="mf-poolcols-row">
         <label>Étiquettes par ligne dans ce bac (réserves de l'élève)</label>
         <select id="mf-poolcols">
-          <option value="" ${!(m && m.poolCols) ? 'selected' : ''}>Auto — remplit la largeur du bac</option>
+          <option value="" ${!(m && m.poolCols) ? 'selected' : ''}>Auto — choisi par l\'application (selon les éléments)</option>
           ${[1, 2, 3, 4].map((n2) => `<option value="${n2}" ${m && m.poolCols === n2 ? 'selected' : ''}>${n2} par ligne</option>`).join('')}
         </select>
-        <span class="hint">Utile quand les éléments de ce bac ont des tailles très différentes :
-          forcez par exemple 1 ou 2 par ligne pour laisser de la place aux grands éléments.
-          Ce réglage vaut pour CE bac seul — « Auto » laisse les étiquettes remplir la largeur.</span>
+        <span class="hint">« Auto » : l\'application estime la lisibilité des éléments déjà saisis
+          (longueur des textes, nature du média) et choisit le nombre de colonnes —
+          l\'aperçu ci-dessous montre le résultat. Forcez 1 ou 2 par ligne si ce bac
+          contient de très grands éléments. Ce réglage vaut pour CE bac seul.</span>
+        <div class="pcx" id="mf-poolcols-preview" aria-label="Aperçu de la grille du bac"></div>
       </div>
       <div class="field" id="mf-clickable-row">
         <label class="inline" style="gap:.45rem">
@@ -1083,10 +1090,6 @@
         ${questionsBlockHtml('mf', isNew ? null : m.questions,
           { rewards: true, rewardsValue: m && m.qRewards, pending: isNew,
             note: 'Ces questions s\'appliquent à TOUS les éléments du module. Pour une question différente selon l\'élément (une par image, par exemple), ouvrez la ligne : chaque onglet de la ligne a son propre bloc « Questions », qui remplace celles-ci pour l\'élément de cette ligne.' })}
-      </div>
-      <div class="form-actions">
-        <button type="submit" class="btn primary" id="mf-save">${isNew ? 'Ajouter' : 'Enregistrer'}</button>
-        <button type="button" class="btn" id="mf-cancel">Annuler</button>
       </div>
     </form>`;
   }
@@ -1326,6 +1329,61 @@
     };
     if (roleSel) roleSel.addEventListener('change', syncClickable);
     syncClickable();
+
+    /* Aperçu de la grille du bac : miniatures des éléments déjà saisis
+       (échantillon pris au hasard parmi les lignes remplies), disposés
+       selon chaque candidat — Auto (choix intelligent de l'application)
+       puis 1 à 4 par ligne. Un clic sur un aperçu choisit cette grille. */
+    const renderPoolColsPreview = () => {
+      const wrap = document.getElementById('mf-poolcols-preview');
+      if (!wrap) return;
+      const mod = editingModuleId ? cfg().modules.find((x) => x.id === editingModuleId) : null;
+      const selEl = document.getElementById('mf-poolcols');
+      const curVal = selEl ? String(selEl.value) : '';
+      if (!mod || mod.role !== 'associate') { wrap.innerHTML = ''; return; }
+      const type = App.schema.Types[mod.kind];
+      const rows = App.state.rows();
+      const filled = rows.filter((r) => r && r.cells && r.cells[mod.id] != null &&
+        type.validate && type.validate(r.cells[mod.id]));
+      if (!filled.length) {
+        wrap.innerHTML = '<span class="hint">L\'aperçu paraîtra dès que des éléments seront saisis dans les lignes.</span>';
+        return;
+      }
+      const mini = (v) => {
+        if (mod.kind === 'image' && v && v.src) {
+          const src = resolveSrc(v.src);
+          return '<span class="pcx-mini">' + (src ? '<img src="' + esc(src) + '" alt="">' : '(média)') + '</span>';
+        }
+        const txt = String((type.summary && type.summary(v)) || '').trim();
+        return '<span class="pcx-mini">' + esc(txt.slice(0, 60) || '(vide)') + '</span>';
+      };
+      const sample = App.utils.shuffle(filled).slice(0, 6);
+      const autoC = App.utils.autoPoolCols(mod, rows);
+      const cand = [['', 'Auto → ' + autoC + ' par ligne', autoC]]
+        .concat([1, 2, 3, 4].map((nn) => [String(nn), nn + ' par ligne', nn]));
+      wrap.innerHTML = cand.map(([val, label, c]) =>
+        '<button type="button" class="pcx-card' + (curVal === val ? ' is-current' : '') +
+        '" data-pcx="' + val + '" title="Choisir : ' + esc(label) + '">' +
+          '<span class="pcx-grid" style="grid-template-columns:repeat(' + c + ',minmax(0,1fr))">' +
+            sample.map((r) => mini(r.cells[mod.id])).join('') +
+          '</span>' +
+          '<span class="pcx-label">' + esc(label) + '</span>' +
+        '</button>').join('');
+    };
+    const pcxWrap = document.getElementById('mf-poolcols-preview');
+    if (pcxWrap) pcxWrap.addEventListener('click', (e) => {
+      const card = e.target.closest('[data-pcx]');
+      if (!card) return;
+      const selEl = document.getElementById('mf-poolcols');
+      if (selEl) {
+        selEl.value = card.getAttribute('data-pcx');
+        selEl.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      renderPoolColsPreview();
+    });
+    const pcSelSync = document.getElementById('mf-poolcols');
+    if (pcSelSync) pcSelSync.addEventListener('change', renderPoolColsPreview);
+    renderPoolColsPreview();
   }
 
   /* La miniature de disposition (ex-onglet « Présentation ») vit désormais
