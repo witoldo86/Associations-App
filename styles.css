@@ -560,6 +560,19 @@ body.student-mode .row{ grid-template-columns:2rem var(--cols-tpl,repeat(var(--c
 body.student-mode .slot{ min-width:0; }
 body.student-mode .item-info,
 .pcx-shot .item-info{ overflow-wrap:break-word; }
+/* Césure typographique RÉELLE (trait d'union, règles françaises via
+   lang="fr") : le navigateur choisit une coupe propre au lieu de renvoyer
+   une fin de mot orpheline à la ligne. hyphenate-limit-chars : mot d'au
+   moins 6 lettres, jamais moins de 3 lettres avant/après la coupe.
+   Ignoré sans risque par les navigateurs anciens (break-word prend le
+   relais). */
+body.student-mode .item-text,
+body.student-mode .pool .item-info,
+.pcx-shot .item-text,
+.pcx-shot .item-info{
+  hyphens:auto; -webkit-hyphens:auto;
+  hyphenate-limit-chars:6 3 3; -webkit-hyphenate-limit-chars:6 3 3;
+}
 /* Césures équilibrées : quand une coupe de mot est inévitable (mot plus
    large que l'étiquette), le navigateur répartit le texte pour obtenir des
    lignes régulières — au lieu de renvoyer une seule lettre à la ligne.
@@ -2117,16 +2130,18 @@ body.student-mode #s-pools-zone .pool-col.is-expanded .item-image img{
 
 /* ===== Fenêtre module : actions en haut + aperçu de la grille du bac ===== */
 .mf-top-actions{ margin:0 0 .8rem; }
-.pcx{ display:flex; gap:.5rem; flex-wrap:wrap; margin-top:.45rem; }
+.pcx{ display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:.5rem; margin-top:.45rem; }
+@media(max-width:760px){ .pcx{ grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); } }
 .pcx-card{ border:1px solid var(--line,#e2e8f0); border-radius:8px; background:#fff;
-  padding:.45rem; cursor:pointer; flex:1 1 300px; max-width:430px; text-align:center; font:inherit; }
+  padding:.4rem; cursor:pointer; text-align:center; font:inherit; min-width:0; }
 .pcx-card:hover{ border-color:var(--primary,#2563eb); }
 .pcx-card.is-current{ outline:2px solid var(--primary,#2563eb); outline-offset:1px; }
 .pcx-label{ display:block; font-size:.72rem; color:#64748b; margin-top:.3rem; }
 /* Le bac de l'aperçu : une vraie ligne de réserves, à l'échelle.
    360 px = largeur de référence (colonne latérale) ; les tailles de
    police (cqw) suivent la largeur comme chez l'élève. */
-.pcx-shot{ width:360px; max-width:100%; margin:0 auto; display:grid;
+.pcx-shotbox{ display:block; overflow:hidden; }
+.pcx-shot{ width:360px; max-width:none; margin:0; display:grid;
   text-align:initial; font-size:1rem; line-height:1.65; }
 .pcx-shot .item{ cursor:default; }
 .pcx-shot .item:hover{

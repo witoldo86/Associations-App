@@ -1421,17 +1421,19 @@
       }
       /* Césures équilibrées : si un mot doit quand même être coupé, on
          essaie d'abord de le faire tenir ENTIER en réduisant encore un
-         PEU (au total jamais plus de ~15 % : la lisibilité prime). Si le
+         PEU (au total jamais plus de ~25 % : la lisibilité prime). Si le
          mot est vraiment trop long pour la cellule, on garde la taille
-         « au juste » — la coupe reste alors, équilibrée par le navigateur
-         (text-wrap:balance, cf. styles.css). */
+         « au juste » — la coupe est alors harmonisée par le navigateur :
+         vraie césure française avec trait d'union (hyphens:auto,
+         hyphenate-limit-chars) et lignes équilibrées (text-wrap:balance,
+         cf. styles.css). */
       const sizeFit = size;
-      let tguard = 4;
+      let tguard = 6;
       while (tguard-- > 0) {
         const lw = longestWordPx();
         if (!lw || lw <= availW() + 0.5) break;
-        const trial = Math.max(9, size * 0.96);   // plancher de lisibilité
-        if (trial >= size || trial < sizeFit * 0.85) break;   // mot trop long : on garde la césure
+        const trial = Math.max(9, size * 0.95);   // plancher de lisibilité
+        if (trial >= size || trial < sizeFit * 0.75) break;   // mot trop long : on garde la césure
         const ratio = trial / size;
         size = trial;
         el.style.fontSize = size.toFixed(1) + 'px';

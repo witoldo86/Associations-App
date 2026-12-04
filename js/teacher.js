@@ -1380,18 +1380,36 @@
         ).join('');
         return '<button type="button" class="pcx-card' + (curVal === val ? ' is-current' : '') +
         '" data-pcx="' + val + '" title="Choisir : ' + esc(label) + '">' +
-          '<span class="pcx-shot pool is-gridded' + (mod.poolColor ? ' has-color' : '') +
-            '" style="' + shotVars(c) + '">' + items + '</span>' +
+          '<span class="pcx-shotbox">' +
+            '<span class="pcx-shot pool is-gridded' + (mod.poolColor ? ' has-color' : '') +
+              '" style="' + shotVars(c) + '">' + items + '</span>' +
+          '</span>' +
           '<span class="pcx-label">' + esc(label) + '</span>' +
         '</button>';
       }).join('');
       /* Le rendu est fidèle JUSQUE DANS L'AJUSTEMENT : le même moteur
          d'ajustement que chez l'élève (réduction au juste, césures
-         équilibrées) est appliqué aux éléments de l'aperçu. */
+         équilibrées) est appliqué aux éléments de l'aperçu — mesuré à la
+         largeur de référence, puis l'aperçu est RÉTRÉCI visuellement
+         (mise à l'échelle) pour rester compact : mêmes proportions,
+         même répartition du texte, simplement plus petit. */
       requestAnimationFrame(() => {
         if (App.student && typeof App.student.fitTextLabels === 'function') {
           App.student.fitTextLabels(wrap);
         }
+        wrap.querySelectorAll('.pcx-shotbox').forEach((box) => {
+          const shot = box.querySelector('.pcx-shot');
+          if (!shot) return;
+          shot.style.transform = '';
+          shot.style.transformOrigin = '0 0';
+          const k = Math.min(1, (box.clientWidth || 0) / 360);
+          if (k > 0 && k < 1) {
+            shot.style.transform = 'scale(' + k.toFixed(3) + ')';
+            box.style.height = Math.round(shot.offsetHeight * k) + 'px';
+          } else {
+            box.style.height = '';
+          }
+        });
       });
     };
     const pcxWrap = document.getElementById('mf-poolcols-preview');
