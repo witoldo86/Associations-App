@@ -448,6 +448,9 @@
         /* ▶ Tester : le tableau demandé devient le tableau courant, puis on
            passe dans la vue élève (comme un clic sur « Espace élève »). */
         if (i !== St.tableIndex()) St.switchTable(i);
+        /* Si un écran de fin était resté affiché d'une session élève
+           précédente, le retirer : il recouvrirait la vue élève. */
+        if (App.student && App.student.dismissEndScreen) App.student.dismissEndScreen();
         const stuBtn = document.querySelector('.mode-switch button[data-mode="student"]');
         if (stuBtn) stuBtn.click();
       }
@@ -959,7 +962,8 @@
 
     const tablesSlot = root.querySelector('#mq-tables-slot');
     if (tablesSlot) tablesSlot.innerHTML = tableBarHtml();
-    $('#mq-preview').innerHTML =
+    try {
+      $('#mq-preview').innerHTML =
       '<div class="' + screenCls + '" style="' + esc(style) + '">' +
         '<div class="mq-titleline">' +
           '<div class="mq-title">' + esc(draft.title || 'Titre') +
@@ -980,6 +984,18 @@
       '</div>' +
       zoneHtml('hidden', 'Modules masqués (non affichés à l\'élève)', inZone('hidden').map(moduleChip).join(''), 'mq-hidden mq-cards') +
       zoneHtml('rows', 'Ordre des lignes', rowChips(), 'mq-rows', '', SHUFFLE_BTN);
+    } catch (err) {
+      /* Un contenu inhabituel ne doit JAMAIS faire perdre la navigation :
+         le bloc « Enchaînement » vit hors de l'aperçu (il est déjà rendu
+         ci-dessus), donc même si l'aperçu échoue, on peut toujours changer
+         de tableau et revenir à l'espace prof. On affiche un aperçu dégradé
+         au lieu de laisser la maquette vide. */
+      console.error('[maquette] rendu de l\'aperçu impossible :', err);
+      $('#mq-preview').innerHTML =
+        '<div class="mq-preview-error">Aperçu indisponible pour ce tableau ' +
+        '(contenu inhabituel). La navigation entre tableaux et les réglages ' +
+        'restent disponibles ; essayez de recharger la page (Ctrl+F5).</div>';
+    }
   }
 
   /* =========================================================

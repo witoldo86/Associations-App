@@ -224,6 +224,10 @@
       const tr = this.data.tri;
       tr.title = String(tr.title || 'Atelier de tri');
       tr.subtitle = typeof tr.subtitle === 'string' ? App.utils.sanitizeRich(String(tr.subtitle)) : '';
+      /* Disposition de l'exercice : position de la zone de mélange par
+         rapport aux bacs (choix du prof). 'top' = mélange au-dessus (défaut). */
+      tr.layoutMix = ['top', 'bottom', 'left', 'right'].indexOf(tr.layoutMix) !== -1
+        ? tr.layoutMix : 'top';
       if (!Array.isArray(tr.bins)) tr.bins = [];
       tr.bins = tr.bins.filter((b) => b && typeof b === 'object')
         .map((b) => ({ id: String(b.id || App.utils.uid('b')), label: String(b.label || 'Bac') }));

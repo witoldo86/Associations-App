@@ -207,6 +207,10 @@
       }
       const del = e.target.closest('[data-tri-del]');
       if (del) { removeItem(del.getAttribute('data-tri-del')); return; }
+      /* Disposition de l'exercice : position de la zone de mélange par
+         rapport aux bacs (appliquée au prof ET à l'élève). */
+      const lay = e.target.closest('[data-tri-layout]');
+      if (lay) { tridata().layoutMix = lay.getAttribute('data-tri-layout'); App.state.persist(); return; }
       const bEdit = e.target.closest('[data-tri-bin-edit]');
       if (bEdit) { renameBin(bEdit.getAttribute('data-tri-bin-edit')); return; }
       const bDel = e.target.closest('[data-tri-bin-del]');
@@ -226,6 +230,7 @@
   function renderTeacher() {
     if (!teacherRoot || App.state.docType() !== 'tri') return;
     const t = tridata();
+    const layout = t.layoutMix || 'top';
     const mixItems = itemsOf().filter((it) => !expectedOf(it.id));
     const mixHtml = mixItems.map((it) => itemHtml(it)).join('');
     const binsHtml = binsOf().map((b) => {
@@ -249,8 +254,17 @@
       'Pour définir la bonne réponse, faites glisser chaque élément dans son bac — il revient ' +
       'automatiquement en mélange chez l\u2019élève. Un élément laissé en mélange n\u2019entre pas dans le score. ' +
       'Tout est enregistré automatiquement.</p>' +
+      '<div class="tri-dispo" role="group" aria-label="Disposition de l\'exercice de tri (position de la zone de mélange)">' +
+      '<span class="tri-dispo-label">Disposition :</span>' +
+      [['top', 'Mélange au-dessus'], ['bottom', 'Mélange en dessous'],
+       ['left', 'Mélange à gauche'], ['right', 'Mélange à droite']]
+        .map((d) =>
+          '<button type="button" class="tri-dispo-btn' + (layout === d[0] ? ' is-current' : '') +
+          '" data-tri-layout="' + d[0] + '"' + (layout === d[0] ? ' aria-pressed="true"' : ' aria-pressed="false"') +
+          '>' + d[1] + '</button>').join('') +
+      '</div>' +
       '</section>' +
-      '<div class="tri-workspace">' +
+      '<div class="tri-workspace tri-layout-' + layout + '">' +
       zoneHtml('tri-mix-teacher', 'data-tri-drop="mix"', 'Zone de mélange', mixHtml,
         'Aucun élément en mélange : créez ou importez des éléments, ou faites-les revenir ici.') +
       '<div class="tri-bins" id="tri-bins-teacher">' + binsHtml +
@@ -450,6 +464,7 @@
   function renderStudent() {
     if (!studentRoot || App.state.docType() !== 'tri') return;
     const t = tridata();
+    const layout = t.layoutMix || 'top';
     const ordered = mixOrder
       .map((id) => itemById(id))
       .filter(Boolean);
@@ -478,7 +493,7 @@
       (allPlaced() ? '' : ' disabled') + '>Enregistrer mes réponses</button>' +
       '<button type="button" class="btn" id="tri-reset">Recommencer</button>' +
       '</div></div>' +
-      '<div class="tri-workspace tri-student-workspace">' +
+      '<div class="tri-workspace tri-student-workspace tri-layout-' + layout + '">' +
       zoneHtml('tri-mix-student', 'data-tri-drop="mix"', 'À trier', mixHtml,
         'Tout est classé : vous pouvez enregistrer vos réponses.') +
       '<div class="tri-bins" id="tri-bins-student">' + binsHtml + '</div>' +

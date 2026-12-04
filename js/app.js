@@ -20,6 +20,16 @@
 
   function switchMode(mode) {
     currentMode = mode;
+    /* Sécurité de navigation : en QUITTANT la vue élève, retirer l'écran de
+       fin (plein écran, au-dessus de tout) et un éventuel fantôme de
+       glissement restés affichés — sinon ils recouvrent l'en-tête et
+       empêchent de revenir à l'espace prof (bug signalé après « ▶ Tester »
+       sur un nouveau tableau). */
+    if (mode !== 'student') {
+      if (App.student && App.student.dismissEndScreen) App.student.dismissEndScreen();
+      const ghost = document.querySelector('.tri-ghost');
+      if (ghost && ghost.parentNode) ghost.remove();
+    }
     document.body.classList.toggle('student-mode', mode === 'student');
     document.querySelectorAll('.mode-switch button').forEach((button) => {
       button.classList.toggle('active', button.dataset.mode === mode);

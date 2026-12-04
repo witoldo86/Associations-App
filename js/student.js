@@ -722,6 +722,13 @@
     setTimeout(() => fxShow(x + window.innerWidth * 0.2, y + 60, 0.9, packName), 640);
   };
   S.previewEndScreen = function (msgOverride) { showEndScreen(msgOverride); };
+  /* Ferme l'écran de fin s'il est affiché. Utilisé notamment quand on
+     quitte la vue élève : cet overlay plein écran ne doit jamais bloquer
+     le retour vers l'espace prof. */
+  S.dismissEndScreen = function () {
+    const el = document.getElementById('fx-end');
+    if (el && el.parentNode) el.remove();
+  };
   /* Mode de récompense choisi par le prof : 'off' | 'on' | 'progressive'.
      (Compatibilité : ancien layout.rewards true/false.) */
   function rewardsMode() {
