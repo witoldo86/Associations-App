@@ -1361,7 +1361,9 @@ body.student-mode #s-pools-zone .pool-col.is-expanded .item-image img{
    ========================================================= */
 .pool.has-color{
   background:var(--pool-color);
-  border-color:var(--pool-color);
+  /* Le contour du bac reste celui réglé par le prof (⌗ réserves) : forcer
+     ici border-color à la couleur du fond rendait le contour invisible
+     (contour de la même couleur que le fond). */
 }
 .swatch-list{ display:flex; flex-wrap:wrap; gap:.5rem; margin-bottom:.5rem; }
 .swatch{

@@ -1462,13 +1462,17 @@
          vraie césure française avec trait d'union (hyphens:auto,
          hyphenate-limit-chars) et lignes équilibrées (text-wrap:balance,
          cf. styles.css). */
-      const sizeFit = size;
-      let tguard = 6;
+      /* Césures : dernier recours. Tant qu'un mot ne tient pas ENTIER, on
+         continue de réduire (plafond 25 % supprimé : il laissait des fins
+         de mot orphelines comme le « u » de « Fontainebleau ») jusqu'au
+         plancher de lisibilité 9 px ; au-delà, la césure française
+         (hyphens:auto, limites 6/3/3) prend le relais. */
+      let tguard = 16;
       while (tguard-- > 0) {
         const lw = longestWordPx();
         if (!lw || lw <= availW() + 0.5) break;
         const trial = Math.max(9, size * 0.95);   // plancher de lisibilité
-        if (trial >= size || trial < sizeFit * 0.75) break;   // mot trop long : on garde la césure
+        if (trial >= size) break;   // plancher atteint : on garde la césure
         const ratio = trial / size;
         size = trial;
         el.style.fontSize = size.toFixed(1) + 'px';
