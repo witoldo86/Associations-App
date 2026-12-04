@@ -915,7 +915,7 @@
           <div class="hint" style="margin-bottom:.3rem">Le panneau d'information apparaît dès que l'élève a réalisé, sur n'importe
             quelle ligne du plateau, l'agencement exact des éléments de l'une des lignes cochées ici.
             Et/ou après avoir consulté les éléments des modules
-            cochés dans le « Verrouillage pédagogique » ci-dessus. Sans coche : visible dès le début.
+            cochés dans l\'onglet « Verrouillage ». Sans coche : visible dès le début.
             ${rowList.length ? '' : 'Créez d’abord des lignes pour pouvoir les cocher.'}</div>
           <div class="inline">
           ${rowList.map((r, i) => `
@@ -997,6 +997,7 @@
       '<button type="button" class="modal-tab is-active" data-tab="module">Module</button>' +
       (isInfo ? '' :
         '<button type="button" class="modal-tab" data-tab="contents">Contenu du pool</button>') +
+      '<button type="button" class="modal-tab" data-tab="lock">Verrouillage</button>' +
       '<button type="button" class="modal-tab" data-tab="questions">Questions</button>' +
       '</div>';
 
@@ -1063,7 +1064,6 @@
           </select>
         </div>` : ''}
       ${revealBlock}
-      ${lockBlock}
       ${isInfo ? '' : `<div class="field" id="mf-pooltitle-row">
           <label class="inline" style="gap:.45rem">
             <input id="mf-pooltitle" type="checkbox" ${m && m.kind === 'richtext' && m.poolTitleOnly ? 'checked' : ''}>
@@ -1086,6 +1086,9 @@
       ${isInfo ? '' : `<div class="modal-tabpane" data-pane="contents" hidden>
         ${overviewHtml}
       </div>`}
+      <div class="modal-tabpane" data-pane="lock" hidden>
+        ${lockBlock}
+      </div>
       <div class="modal-tabpane" data-pane="questions" hidden>
         ${questionsBlockHtml('mf', isNew ? null : m.questions,
           { rewards: true, rewardsValue: m && m.qRewards, pending: isNew,
