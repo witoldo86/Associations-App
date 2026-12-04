@@ -2254,3 +2254,14 @@ body.student-mode #s-pools-zone .pool-col.is-expanded .item-image img{
    sélectionné dans la vue élève. */
 .mq-tb-pill.mq-tb-test{ border-color:#16a34a; color:#16a34a; }
 .mq-tb-pill.mq-tb-test:hover{ background:#f0fdf4; border-color:#16a34a; }
+
+/* Bloc « Enchaînement » épinglé : il vit hors de l'aperçu re-rendu et
+   reste disponible sur tous les tableaux. */
+.mq-tables-pinned{ margin-bottom:.6rem; }
+
+/* Exercice de TRI : les bacs sont centrés dans l'espace de travail
+   (profil et élève), avec une largeur lisible quel que soit leur nombre. */
+.tri-bins{
+  grid-template-columns:repeat(var(--tri-cols,2),minmax(min(100%,220px),340px));
+  justify-content:center;
+}

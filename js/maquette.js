@@ -307,6 +307,18 @@
       ${scoreBarHtml()}
       <div class="mq-preview-col" id="mq-preview"></div>`;
 
+    /* Le bloc « Enchaînement » vit HORS de l'aperçu re-rendu : il est
+       épinglé au-dessus de la maquette et reste disponible sur TOUS les
+       tableaux (navigation d'une maquette à l'autre, y compris quand on
+       arrive sur un tableau autre que le premier). */
+    const tablesSlot = document.createElement('div');
+    tablesSlot.className = 'mq-preview-col mq-tables-pinned';
+    tablesSlot.id = 'mq-tables-slot';
+    const previewCol = root.querySelector('#mq-preview');
+    if (previewCol && previewCol.parentNode) {
+      previewCol.parentNode.insertBefore(tablesSlot, previewCol);
+    }
+
     draft = fromState();
     syncControls();
     renderPreview();
@@ -945,8 +957,9 @@
         '>' + d[1] + '</button>').join('') +
       '</div>';
 
+    const tablesSlot = root.querySelector('#mq-tables-slot');
+    if (tablesSlot) tablesSlot.innerHTML = tableBarHtml();
     $('#mq-preview').innerHTML =
-      tableBarHtml() +
       '<div class="' + screenCls + '" style="' + esc(style) + '">' +
         '<div class="mq-titleline">' +
           '<div class="mq-title">' + esc(draft.title || 'Titre') +
