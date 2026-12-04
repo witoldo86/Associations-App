@@ -432,6 +432,13 @@
       const act = tb.dataset.tbAct;
       const i = Number(tb.dataset.tbI) || 0;
       if (act === 'switch') St.switchTable(i);
+      else if (act === 'test') {
+        /* ▶ Tester : le tableau demandé devient le tableau courant, puis on
+           passe dans la vue élève (comme un clic sur « Espace élève »). */
+        if (i !== St.tableIndex()) St.switchTable(i);
+        const stuBtn = document.querySelector('.mode-switch button[data-mode="student"]');
+        if (stuBtn) stuBtn.click();
+      }
       else if (act === 'add') {
         const inherit = window.confirm(
           'Nouveau tableau : quelle présentation ?\n\n' +
@@ -797,6 +804,10 @@
     if (tables.length > 1) {
       parts.push('<button type="button" class="mq-tb-pill mq-tb-del" data-tb-act="del" data-tb-i="' + cur + '" title="Supprimer le tableau courant">🗑</button>');
     }
+    /* Tester le tableau sélectionné : bascule vers la vue élève sur CE
+       tableau (le brouillon de la maquette est d'abord enregistré). */
+    parts.push('<button type="button" class="mq-tb-pill mq-tb-test" data-tb-act="test" data-tb-i="' + cur + '"' +
+      ' title="Essayer « ' + esc(App.state.tableTitle(cur)) + ' » comme le verra l\'élève">▶ Tester</button>');
     return '<div class="mq-tables"><span class="mq-tables-title">Enchaînement</span>' + parts.join('') + '</div>';
   }
 

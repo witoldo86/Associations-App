@@ -2249,3 +2249,8 @@ body.student-mode #s-pools-zone .pool-col.is-expanded .item-image img{
 .tri-student-workspace{ flex-wrap:wrap; }
 .tri-student-workspace .tri-zone{ flex:1 1 260px; }
 .tri-student-workspace .tri-bins{ flex:2 1 320px; }
+
+/* Bouton ▶ Tester de la barre « Enchaînement » : essayer le tableau
+   sélectionné dans la vue élève. */
+.mq-tb-pill.mq-tb-test{ border-color:#16a34a; color:#16a34a; }
+.mq-tb-pill.mq-tb-test:hover{ background:#f0fdf4; border-color:#16a34a; }
