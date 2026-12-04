@@ -233,7 +233,8 @@
         effCols ? '--pool-cols:' + Number(effCols) : '',
         m.poolColor ? '--pool-color:' + esc(m.poolColor) : '',
         (m.poolBorderW != null) ? '--pool-border-w:' + Number(m.poolBorderW) + 'px' : '',
-        m.poolBorderC ? '--pool-border-c:' + esc(m.poolBorderC) : ''
+        m.poolBorderC ? '--pool-border-c:' + esc(m.poolBorderC) : '',
+        m.poolBorderS ? '--pool-border-s:' + esc(m.poolBorderS) : ''
       ].filter(Boolean).join(';');
       return `
         <div class="pool-col">
@@ -271,6 +272,7 @@
       (poolPlan.lines > 1 ? '' : ';--cols-tpl:' + poolPlan.tpl) +
       ((gw > 0) ? ';--pool-border-w:' + gw + 'px' : '') +
       (gl.poolBorderC ? ';--pool-border-c:' + esc(gl.poolBorderC) : '') +
+      (gl.poolBorderS ? ';--pool-border-s:' + esc(gl.poolBorderS) : '') +
       /* Cadre de la réserve (⌗ réserves) : fond et contour de l'ensemble. */
       (gl.reserveBg ? ';background:' + esc(gl.reserveBg) : '') +
       ((Number(gl.reserveBorderW) >= 1)
@@ -1041,6 +1043,21 @@
       el.innerHTML = html;
       el.dataset.cols = String(infoCols);
       el.hidden = !html;
+      /* Aspect du panneau (⚙ du tiroir « Infos ») : fond (avec transparence
+         possible) et contour, réglés par panneau (suffixe Left / Right). */
+      const bgKey = side === 'right' ? 'infoBgRight' : 'infoBgLeft';
+      const bwKey = side === 'right' ? 'infoBorderWRight' : 'infoBorderWLeft';
+      const bcKey = side === 'right' ? 'infoBorderCRight' : 'infoBorderCLeft';
+      const decls = [];
+      const bg = lay[bgKey];
+      if (bg === 'none') decls.push('background:transparent');
+      else if (bg) decls.push('background:' + bg);
+      if (lay[bwKey] !== undefined) {
+        const bw = Math.max(0, Math.floor(Number(lay[bwKey]) || 0));
+        if (bw >= 1) decls.push('border:' + bw + 'px solid ' + (lay[bcKey] || '#e2e8f0'));
+        else decls.push('border:none');
+      }
+      el.style.cssText = decls.join(';');
     });
   }
 
@@ -1390,31 +1407,55 @@
          petite fin de mot à la ligne (ex. une seule lettre). */
       const longestWordPx = () => {
         /* Mesure INTRINSÈQUE du plus long mot (indépendante des coupures
-           déjà appliquées par le navigateur) : quand « break-word » a déjà
-           coupé un mot en deux, les fragments rendus sont plus petits que
-           l'espace disponible — l'ancienne mesure (rects rendus) ne voyait
-           donc plus le problème et le texte restait en grande taille avec
-           une coupe moche (ex. « Fontaineblea / u »). On mesure maintenant
-           chaque mot ENTIER avec canvas, à la police courante. */
+           déjà appliquées par le navigateur), PAR NŒUD TEXTE : chaque mot
+           est mesuré avec la police qui le rend RÉELLEMENT (taille, graisse,
+           italique), pas avec celle de l'étiquette entière. Avant, un mot
+           placé dans un titre enrichi plus grand, ou simplement un texte en
+           gras mesuré sans sa graisse (le raccourci « font » est vide dans
+           certains navigateurs, et le repli oubliait font-weight), paraissait
+           « petit » à la mesure alors qu'il débordait — le « u » de
+           « Fontainebleau » restait alors seul à la ligne. */
         try {
-          const txt = el.innerText || el.textContent || '';
           const cv = document.createElement('canvas');
           const ctx = cv.getContext && cv.getContext('2d');
           if (!ctx || !ctx.measureText) return 0;
-          const f = cs.font;
-          let fontSpec = (f && f.trim()) ? f : '';
-          if (!/\d+(\.\d+)?px/.test(fontSpec)) {
-            /* Certains navigateurs ne remplissent pas le raccourci « font » :
-               on compose depuis la taille (et la famille) calculée. */
-            const szPx = parseFloat(cs.fontSize);
-            fontSpec = (isFinite(szPx) && szPx > 0 ? szPx : 16) + 'px ' + (cs.fontFamily || 'sans-serif');
-          }
-          ctx.font = fontSpec;
+          const pxOf = (v) => { const n = parseFloat(v); return isFinite(n) && n > 0 ? n : 0; };
           let best = 0;
-          const re = /\S+/g; let m;
-          while ((m = re.exec(txt))) {
-            const w = ctx.measureText(m[0]).width;
-            if (w > best) best = w;
+          const measureNode = (node) => {
+            const txt = node.nodeValue || '';
+            if (!/\S/.test(txt)) return;
+            const host = node.parentElement || el;
+            /* Styles recalculés à CHAQUE mesure (la taille de l'étiquette
+               change à chaque tour de boucle) : un instantané pris au début
+               donnerait une police périmée. */
+            const ecs = window.getComputedStyle(el);
+            /* Police effective du nœud : calculée sur son porteur ; si elle
+               n'est pas résolue (taille absente), repli sur la police de
+               l'étiquette elle-même. */
+            const hcs = (host !== el) ? window.getComputedStyle(host) : ecs;
+            let sz = pxOf(hcs.fontSize);
+            let wg = hcs.fontWeight, stl = hcs.fontStyle, fam = hcs.fontFamily;
+            if (!sz) {
+              sz = pxOf(ecs.fontSize) || 16;
+              wg = wg || ecs.fontWeight; stl = stl || ecs.fontStyle; fam = fam || ecs.fontFamily;
+            }
+            /* Police composée EN ENTIER (graisse + italique + taille + famille) :
+               plus de dépendance au raccourci « font », qui oublie la graisse
+               quand il doit être reconstruit — un mot gras était alors mesuré
+               trop étroit et la coupe restait moche. */
+            ctx.font = (wg || '400') + ' ' + (stl || 'normal') + ' ' + sz + 'px ' + (fam || 'sans-serif');
+            const re = /\S+/g; let m;
+            while ((m = re.exec(txt))) {
+              const wd = ctx.measureText(m[0]).width;
+              if (wd > best) best = wd;
+            }
+          };
+          if (document.createTreeWalker) {
+            const walker = document.createTreeWalker(el, window.NodeFilter ? window.NodeFilter.SHOW_TEXT : 4, null, false);
+            let n;
+            while ((n = walker.nextNode())) measureNode(n);
+          } else {
+            measureNode({ nodeValue: el.textContent, parentElement: el });
           }
           return best;
         } catch (e) { return 0; }   // mesure indisponible : aucune césure détectée
@@ -1471,7 +1512,10 @@
       while (tguard-- > 0) {
         const lw = longestWordPx();
         if (!lw || lw <= availW() + 0.5) break;
-        const trial = Math.max(9, size * 0.95);   // plancher de lisibilité
+        /* Viser JUSTE : taille proportionnelle à ce qui dépasse (au lieu
+           d'une réduction aveugle de 5 % à chaque tour), pour ne pas
+           rapetisser le texte plus que nécessaire. */
+        const trial = Math.max(9, size * (availW() / lw) * 0.98);   // plancher de lisibilité
         if (trial >= size) break;   // plancher atteint : on garde la césure
         const ratio = trial / size;
         size = trial;

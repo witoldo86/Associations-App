@@ -200,8 +200,9 @@ input:focus,textarea:focus{ outline:2px solid #bfdbfe; border-color:var(--primar
 .pool{
   flex:1 1 auto;
   /* Contour du bac (⌗ réserves) : variables posées sur .pools par le
-     réglage global, sur .pool par le réglage propre à chaque bac. */
-  background:#fff; border:var(--pool-border-w,1px) dashed var(--pool-border-c,#cbd5e1); border-radius:var(--radius);
+     réglage global, sur .pool par le réglage propre à chaque bac
+     (largeur, type de trait : pointillés / plein / double, couleur). */
+  background:#fff; border:var(--pool-border-w,1px) var(--pool-border-s,dashed) var(--pool-border-c,#cbd5e1); border-radius:var(--radius);
   padding:.6rem;
   display:flex; flex-wrap:wrap; gap:.5rem; align-content:flex-start;
   overflow-y:auto;         /* ascenseur vertical si trop d'items */

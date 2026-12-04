@@ -195,12 +195,12 @@
     let gridVal = opts.gridVal;  /* valeur du curseur (0 = Auto) */
 
     const spanOfB = (b) => Math.max(0.5, Number(b.span) || 1);
-    const stateOf = (b) => Object.assign({ w: b.w, c: b.c, bg: b.bg }, edits[b.id] || {});
+    const stateOf = (b) => Object.assign({ w: b.w, c: b.c, bg: b.bg, s: b.s || 'dashed' }, edits[b.id] || {});
 
     const bacBox = (b) => {
       const st = stateOf(b);
       const css = [];
-      if (st.w >= 1) css.push('border:' + st.w + 'px solid ' + st.c);
+      if (st.w >= 1) css.push('border:' + st.w + 'px ' + (st.s || 'dashed') + ' ' + st.c);
       else css.push('border:1px dashed #cbd5e1');
       if (st.bg) css.push('background:' + st.bg);
       return '<div class="rg-map-bac' + (sel.has(b.id) ? ' is-sel' : '') +
@@ -247,9 +247,11 @@
         const wSel = document.getElementById('rg-w');
         const cIn = document.getElementById('rg-c');
         const bgSel = document.getElementById('rg-bg');
+        const sSel = document.getElementById('rg-s');
         if (wSel) wSel.value = String(st.w);
         if (cIn) cIn.value = st.c;
         if (bgSel) bgSel.value = st.bg || '';
+        if (sSel) sSel.value = st.s || 'dashed';
       }
       const cnt = document.getElementById('rg-sel-count');
       if (cnt) cnt.textContent = sel.size === 0 ? 'aucun sélectionné'
@@ -263,10 +265,12 @@
       const wSel = document.getElementById('rg-w');
       const cIn = document.getElementById('rg-c');
       const bgSel = document.getElementById('rg-bg');
+      const sSel = document.getElementById('rg-s');
       const w = wSel ? Math.max(0, Math.min(5, Math.floor(Number(wSel.value) || 0))) : 0;
       const c = cIn ? String(cIn.value || opts.zone.colorDefault) : opts.zone.colorDefault;
       const bg = bgSel ? String(bgSel.value || '') : '';
-      sel.forEach((id) => { edits[id] = { w, c, bg }; });
+      const s = sSel ? String(sSel.value || 'dashed') : 'dashed';
+      sel.forEach((id) => { edits[id] = { w, c, bg, s }; });
       renderMap();
     };
 
@@ -295,6 +299,11 @@
               '<label class="inline" style="gap:.35rem">Couleur du contour' +
                 '<input type="color" id="rg-c" value="' + esc(opts.zone.colorDefault) + '" aria-label="Couleur du contour">' +
               '</label>' +
+              (opts.zone.styleOpts
+                ? '<label class="inline" style="gap:.35rem">Type de trait' +
+                  '<select id="rg-s" aria-label="Type de trait du contour">' + opts.zone.styleOpts + '</select>' +
+                '</label>'
+                : '') +
               '<label class="inline" style="gap:.35rem">' + esc(opts.zone.bgLabel) +
                 selHtml('rg-bg', POOL_PASTELS, '', 'Couleur de fond') +
               '</label>' +
@@ -325,7 +334,7 @@
       else { sel.clear(); sel.add(id); }
       syncZone(); renderMap();
     });
-    ['rg-w', 'rg-c', 'rg-bg'].forEach((id) => {
+    ['rg-w', 'rg-c', 'rg-bg'].concat(opts.zone.styleOpts ? ['rg-s'] : []).forEach((id) => {
       const el = document.getElementById(id);
       if (el) el.addEventListener('change', zoneChange);
     });
@@ -438,6 +447,11 @@
   }
 
 
+  /* Types de trait du contour des bacs (⌗ réserves → zone de réglage). */
+  const BORDER_STYLES = '<option value="dashed">Pointillés (défaut)</option>' +
+    '<option value="solid">Plein</option>' +
+    '<option value="double">Double</option>';
+
   const POOL_PASTELS = [
     ['', 'Aucune (couleur par défaut)'],
     ['#fde68a', 'Jaune pastel'],
@@ -480,12 +494,14 @@
         id: m.id, label: modLabelOf(m), span: m.poolSpan,
         w: (m.poolBorderW != null) ? m.poolBorderW : (l.poolBorderW != null ? l.poolBorderW : 1),
         c: m.poolBorderC || l.poolBorderC || '#2563eb',
+        s: m.poolBorderS || l.poolBorderS || 'dashed',
         bg: m.poolColor || ''
       })),
       zone: {
         legend: 'Bac(s) sélectionné(s)',
         bgLabel: 'Fond du bac',
-        colorDefault: '#2563eb'
+        colorDefault: '#2563eb',
+        styleOpts: BORDER_STYLES
       },
       extraHtml:
         '<fieldset class="module-fieldset"><legend>Cadre de la réserve — fond et contour de l\'ensemble des bacs</legend>' +
@@ -524,6 +540,9 @@
           if (ed) {
             out.poolBorderW = ed.w;
             if (ed.w >= 1) out.poolBorderC = ed.c; else delete out.poolBorderC;
+            /* Type de trait (pointillés / plein / double) : « dashed » est
+               le défaut (clé effacée pour ne pas coller). */
+            if (ed.s && ed.s !== 'dashed') out.poolBorderS = ed.s; else delete out.poolBorderS;
             if (ed.bg) out.poolColor = ed.bg; else delete out.poolColor;
           }
           return out;
@@ -546,10 +565,24 @@
     const side = zone === 'right' ? 'right' : 'left';
     const sideName = side === 'right' ? 'droite' : 'gauche';
     const l = cfg().layout || {};
+    /* Clés PROPRES à ce panneau (suffixe Left / Right), même logique que
+       infoColsLeft / infoColsRight. */
+    const bgKey = side === 'right' ? 'infoBgRight' : 'infoBgLeft';
+    const bwKey = side === 'right' ? 'infoBorderWRight' : 'infoBorderWLeft';
+    const bcKey = side === 'right' ? 'infoBorderCRight' : 'infoBorderCLeft';
     const sideCols = side === 'right'
       ? (l.infoColsRight === undefined ? l.infoCols : l.infoColsRight)
       : (l.infoColsLeft === undefined ? l.infoCols : l.infoColsLeft);
     const mods = allMods().filter((x) => x.role === 'informative' && x.zone === side);
+    /* Aspect du panneau : fond (« none » = transparent) et contour. */
+    const curBg = l[bgKey] || '';
+    const curBW = (l[bwKey] != null) ? Math.max(0, Math.min(5, Math.floor(Number(l[bwKey]) || 0))) : null;
+    const ipBgOpts = '<option value=""' + (curBg === '' ? ' selected' : '') + '>Blanc (par défaut)</option>' +
+      '<option value="none"' + (curBg === 'none' ? ' selected' : '') + '>Aucun fond (transparent)</option>' +
+      POOL_PASTELS.slice(1).map((p) => '<option value="' + p[0] + '"' + (curBg === p[0] ? ' selected' : '') + '>' + esc(p[1]) + '</option>').join('');
+    const ipBwOpts = '<option value=""' + (curBW == null ? ' selected' : '') + '>Contour standard</option>' +
+      '<option value="0"' + (curBW === 0 ? ' selected' : '') + '>Aucun contour</option>' +
+      [1, 2, 3, 4, 5].map((n) => '<option value="' + n + '"' + (curBW === n ? ' selected' : '') + '>' + n + ' px</option>').join('');
     App.modal.open({
       title: 'Présentation du panneau d\u2019information — ' + sideName,
       html:
@@ -569,6 +602,21 @@
               : '<div class="hint" style="margin-top:.3rem">Ce panneau (' + sideName +
                 ') ne contient encore aucun module d\'information — ajoutez-en avec le bouton ＋.</div>') +
           '</div>' +
+          '<fieldset class="module-fieldset"><legend>Aspect du panneau — fond et contour</legend>' +
+            '<div class="inline" style="gap:1rem;align-items:center;flex-wrap:wrap">' +
+              '<label class="inline" style="gap:.35rem">Fond du panneau' +
+                '<select id="ip-bg" aria-label="Couleur de fond du panneau">' + ipBgOpts + '</select>' +
+              '</label>' +
+              '<label class="inline" style="gap:.35rem">Contour' +
+                '<select id="ip-bw" aria-label="Taille du contour du panneau">' + ipBwOpts + '</select>' +
+              '</label>' +
+              '<label class="inline" style="gap:.35rem">Couleur du contour' +
+                '<input type="color" id="ip-bc" value="' + esc(l[bcKey] || '#e2e8f0') + '" aria-label="Couleur du contour du panneau">' +
+              '</label>' +
+            '</div>' +
+            '<div class="hint" style="margin:.3rem 0 0">« Aucun fond (transparent) » laisse voir le fond de la page ' +
+              'derrière le panneau ; le contour et sa couleur s\'appliquent à ce panneau seul.</div>' +
+          '</fieldset>' +
           '<div class="form-actions">' +
             '<button type="button" class="btn" data-close>Fermer</button>' +
             '<button type="button" class="btn primary" id="ip-save">Appliquer</button>' +
@@ -596,6 +644,18 @@
       const c2 = cloneData(cfg());
       if (side === 'right') c2.layout.infoColsRight = cols;
       else c2.layout.infoColsLeft = cols;
+      /* Aspect du panneau : les réglages remis sur « standard / défaut »
+         effacent les clés au lieu de conserver l'ancienne valeur. */
+      const g = (id) => { const el = document.getElementById(id); return el ? String(el.value) : ''; };
+      const bg = g('ip-bg');
+      if (bg) c2.layout[bgKey] = bg; else delete c2.layout[bgKey];
+      const bwRaw = g('ip-bw');
+      if (bwRaw === '') { delete c2.layout[bwKey]; delete c2.layout[bcKey]; }
+      else {
+        const bw = Math.max(0, Math.min(5, Math.floor(Number(bwRaw) || 0)));
+        c2.layout[bwKey] = bw;
+        if (bw >= 1) c2.layout[bcKey] = g('ip-bc') || '#e2e8f0'; else delete c2.layout[bcKey];
+      }
       App.state.updateConfig(c2);
       App.modal.close();
     });

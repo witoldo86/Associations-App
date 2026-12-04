@@ -673,6 +673,19 @@
   function sideDrawerHtml(name, title) {
     const mods = draft.modules.filter((m) => m.role === 'informative' && m.zone === name);
     const open = !!drawerOpen[name];
+    /* Aspect du panneau (⚙ du tiroir « Infos ») : fond (avec transparence
+       possible) et contour — la maquette montre ce que verra l'élève. */
+    const lD = (App.state.config() && App.state.config().layout) || {};
+    const dKey = (k) => k + (name === 'right' ? 'Right' : 'Left');
+    const dDecls = [];
+    const dBg = lD[dKey('infoBg')];
+    if (dBg === 'none') dDecls.push('background:transparent');
+    else if (dBg) dDecls.push('background:' + esc(dBg));
+    if (lD[dKey('infoBorderW')] !== undefined) {
+      const dW = Math.max(0, Math.floor(Number(lD[dKey('infoBorderW')]) || 0));
+      if (dW >= 1) dDecls.push('border:' + dW + 'px solid ' + esc(lD[dKey('infoBorderC')] || '#e2e8f0'));
+      else dDecls.push('border:none');
+    }
     const plus = ADD_ZONE[name]
       ? '<button type="button" class="mq-add" data-mq-add="' + ADD_ZONE[name] + '" title="Ajouter un module">＋</button>' : '';
     /* Bouton de présentation du panneau (organisation des modules d'info),
@@ -687,7 +700,8 @@
           '<span class="mq-drawer-count" title="Modules dans ce panneau">' + mods.length + '</span>' +
         '</button>' + gear + plus +
       '</div>' +
-      '<div class="mq-drawer-body" data-cols="' + sideInfoCols(name) + '"' + (open ? '' : ' hidden') + '>' +
+      '<div class="mq-drawer-body" data-cols="' + sideInfoCols(name) + '"' +
+        (dDecls.length ? ' style="' + dDecls.join(';') + '"' : '') + (open ? '' : ' hidden') + '>' +
         (mods.length ? mods.map(moduleChip).join('') : '<span class="mq-empty">Déposez ici</span>') +
       '</div>' +
       '</div>';
@@ -804,9 +818,15 @@
     const pc = (pcDraft && pcDraft >= assoc.length) ? 0 : pcDraft;
     const poolsOneLine = !pc;
     const miniChip = (m, flex) => {
+      /* Contour du bac (⌗ réserves) : reflété dans la maquette comme chez
+         l'élève (largeur, type de trait, couleur), avec repli global. */
+      const bw = (m.poolBorderW != null) ? m.poolBorderW : (LD.poolBorderW != null ? LD.poolBorderW : null);
+      const bc = m.poolBorderC || LD.poolBorderC || '#2563eb';
+      const bs = m.poolBorderS || LD.poolBorderS || 'dashed';
       const st = [
         flex ? 'flex-grow:' + poolSpanOf(m) + ';flex-basis:0' : '',
-        m.poolColor ? 'background:' + esc(m.poolColor) : ''
+        m.poolColor ? 'background:' + esc(m.poolColor) : '',
+        (bw != null && Number(bw) >= 1) ? 'border:' + Number(bw) + 'px ' + esc(bs) + ' ' + esc(bc) : ''
       ].filter(Boolean).join(';');
       /* Nom du pool : centré, tronqué avec « … » si trop long
          (text-overflow ne fonctionne pas directement sur un conteneur flex).
