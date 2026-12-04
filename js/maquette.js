@@ -608,10 +608,29 @@
      tiroirs, modules masqués) : chaque module reste éditable, visualisable et
      supprimable quel que soit son emplacement — le double-clic ouvre toujours
      la fenêtre d'édition à onglets. */
+  /* Couleurs des cases du plateau (⌗ plateau) : fond et contour réglés
+     par colonne (fenêtre ⌗ → sélection d'une colonne), avec repli sur les
+     réglages globaux du plateau. Comme pour les bacs des réserves, la
+     maquette montre ce que verra l'élève. Sans aucun réglage (ni par
+     colonne ni global), on garde l'apparence standard des blocs. */
+  function slotChipStyle(m) {
+    const L = (App.state.config() && App.state.config().layout) || {};
+    const w = (m.slotBorderW != null) ? m.slotBorderW : (L.slotBorderW != null ? L.slotBorderW : null);
+    const c = m.slotBorderC || L.slotBorderC || '';
+    const bg = m.slotBg || L.slotBg || '';
+    if (w == null && !c && !bg) return '';
+    const parts = [];
+    if (bg) parts.push('background:' + esc(bg));
+    parts.push('border:' + Math.max(1, Number(w) || 1) + 'px dashed ' + esc(c || '#cbd5e1'));
+    return parts.join(';');
+  }
+
   function moduleChip(m, showWidth) {
     const span = Number(m.span) || 1;
-    const style = showWidth
-      ? ' style="flex-grow:' + span + ';flex-basis:0;min-width:0"' : '';
+    const slotDecls = showWidth ? slotChipStyle(m) : '';
+    const decls = 'flex-grow:' + span + ';flex-basis:0;min-width:0' +
+      (slotDecls ? ';' + slotDecls : '');
+    const style = showWidth ? ' style="' + decls + '"' : '';
     const badge = showWidth ? '' : '<span class="badge">' + esc(kindLabel(m)) + '</span>';
     const lock = (m.unlockAfter && m.unlockAfter.length)
       ? ' <span class="badge" title="Verrou pédagogique actif">🔒</span>' : '';
