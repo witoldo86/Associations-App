@@ -1352,26 +1352,47 @@
         wrap.innerHTML = '<span class="hint">L\'aperçu paraîtra dès que des éléments seront saisis dans les lignes.</span>';
         return;
       }
-      const mini = (v) => {
-        if (mod.kind === 'image' && v && v.src) {
-          const src = resolveSrc(v.src);
-          return '<span class="pcx-mini">' + (src ? '<img src="' + esc(src) + '" alt="">' : '(média)') + '</span>';
-        }
-        const txt = String((type.summary && type.summary(v)) || '').trim();
-        return '<span class="pcx-mini">' + esc(txt.slice(0, 60) || '(vide)') + '</span>';
-      };
-      const sample = App.utils.shuffle(filled).slice(0, 6);
+      /* Aperçu FIDÈLE (une « photographie » du réglage) : les éléments sont
+         rendus par le moteur RÉEL de la vue élève (mêmes classes .pool /
+         .item, mêmes styles, couleurs et contours du bac, même ajustement
+         automatique des textes), dans un bac réduit à UNE LIGNE du
+         réglage candidat — assez pour voir comment le texte s'inscrit et
+         comment les éléments se côtoient. Ce n'est pas une vue générique. */
+      const gl = cfg().layout || {};
+      const sample = App.utils.shuffle(filled).slice(0, 4);
       const autoC = App.utils.autoPoolCols(mod, rows);
       const cand = [['', 'Auto → ' + autoC + ' par ligne', autoC]]
         .concat([1, 2, 3, 4].map((nn) => [String(nn), nn + ' par ligne', nn]));
-      wrap.innerHTML = cand.map(([val, label, c]) =>
-        '<button type="button" class="pcx-card' + (curVal === val ? ' is-current' : '') +
+      const shotVars = (c) => [
+        '--pool-cols:' + c,
+        mod.poolColor ? '--pool-color:' + esc(mod.poolColor) : '',
+        (mod.poolBorderW != null) ? '--pool-border-w:' + Number(mod.poolBorderW) + 'px'
+          : ((Number(gl.poolBorderW) > 0) ? '--pool-border-w:' + Number(gl.poolBorderW) + 'px' : ''),
+        mod.poolBorderC ? '--pool-border-c:' + esc(mod.poolBorderC)
+          : (gl.poolBorderC ? '--pool-border-c:' + esc(gl.poolBorderC) : '')
+      ].filter(Boolean).join(';');
+      wrap.innerHTML = cand.map(([val, label, c]) => {
+        const line = sample.slice(0, c);
+        const items = line.map((r, i) =>
+          type.render(r.cells[mod.id],
+            { key: 'pcx_' + String(val || 'auto') + '_' + i, module: mod.id,
+              titleOnly: !!mod.poolTitleOnly, poolTitleStyle: !!mod.poolTitleStyle })
+        ).join('');
+        return '<button type="button" class="pcx-card' + (curVal === val ? ' is-current' : '') +
         '" data-pcx="' + val + '" title="Choisir : ' + esc(label) + '">' +
-          '<span class="pcx-grid" style="grid-template-columns:repeat(' + c + ',minmax(0,1fr))">' +
-            sample.map((r) => mini(r.cells[mod.id])).join('') +
-          '</span>' +
+          '<span class="pcx-shot pool is-gridded' + (mod.poolColor ? ' has-color' : '') +
+            '" style="' + shotVars(c) + '">' + items + '</span>' +
           '<span class="pcx-label">' + esc(label) + '</span>' +
-        '</button>').join('');
+        '</button>';
+      }).join('');
+      /* Le rendu est fidèle JUSQUE DANS L'AJUSTEMENT : le même moteur
+         d'ajustement que chez l'élève (réduction au juste, césures
+         équilibrées) est appliqué aux éléments de l'aperçu. */
+      requestAnimationFrame(() => {
+        if (App.student && typeof App.student.fitTextLabels === 'function') {
+          App.student.fitTextLabels(wrap);
+        }
+      });
     };
     const pcxWrap = document.getElementById('mf-poolcols-preview');
     if (pcxWrap) pcxWrap.addEventListener('click', (e) => {
