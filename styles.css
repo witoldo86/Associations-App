@@ -2306,3 +2306,8 @@ body.student-mode #s-pools-zone .pool-col.is-expanded .item-image img{
   border:1px dashed #f59e0b; background:#fffbeb; color:#92400e;
   border-radius:var(--radius); padding:1rem; font-size:.9rem;
 }
+
+/* Aide « type d'exercice » dans la vue Tri : rappelle que tableaux,
+   maquette et barre Enchaînement sont propres aux associations. */
+.tri-type-hint{ background:#eff6ff; border:1px solid #bfdbfe; color:#1e40af;
+  border-radius:var(--radius); padding:.5rem .7rem; }

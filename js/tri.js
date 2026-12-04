@@ -18,7 +18,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.tri = 106;
+  window.App.__v.tri = 107;
   const App = window.App;
   const esc = App.utils.escapeHtml;
 
@@ -258,6 +258,10 @@
       'Pour définir la bonne réponse, faites glisser chaque élément dans son bac — il revient ' +
       'automatiquement en mélange chez l\u2019élève. Un élément laissé en mélange n\u2019entre pas dans le score. ' +
       'Tout est enregistré automatiquement.</p>' +
+      '<p class="hint tri-type-hint">💡 Les tableaux multiples, la maquette et la barre « Enchaînement » ' +
+      'n\'existent que pour l\'exercice <strong>Associations</strong>. Pour y revenir (et retrouver vos ' +
+      'tableaux), choisissez « Associations » dans le sélecteur « Type d\'exercice » en tête de l\'espace ' +
+      'prof — vos deux exercices coexistent dans le même fichier, <strong>rien n\'est perdu</strong>.</p>' +
       '<div class="tri-dispo" role="group" aria-label="Disposition de l\'exercice de tri (position de la zone de mélange)">' +
       '<span class="tri-dispo-label">Disposition :</span>' +
       [['top', 'Mélange au-dessus'], ['bottom', 'Mélange en dessous'],
