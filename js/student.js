@@ -110,10 +110,18 @@
     App.state.onChange(() => S.reset());
     /* La vue élève peut être re-rendue pendant qu'elle est cachée (le prof
        modifie la maquette) : on retente le figage des vignettes dès que la
-       vue redevient visible (bascule student-mode sur <body>). */
+       vue redevient visible (bascule student-mode sur <body>). On relance
+       AUSSI les ajustements des étiquettes : quand la vue est cachée, les
+       mesures valent 0 — l'ajustement est sauté APRÈS avoir remis les tailles
+       à zéro, ce qui laissait le texte en pleine taille avec des mots mal
+       coupés au retour dans la vue élève. */
     if (typeof MutationObserver !== 'undefined') {
-      new MutationObserver(() => tryFreezePending())
-        .observe(document.body, { attributes: true, attributeFilter: ['class'] });
+      let refitTimer = 0;
+      new MutationObserver(() => {
+        tryFreezePending();   /* fige d'abord les grilles (les largeurs de référence) */
+        clearTimeout(refitTimer);
+        refitTimer = setTimeout(() => { balancePools(); fitRichSlots(); fitTextLabels(); }, 60);
+      }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
     }
   };
 
