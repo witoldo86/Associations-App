@@ -262,7 +262,13 @@
     const poolsStyle = '--cols:' + poolPlan.cols +
       (poolPlan.lines > 1 ? '' : ';--cols-tpl:' + poolPlan.tpl) +
       ((gw > 0) ? ';--pool-border-w:' + gw + 'px' : '') +
-      (gl.poolBorderC ? ';--pool-border-c:' + esc(gl.poolBorderC) : '');
+      (gl.poolBorderC ? ';--pool-border-c:' + esc(gl.poolBorderC) : '') +
+      /* Cadre de la réserve (⌗ réserves) : fond et contour de l'ensemble. */
+      (gl.reserveBg ? ';background:' + esc(gl.reserveBg) : '') +
+      ((Number(gl.reserveBorderW) >= 1)
+        ? ';border:' + Number(gl.reserveBorderW) + 'px solid ' + esc(gl.reserveBorderC || '#94a3b8') : '') +
+      (((Number(gl.reserveBorderW) >= 1) || gl.reserveBg)
+        ? ';padding:.5rem;border-radius:var(--radius)' : '');
     zone.innerHTML =
      '<div class="pools' + (poolPlan.lines > 1 ? ' pools-rows' : '') +
       '" style="' + poolsStyle + '">' +

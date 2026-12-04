@@ -794,6 +794,7 @@
     const style = Object.keys(vars).map((k) => k + ':' + vars[k]).join(';') + ';--pv:' + pv;
 
     const assoc = draft.modules.filter((m) => m.role === 'associate');
+    const LD = (App.state.config() && App.state.config().layout) || {};
     const inZone = (z) => draft.modules.filter((m) => m.role === 'informative' && m.zone === z);
 
     // Réserves : mini-grille montrant la disposition choisie.
@@ -853,8 +854,16 @@
       ? chunkOf(assoc, bc).map((g) =>
           '<div class="mq-mrow">' + g.map((m) => moduleChip(m, true)).join(RESIZER) + '</div>').join('')
       : assoc.map((m) => moduleChip(m, true)).join(RESIZER);
+    /* Cadre de la réserve (⌗ réserves) : fond et contour de l'ensemble
+       des bacs, affichés dans la maquette comme chez l'élève. */
+    const poolFrameDecls = [];
+    if (LD.reserveBg) poolFrameDecls.push('background:' + esc(LD.reserveBg));
+    if (Number(LD.reserveBorderW) >= 1)
+      poolFrameDecls.push('border:' + Number(LD.reserveBorderW) + 'px solid ' + esc(LD.reserveBorderC || '#94a3b8'));
     const poolsZone = (name, side) => zoneHtml(name, 'Réserves',
-      draft.poolsSide === side ? poolsChip : '', 'mq-pools', '', GRID_POOLS_BTN + EQ_POOLS_BTN);
+      draft.poolsSide === side ? poolsChip : '', 'mq-pools',
+      poolFrameDecls.length ? ' style="' + poolFrameDecls.join(';') + '"' : '',
+      GRID_POOLS_BTN + EQ_POOLS_BTN);
 
     /* Panneaux d'information : position FIXE — ils vivent dans les marges
        latérales (200 px), en pleine hauteur, chez le prof comme chez
@@ -864,7 +873,6 @@
     const rightZone = sideDrawerHtml('right', 'Infos');
     /* Cadre du plateau (⌗ plateau) : fond et contour de l'ensemble,
        affichés dans la maquette comme chez l'élève. */
-    const LD = (App.state.config() && App.state.config().layout) || {};
     const frameDecls = [];
     if (LD.boardBg) frameDecls.push('background:' + esc(LD.boardBg));
     const fbw = (LD.boardBorderW != null) ? Number(LD.boardBorderW) : 0;

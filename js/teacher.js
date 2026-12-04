@@ -456,6 +456,21 @@
      se choisit maintenant directement sur la ligne du titre de la maquette. */
   function openReserveGridDialog() {
     const l = cfg().layout || {};
+    /* Cadre de la réserve (l'ensemble des bacs) : mémorisé à la volée,
+       appliqué à la fermeture avec le reste. */
+    const frameSet = {};
+    const grabFrame = () => {
+      const g = (id) => { const el = document.getElementById(id); return el ? String(el.value) : ''; };
+      const bw = Math.max(0, Math.min(5, Math.floor(Number(g('rs-w')) || 0)));
+      if (bw >= 1) {
+        frameSet.reserveBorderW = bw;
+        frameSet.reserveBorderC = g('rs-c') || '#94a3b8';
+      } else { delete frameSet.reserveBorderW; delete frameSet.reserveBorderC; }
+      const bg = g('rs-bg'); if (bg) frameSet.reserveBg = bg; else delete frameSet.reserveBg;
+    };
+    const curRW = (l.reserveBorderW != null) ? Math.max(0, Math.min(5, Math.floor(Number(l.reserveBorderW) || 0))) : 0;
+    const rwOpts = '<option value="0"' + (curRW === 0 ? ' selected' : '') + '>Aucun contour</option>' +
+      [1, 2, 3, 4, 5].map((n) => '<option value="' + n + '"' + (curRW === n ? ' selected' : '') + '>' + n + ' px</option>').join('');
     openBacsDialog({
       title: 'Présentation des réserves',
       gridVal: l.poolsCols || 0,
@@ -473,6 +488,19 @@
         colorDefault: '#2563eb'
       },
       extraHtml:
+        '<fieldset class="module-fieldset"><legend>Cadre de la réserve — fond et contour de l\'ensemble des bacs</legend>' +
+          '<div class="inline" style="gap:1rem;align-items:center;flex-wrap:wrap">' +
+            '<label class="inline" style="gap:.35rem">Contour' +
+              '<select id="rs-w" aria-label="Taille du contour de la réserve">' + rwOpts + '</select>' +
+            '</label>' +
+            '<label class="inline" style="gap:.35rem">Couleur du contour' +
+              '<input type="color" id="rs-c" value="' + esc(l.reserveBorderC || '#94a3b8') + '" aria-label="Couleur du contour de la réserve">' +
+            '</label>' +
+            '<label class="inline" style="gap:.35rem">Fond de la réserve' +
+              selHtml('rs-bg', POOL_PASTELS, l.reserveBg || '', 'Couleur de fond de la réserve') +
+            '</label>' +
+          '</div>' +
+        '</fieldset>' +
         '<p class="hint">Le <strong>contour</strong> s’applique aux éléments du bac ' +
           'et la couleur teinte le <strong>fond du bac</strong> côté élève. ' +
           'L’organisation des étiquettes <strong>à l’intérieur de chaque bac</strong> ' +
@@ -482,6 +510,11 @@
       apply: (gridVal, edits) => {
         const c2 = cloneData(cfg());
         c2.layout = Object.assign({}, c2.layout, { poolsCols: gridVal });
+        /* Cadre de la réserve : les clés absentes (réglage remis sur
+           « aucun » / « aucune ») sont effacées au lieu de coller. */
+        ['reserveBorderW', 'reserveBorderC', 'reserveBg'].forEach((k) => {
+          if (!(k in frameSet)) delete c2.layout[k]; else c2.layout[k] = frameSet[k];
+        });
         c2.modules = c2.modules.map((m) => {
           if (m.role !== 'associate') return m;
           const out = Object.assign({}, m);
@@ -498,6 +531,11 @@
         App.state.updateConfig(c2);
       }
     });
+    ['rs-w', 'rs-c', 'rs-bg'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.addEventListener('change', grabFrame);
+    });
+    grabFrame();   /* mémorise l'état initial */
   }
 
   /* Présentation d'UN panneau d'information (bouton ⚙ du tiroir « Infos ») :
