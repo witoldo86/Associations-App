@@ -565,7 +565,8 @@
         '</fieldset>' +
         '<p class="hint">Le <strong>contour</strong> s’applique au <strong>bac</strong> lui-même ' +
           'et la couleur teinte le <strong>fond du bac</strong> côté élève. ' +
-          'Les réglages « étiquettes » (fond, contour) concernent les <strong>modules DANS le bac</strong>. ' +
+          'Les réglages « étiquettes » (fond, contour) concernent les <strong>modules DANS le bac</strong> ' +
+          'et <strong>restent visibles quand l\'étiquette est déposée dans le plateau</strong>. ' +
           'L’organisation des étiquettes <strong>à l’intérieur de chaque bac</strong> ' +
           '(étiquettes par ligne) se règle dans la fenêtre du module, sous le type de contenu. ' +
           'Le plateau se règle avec le bouton ⌗ de la zone « Plateau », ' +

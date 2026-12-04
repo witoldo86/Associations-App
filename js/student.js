@@ -413,12 +413,36 @@
   const slotHint = (m) => '<span class="slot-hint">' +
     esc(modLabel(m)) + (moduleState[m.id] && moduleState[m.id].locked ? ' verrouillé' : '') + '</span>';
 
+  /* Mise en forme des étiquettes d'un bac (⌗ réserves : fond, contour) :
+     posée SUR l'étiquette (style inline), elle la suit PARTOUT — dans le
+     bac comme dans le plateau où elle est déposée. */
+  const itemStyleOf = (mod) => {
+    if (!mod) return '';
+    const d = [];
+    if (mod.itemBg) d.push('background:' + mod.itemBg);
+    if (mod.itemBorderW != null) {
+      const iw = Math.max(0, Number(mod.itemBorderW) || 0);
+      if (iw >= 1) d.push('border:' + iw + 'px solid ' + (mod.itemBorderC || '#334155'));
+      else d.push('border:none');
+    }
+    return d.join(';');
+  };
+
   const itemHtml = (key) => {
     const item = board.items[key];
     const mod = cfg().modules.find((x) => String(x.id) === String(item.moduleId));
-    return App.schema.Types[item.kind].render(item.value,
+    let html = App.schema.Types[item.kind].render(item.value,
       { key, module: item.moduleId, titleOnly: !!(mod && mod.poolTitleOnly),
         poolTitleStyle: !!(mod && mod.poolTitleStyle) });
+    /* Le style du bac est injecté sur l'étiquette elle-même (aucun rendu
+       de type ne pose déjà de style sur le div .item) : au dépôt dans le
+       plateau, la case est re-rendue via itemHtml et garde la mise en forme. */
+    const style = itemStyleOf(mod);
+    if (style) {
+      html = html.replace(/^(\s*<div[^>]*class="item[^"]*")/, (mm, tag) =>
+        /\sstyle="/.test(tag) ? tag : tag + ' style="' + esc(style) + '"');
+    }
+    return html;
   };
 
   /* Signature d'une valeur : pour dédupliquer la réserve. Quand le prof a
@@ -1529,6 +1553,7 @@
     });
   }
   S.fitTextLabels = fitTextLabels;   // exposé pour les tests
+  S.itemHtml = itemHtml;             // exposé pour les tests
 
   function fitRichSlots() {
     document.querySelectorAll('#board .row').forEach((row) => {
