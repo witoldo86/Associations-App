@@ -2265,3 +2265,11 @@ body.student-mode #s-pools-zone .pool-col.is-expanded .item-image img{
   grid-template-columns:repeat(var(--tri-cols,2),minmax(min(100%,220px),340px));
   justify-content:center;
 }
+
+/* Badge de version (en-tête) : permet de vérifier d'un coup d'œil que les
+   fichiers remplacés sont bien ceux qui sont chargés (cache, dossier…). */
+.app-version{
+  font-size:.72rem; color:#64748b; background:#f8fafc;
+  border:1px solid #e2e8f0; border-radius:999px; padding:.12rem .55rem;
+  align-self:center; white-space:nowrap;
+}
