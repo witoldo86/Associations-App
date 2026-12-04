@@ -1306,8 +1306,20 @@
      ========================================================= */
   function fitTextLabels(scope) {
     const base = scope || root || document;
-    base.querySelectorAll('.item-text').forEach((el) => {
+    /* Étiquettes TEXTE (tous emplacements) + étiquettes ENRICHIES des
+       réserves : ces dernières étaient totalement ignorées — leur titre
+       (mise en forme propre du prof, souvent plus grande) et les longues
+       lignes de leur contenu pouvaient toucher, voire dépasser, les bords
+       de l'étiquette sans jamais être corrigés. */
+    base.querySelectorAll('.item-text, .pool .item-info').forEach((el) => {
+      /* Repartir de zéro : taille de base de l'étiquette ET tailles inline
+         d'origine des éléments internes réduites lors d'un passage antérieur. */
       el.style.fontSize = '';
+      el.querySelectorAll('[data-fit-orig]').forEach((k) => {
+        if (k.dataset.fitOrig) k.style.fontSize = k.dataset.fitOrig;
+        else k.style.removeProperty('font-size');
+        k.removeAttribute('data-fit-orig');
+      });
       const item = el.closest('.item');
       const box = item && item.parentElement;
       if (!box) return;
@@ -1318,57 +1330,71 @@
       let size = parseFloat(cs.fontSize);
       if (!isFinite(size) || size <= 0) size = 16;   // valeur de repli (mesure indisponible)
       const px = (v) => { const n = parseFloat(v); return isFinite(n) ? n : 0; };
-      /* Largeur/hauteur DISPONIBLE à l'intérieur de l'étiquette (sans les marges internes) */
+      /* Largeur DISPONIBLE à l'intérieur de l'étiquette (sans les marges internes) */
       const availW = () => el.clientWidth - px(cs.paddingLeft) - px(cs.paddingRight);
-      const availH = () => el.clientHeight - px(cs.paddingTop) - px(cs.paddingBottom);
-      /* Mesure RÉELLE du texte (Range) : contrairement à scrollWidth, elle
-         détecte aussi le léger débordement d'un texte centré (un chiffre
-         qui touche ou dépasse le bord de l'étiquette). */
-      const span = el.firstElementChild || el;
+      /* Mesure RÉELLE de TOUTES les lignes de texte (titre enrichi ET contenu).
+         Le Range voit même un texte qui ne déborde que DANS les marges
+         internes (jusqu'au contour, typique des cellules étroites) —
+         là où scrollWidth/clientWidth ne détectent rien. */
       const textRects = () => {
         try {
           const range = document.createRange();
-          range.selectNodeContents(span);
+          range.selectNodeContents(el);
           return range.getClientRects();
         } catch (e) { return null; }
       };
+      const widest = () => {
+        const rects = textRects();
+        if (!rects) return 0;
+        let w = 0;
+        for (const r of rects) { if (r && r.width > w) w = r.width; }
+        return w;
+      };
       /* Détection FINE du débordement — on ne réduit que si c'est vraiment
          nécessaire, pour ne pas nuire à la lisibilité :
-         - largeur : mesure réelle du texte (Range) ; on ne réduit que si le
-           texte DÉPASSE l'espace disponible (au-delà de 0,5 px). Un texte qui
-           affleure le bord n'est pas rogné : inutile de le rétrécir ;
-         - hauteur : uniquement le débordement RÉEL de la mise en page — le
-           rectangle d'une ligne (line-height) est souvent plus haut que la
-           boîte sans que rien soit rogné, on ne s'y fie pas. */
+         - largeur : la plus large ligne mesurée dépasse l'espace disponible
+           (au-delà de 0,5 px) ; un texte qui affleure n'est pas rogné ;
+         - hauteur : uniquement le débordement RÉEL de la mise en page. */
       const deborde = () => {
-        const rects = textRects();
-        if (rects && rects.length) {
-          let w = 0;
-          for (const r of rects) { if (r.width > w) w = r.width; }
-          if (w > availW() + 0.5) return true;
-        }
+        const w = widest();
+        if (w > availW() + 0.5) return true;
         return el.scrollWidth > el.clientWidth + 0.5 ||
                el.scrollHeight > el.clientHeight + 0.5;
       };
-      /* Réduction AU JUSTE : au lieu de couper 10 % à chaque palier, on
-         cible directement la plus grande police qui tient (largeur
-         proportionnelle), puis on vérifie — le texte reste aussi grand
-         que possible, donc lisible. */
+      /* Réduit aussi chaque élément interne qui porte SA PROPRE taille
+         absolue (titre enrichi mis en forme par le prof, en px/rem…) :
+         sinon la taille de l'étiquette baisse, mais le titre à taille
+         fixe continuait de déborder. La taille d'origine est mémorisée
+         pour revenir en arrière au passage suivant. */
+      const scaleInner = (ratio) => {
+        el.querySelectorAll('[style]').forEach((k) => {
+          const cur = (k.style.getPropertyValue('font-size') || '').trim();
+          const m = cur.match(/^([\d.]+)([a-z%]*)$/i);
+          if (!m) return;
+          const unit = (m[2] || 'px').toLowerCase();
+          if (unit === 'em' || unit === '%') return;   // relative : suit déjà la base
+          const val = parseFloat(m[1]);
+          if (!isFinite(val) || val <= 0) return;
+          if (k.dataset.fitOrig === undefined) k.dataset.fitOrig = cur;
+          k.style.fontSize = (val * ratio).toFixed(2) + unit;
+        });
+      };
+      /* Réduction AU JUSTE : on cible directement la plus grande police qui
+         tient (cible proportionnelle à la plus large ligne mesurée), puis
+         on vérifie — le texte reste aussi grand que possible, lisible. */
       let guard = 12;
       while (guard-- > 0 && deborde()) {
-        const rects = textRects();
+        const w = widest();
+        const target = availW();
         let next = null;
-        if (rects && rects.length) {
-          let w = 0;
-          for (const r of rects) { if (r.width > w) w = r.width; }
-          const target = availW();
-          if (w > target && w > 0) next = size * (target / w) * 0.98;
-        }
+        if (w > target && w > 0) next = size * (target / w) * 0.98;
         if (next == null) next = size * 0.9;
         next = Math.max(9, next);
         if (next >= size) break;
+        const ratio = next / size;
         size = next;
         el.style.fontSize = size.toFixed(1) + 'px';
+        scaleInner(ratio);
       }
     });
   }

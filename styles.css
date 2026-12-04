@@ -1203,6 +1203,21 @@ body.student-mode .pool > .item{
     font-size:clamp(.7rem, 9cqw, 1.1rem);
   }
 }
+/* Le titre d'une étiquette enrichie suit la taille de SON étiquette
+   (taille fixe « 1.02rem » : dans une cellule étroite d'un bac en grille,
+   le titre restait grand et touchait voire dépassait les bords). */
+body.student-mode .pool .item-info > strong{ font-size:1.05em; }
+/* Étiquettes enrichies des bacs en grille : contenu CENTRÉ dans
+   l'étiquette. Les étiquettes d'une même ligne partagent la hauteur de la
+   ligne (grille) ; sans centrage, le texte restait collé en haut avec un
+   grand vide en dessous — d'où une impression d'intégration « imprécise ».
+   La mise en forme inline du prof (alignement, tailles) reste prioritaire. */
+body.student-mode .pool.is-gridded > .item-info{
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  text-align:center; min-width:0;
+}
+body.student-mode .pool.is-gridded > .item-info > strong,
+body.student-mode .pool.is-gridded > .item-info > .rich{ max-width:100%; }
 .pool.is-gridded{
   display:grid; grid-template-columns:repeat(var(--pool-cols,1),minmax(0,1fr));
   align-content:start;
