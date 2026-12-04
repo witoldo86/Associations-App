@@ -501,7 +501,7 @@
             '</label>' +
           '</div>' +
         '</fieldset>' +
-        '<p class="hint">Le <strong>contour</strong> s’applique aux éléments du bac ' +
+        '<p class="hint">Le <strong>contour</strong> s’applique au <strong>bac</strong> lui-même ' +
           'et la couleur teinte le <strong>fond du bac</strong> côté élève. ' +
           'L’organisation des étiquettes <strong>à l’intérieur de chaque bac</strong> ' +
           '(étiquettes par ligne) se règle dans la fenêtre du module, sous le type de contenu. ' +

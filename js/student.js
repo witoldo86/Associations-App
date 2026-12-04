@@ -1389,23 +1389,35 @@
          coupé par « break-word » — parfois en ne renvoyant qu'une toute
          petite fin de mot à la ligne (ex. une seule lettre). */
       const longestWordPx = () => {
-        let best = 0;
+        /* Mesure INTRINSÈQUE du plus long mot (indépendante des coupures
+           déjà appliquées par le navigateur) : quand « break-word » a déjà
+           coupé un mot en deux, les fragments rendus sont plus petits que
+           l'espace disponible — l'ancienne mesure (rects rendus) ne voyait
+           donc plus le problème et le texte restait en grande taille avec
+           une coupe moche (ex. « Fontaineblea / u »). On mesure maintenant
+           chaque mot ENTIER avec canvas, à la police courante. */
         try {
-          const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-          const range = document.createRange();
-          let n;
-          while ((n = walker.nextNode())) {
-            const txt = String(n.nodeValue || '');
-            const re = /\S+/g; let m;
-            while ((m = re.exec(txt))) {
-              range.setStart(n, m.index);
-              range.setEnd(n, m.index + m[0].length);
-              const rs = range.getClientRects();
-              for (const r of rs) { if (r && r.width > best) best = r.width; }
-            }
+          const txt = el.innerText || el.textContent || '';
+          const cv = document.createElement('canvas');
+          const ctx = cv.getContext && cv.getContext('2d');
+          if (!ctx || !ctx.measureText) return 0;
+          const f = cs.font;
+          let fontSpec = (f && f.trim()) ? f : '';
+          if (!/\d+(\.\d+)?px/.test(fontSpec)) {
+            /* Certains navigateurs ne remplissent pas le raccourci « font » :
+               on compose depuis la taille (et la famille) calculée. */
+            const szPx = parseFloat(cs.fontSize);
+            fontSpec = (isFinite(szPx) && szPx > 0 ? szPx : 16) + 'px ' + (cs.fontFamily || 'sans-serif');
           }
+          ctx.font = fontSpec;
+          let best = 0;
+          const re = /\S+/g; let m;
+          while ((m = re.exec(txt))) {
+            const w = ctx.measureText(m[0]).width;
+            if (w > best) best = w;
+          }
+          return best;
         } catch (e) { return 0; }   // mesure indisponible : aucune césure détectée
-        return best;
       };
       /* Réduit aussi chaque élément interne qui porte SA PROPRE taille
          absolue (titre enrichi mis en forme par le prof, en px/rem…) :
