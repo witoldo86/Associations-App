@@ -274,6 +274,7 @@ body.student-mode .item-text>span,
   overflow-x:hidden;
   min-height:0;
   padding-right:.25rem;    /* évite que l'ascenseur colle aux lignes */
+  border-radius:var(--radius);
 }
 
 /* Lignes du plateau */
@@ -542,7 +543,7 @@ body.student-mode .student.view-student-layout{
 body.student-mode .student-toolbar{ gap:.5rem; margin-bottom:.5rem; }
 body.student-mode .pools{
   flex:1 1 0; min-height:110px;
-  gap:.6rem; margin-bottom:.6rem;
+  gap:.6rem; margin-bottom:1rem;   /* distance réserve ↔ plateau */
 }
 body.student-mode .pool-col{ min-width:0; min-height:0; }
 body.student-mode .pool{
@@ -1998,7 +1999,7 @@ body.student-mode #s-pools-zone .pool-col.is-expanded .item-image img{
    partagent la hauteur (ascenseur propre à chaque bac).
    ========================================================= */
 .student.pools-left .student-center,
-.student.pools-right .student-center{ flex-direction:row; align-items:stretch; }
+.student.pools-right .student-center{ flex-direction:row; align-items:stretch; gap:1rem; }
 .student.pools-left .student-center > #s-pools-zone,
 .student.pools-right .student-center > #s-pools-zone{
   flex:0 0 min(360px,32%); max-width:38%;
@@ -2097,7 +2098,7 @@ body.student-mode #s-pools-zone .pool-col.is-expanded .item-image img{
   .student.pools-left .student-center > #s-pools-zone,
   .student.pools-right .student-center > #s-pools-zone{ height:auto; overflow:visible; }
   .student.pools-left #s-pools-zone > .pools,
-  .student.pools-right #s-pools-zone > .pools{ height:auto; grid-auto-rows:auto; }
+  .student.pools-right #s-pools-zone > .pools{ height:auto; grid-auto-rows:auto; margin-bottom:1rem; }
   .student.pools-left .pool-col h3, .student.pools-right .pool-col h3{ font-size:.78rem; margin:0 0 .5rem; }
 }
 

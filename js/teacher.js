@@ -336,8 +336,9 @@
      contour et fond par colonne sélectionnée, texte des cases vides. */
   function openBoardGridDialog() {
     const l = cfg().layout || {};
-    /* Réglages du TEXTE des cases : mémorisés à la volée (la fenêtre
-       étant enregistrée à la fermeture, le DOM n'est plus lisible alors). */
+    /* Réglages du TEXTE des cases et du CADRE du plateau : mémorisés à la
+       volée (la fenêtre étant enregistrée à la fermeture, le DOM n'est plus
+       lisible alors). */
     const textSet = {};
     const grabText = () => {
       const g = (id) => { const el = document.getElementById(id); return el ? String(el.value) : ''; };
@@ -345,7 +346,17 @@
       const sz = g('gd-stsize'); if (sz) textSet.slotTextSize = sz; else delete textSet.slotTextSize;
       textSet.slotTextColor = g('gd-stc') || '#b6bfcc';
       const op = g('gd-sop'); if (op) textSet.slotTextO = Number(op); else delete textSet.slotTextO;
+      /* Cadre du plateau : fond + contour de l'ensemble (tout le plateau). */
+      const bw = Math.max(0, Math.min(5, Math.floor(Number(g('gd-bw')) || 0)));
+      if (bw >= 1) {
+        textSet.boardBorderW = bw;
+        textSet.boardBorderC = g('gd-bc') || '#94a3b8';
+      } else { delete textSet.boardBorderW; delete textSet.boardBorderC; }
+      const bbg = g('gd-bbg'); if (bbg) textSet.boardBg = bbg; else delete textSet.boardBg;
     };
+    const curW = (l.boardBorderW != null) ? Math.max(0, Math.min(5, Math.floor(Number(l.boardBorderW) || 0))) : 0;
+    const bwOpts = '<option value="0"' + (curW === 0 ? ' selected' : '') + '>Aucun contour</option>' +
+      [1, 2, 3, 4, 5].map((n) => '<option value="' + n + '"' + (curW === n ? ' selected' : '') + '>' + n + ' px</option>').join('');
     openBacsDialog({
       title: 'Présentation du plateau',
       gridVal: l.boardCols || 0,
@@ -363,6 +374,19 @@
         colorDefault: '#cbd5e1'
       },
       extraHtml:
+        '<fieldset class="module-fieldset"><legend>Cadre du plateau — fond et contour de l\'ensemble</legend>' +
+          '<div class="inline" style="gap:1rem;align-items:center;flex-wrap:wrap">' +
+            '<label class="inline" style="gap:.35rem">Contour' +
+              '<select id="gd-bw" aria-label="Taille du contour du plateau">' + bwOpts + '</select>' +
+            '</label>' +
+            '<label class="inline" style="gap:.35rem">Couleur du contour' +
+              '<input type="color" id="gd-bc" value="' + esc(l.boardBorderC || '#94a3b8') + '" aria-label="Couleur du contour du plateau">' +
+            '</label>' +
+            '<label class="inline" style="gap:.35rem">Fond du plateau' +
+              selHtml('gd-bbg', POOL_PASTELS, l.boardBg || '', 'Couleur de fond du plateau') +
+            '</label>' +
+          '</div>' +
+        '</fieldset>' +
         '<fieldset class="module-fieldset"><legend>Texte affiché dans les cases vides (tout le plateau)</legend>' +
           '<div class="inline" style="gap:1rem;align-items:center;flex-wrap:wrap">' +
             '<label class="inline" style="gap:.35rem">Police' +
@@ -386,8 +410,12 @@
           'directement sur la ligne du titre de la maquette.</p>',
       apply: (gridVal, edits) => {
         /* textSet est mémorisé à la volée (change) ET une première fois
-           à l'ouverture : à la fermeture, le DOM est déjà vidé. */
+           à l'ouverture : à la fermeture, le DOM est déjà vidé. Les clés
+           absentes de textSet (réglage remis sur « par défaut » / « aucun »)
+           sont supprimées du layout au lieu de conserver l'ancienne valeur. */
         const c2 = cloneData(cfg());
+        ['slotFont', 'slotTextSize', 'slotTextO', 'boardBorderW', 'boardBorderC', 'boardBg']
+          .forEach((k) => { if (!(k in textSet)) delete c2.layout[k]; });
         c2.layout = Object.assign({}, c2.layout, Object.assign({ boardCols: gridVal }, textSet));
         c2.modules = c2.modules.map((m) => {
           if (m.role !== 'associate') return m;
@@ -402,7 +430,7 @@
         App.state.updateConfig(c2);
       }
     });
-    ['gd-sfont', 'gd-stsize', 'gd-stc', 'gd-sop'].forEach((id) => {
+    ['gd-sfont', 'gd-stsize', 'gd-stc', 'gd-sop', 'gd-bw', 'gd-bc', 'gd-bbg'].forEach((id) => {
       const el = document.getElementById(id);
       if (el) el.addEventListener('change', grabText);
     });

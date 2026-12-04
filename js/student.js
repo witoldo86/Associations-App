@@ -880,6 +880,15 @@
     setVar('--slot-text-size', SL.slotTextSize);
     setVar('--slot-text-c', SL.slotTextColor);
     if (SL.slotTextO != null) setVar('--slot-text-o', String(SL.slotTextO)); else boardEl.style.removeProperty('--slot-text-o');
+    /* Cadre du plateau (⌗ plateau) : fond et contour de l'ensemble. */
+    if (SL.boardBg) boardEl.style.setProperty('background', SL.boardBg);
+    else boardEl.style.removeProperty('background');
+    const bbw = (SL.boardBorderW != null) ? Number(SL.boardBorderW) : 0;
+    if (bbw >= 1) boardEl.style.setProperty('border', bbw + 'px solid ' + (SL.boardBorderC || '#94a3b8'));
+    else boardEl.style.removeProperty('border');
+    /* Avec un fond ou un cadre, on décolle légèrement les lignes des bords. */
+    if (bbw >= 1 || SL.boardBg) boardEl.style.setProperty('padding', '.5rem .65rem');
+    else boardEl.style.removeProperty('padding');
     boardEl.innerHTML = html;
     balancePools();
     fitRichSlots();

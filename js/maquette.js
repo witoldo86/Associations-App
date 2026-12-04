@@ -862,8 +862,16 @@
     const asideMode = 'both';
     const leftZone = sideDrawerHtml('left', 'Infos');
     const rightZone = sideDrawerHtml('right', 'Infos');
+    /* Cadre du plateau (⌗ plateau) : fond et contour de l'ensemble,
+       affichés dans la maquette comme chez l'élève. */
+    const LD = (App.state.config() && App.state.config().layout) || {};
+    const frameDecls = [];
+    if (LD.boardBg) frameDecls.push('background:' + esc(LD.boardBg));
+    const fbw = (LD.boardBorderW != null) ? Number(LD.boardBorderW) : 0;
+    if (fbw >= 1) frameDecls.push('border:' + fbw + 'px solid ' + esc(LD.boardBorderC || '#94a3b8'));
     const columnsZone = zoneHtml('columns', 'Plateau — colonnes à associer (dans l\'ordre)',
-      boardInner, 'mq-board', '', GRID_BOARD_BTN + EQ_BOARD_BTN);
+      boardInner, 'mq-board', frameDecls.length ? ' style="' + frameDecls.join(';') + '"' : '',
+      GRID_BOARD_BTN + EQ_BOARD_BTN);
     /* Quand les tiroirs n'entourent pas le plateau (mode « à côté des
        réserves »), on aligne quand même le plateau sur la bande centrale
        (classe utilisée par le CSS) pour que réserves et plateau aient la
