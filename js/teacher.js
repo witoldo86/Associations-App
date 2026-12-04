@@ -195,7 +195,8 @@
     let gridVal = opts.gridVal;  /* valeur du curseur (0 = Auto) */
 
     const spanOfB = (b) => Math.max(0.5, Number(b.span) || 1);
-    const stateOf = (b) => Object.assign({ w: b.w, c: b.c, bg: b.bg, s: b.s || 'dashed' }, edits[b.id] || {});
+    const stateOf = (b) => Object.assign({ w: b.w, c: b.c, bg: b.bg, s: b.s || 'dashed',
+      iBg: b.iBg || '', iW: b.iW || '', iC: b.iC || '#334155' }, edits[b.id] || {});
 
     const bacBox = (b) => {
       const st = stateOf(b);
@@ -203,10 +204,16 @@
       if (st.w >= 1) css.push('border:' + st.w + 'px ' + (st.s || 'dashed') + ' ' + st.c);
       else css.push('border:1px dashed #cbd5e1');
       if (st.bg) css.push('background:' + st.bg);
+      /* Aperçu du style des ÉTIQUETTES du bac : le libellé est habillé
+         comme le seront les modules dans le bac. */
+      const iCss = [];
+      if (st.iBg) iCss.push('background:' + st.iBg);
+      if (st.iW === '0') iCss.push('border:none');
+      else if (st.iW && Number(st.iW) >= 1) iCss.push('border:' + Number(st.iW) + 'px solid ' + (st.iC || '#334155'));
       return '<div class="rg-map-bac' + (sel.has(b.id) ? ' is-sel' : '') +
         '" data-rg-bac="' + esc(b.id) + '" style="' + esc(css.join(';')) +
         '" title="' + esc(b.label) + ' — cliquez pour sélectionner (Ctrl+clic : plusieurs)">' +
-        '<span>' + esc(b.label) + '</span></div>';
+        '<span' + (iCss.length ? ' style="' + esc(iCss.join(';')) + '"' : '') + '>' + esc(b.label) + '</span></div>';
     };
 
     /* Mini-maquette : mêmes groupements que chez l'élève (grille N par
@@ -248,10 +255,16 @@
         const cIn = document.getElementById('rg-c');
         const bgSel = document.getElementById('rg-bg');
         const sSel = document.getElementById('rg-s');
+        const ibgSel = document.getElementById('rg-ibg');
+        const iwSel = document.getElementById('rg-iw');
+        const icSel = document.getElementById('rg-ic');
         if (wSel) wSel.value = String(st.w);
         if (cIn) cIn.value = st.c;
         if (bgSel) bgSel.value = st.bg || '';
         if (sSel) sSel.value = st.s || 'dashed';
+        if (ibgSel) ibgSel.value = st.iBg || '';
+        if (iwSel) iwSel.value = String(st.iW || '');
+        if (icSel) icSel.value = st.iC || '#334155';
       }
       const cnt = document.getElementById('rg-sel-count');
       if (cnt) cnt.textContent = sel.size === 0 ? 'aucun sélectionné'
@@ -270,7 +283,15 @@
       const c = cIn ? String(cIn.value || opts.zone.colorDefault) : opts.zone.colorDefault;
       const bg = bgSel ? String(bgSel.value || '') : '';
       const s = sSel ? String(sSel.value || 'dashed') : 'dashed';
-      sel.forEach((id) => { edits[id] = { w, c, bg, s }; });
+      /* Réglages des ÉTIQUETTES du bac (réserves uniquement) : fond, contour
+         et couleur, appliqués aux modules DANS chaque bac sélectionné. */
+      const ibgSel = document.getElementById('rg-ibg');
+      const iwSel = document.getElementById('rg-iw');
+      const icSel = document.getElementById('rg-ic');
+      const iBg = ibgSel ? String(ibgSel.value || '') : '';
+      const iW = iwSel ? String(iwSel.value) : '';
+      const iC = icSel ? String(icSel.value || '#334155') : '#334155';
+      sel.forEach((id) => { edits[id] = { w, c, bg, s, iBg, iW, iC }; });
       renderMap();
     };
 
@@ -282,6 +303,7 @@
       wide: true,
       html:
         '<form id="grid-form" novalidate>' +
+          (opts.topHtml || '') +
           '<div class="field rg-slider-field"><label for="rg-cols-r">' + esc(opts.gridLabel) +
             ' : <strong id="rg-cols-val">' + (gridVal >= 1 ? gridVal + ' par ligne' : 'Auto') + '</strong></label>' +
             '<input type="range" id="rg-cols-r" min="0" max="4" step="1" value="' + gridVal + '" aria-label="' + esc(opts.gridLabel) + '">' +
@@ -308,6 +330,23 @@
                 selHtml('rg-bg', POOL_PASTELS, '', 'Couleur de fond') +
               '</label>' +
             '</div>' +
+            (opts.zone.itemOpts
+              ? '<div class="inline" style="gap:1rem;align-items:center;flex-wrap:wrap;margin-top:.4rem">' +
+                  '<label class="inline" style="gap:.35rem">Fond des étiquettes' +
+                    selHtml('rg-ibg', POOL_PASTELS, '', 'Couleur de fond des étiquettes') +
+                  '</label>' +
+                  '<label class="inline" style="gap:.35rem">Contour des étiquettes' +
+                    '<select id="rg-iw" aria-label="Taille du contour des étiquettes">' +
+                      '<option value="">Contour standard</option>' +
+                      '<option value="0">Aucun contour</option>' +
+                      [1, 2, 3, 4, 5].map((n) => '<option value="' + n + '">' + n + ' px</option>').join('') +
+                    '</select>' +
+                  '</label>' +
+                  '<label class="inline" style="gap:.35rem">Couleur du contour' +
+                    '<input type="color" id="rg-ic" value="#334155" aria-label="Couleur du contour des étiquettes">' +
+                  '</label>' +
+                '</div>'
+              : '') +
             '<div class="hint" style="margin:.3rem 0 0">Cliquez sur un bac dans la maquette ci-dessus ' +
               '(Ctrl+clic pour en choisir plusieurs), réglez son contour et son fond ici : ' +
               'l’aperçu se met à jour aussitôt et tout est enregistré à la fermeture de la fenêtre.</div>' +
@@ -334,7 +373,8 @@
       else { sel.clear(); sel.add(id); }
       syncZone(); renderMap();
     });
-    ['rg-w', 'rg-c', 'rg-bg'].concat(opts.zone.styleOpts ? ['rg-s'] : []).forEach((id) => {
+    ['rg-w', 'rg-c', 'rg-bg'].concat(opts.zone.styleOpts ? ['rg-s'] : [])
+      .concat(opts.zone.itemOpts ? ['rg-ibg', 'rg-iw', 'rg-ic'] : []).forEach((id) => {
       const el = document.getElementById(id);
       if (el) el.addEventListener('change', zoneChange);
     });
@@ -495,15 +535,21 @@
         w: (m.poolBorderW != null) ? m.poolBorderW : (l.poolBorderW != null ? l.poolBorderW : 1),
         c: m.poolBorderC || l.poolBorderC || '#2563eb',
         s: m.poolBorderS || l.poolBorderS || 'dashed',
-        bg: m.poolColor || ''
+        bg: m.poolColor || '',
+        iBg: m.itemBg || '',
+        iW: (m.itemBorderW != null) ? String(m.itemBorderW) : '',
+        iC: m.itemBorderC || '#334155'
       })),
       zone: {
         legend: 'Bac(s) sélectionné(s)',
         bgLabel: 'Fond du bac',
         colorDefault: '#2563eb',
-        styleOpts: BORDER_STYLES
+        styleOpts: BORDER_STYLES,
+        itemOpts: true
       },
-      extraHtml:
+      /* Cadre de la réserve (l'ensemble des bacs) : placé EN TÊTE de fenêtre,
+         au-dessus du curseur du nombre de bacs. */
+      topHtml:
         '<fieldset class="module-fieldset"><legend>Cadre de la réserve — fond et contour de l\'ensemble des bacs</legend>' +
           '<div class="inline" style="gap:1rem;align-items:center;flex-wrap:wrap">' +
             '<label class="inline" style="gap:.35rem">Contour' +
@@ -519,6 +565,7 @@
         '</fieldset>' +
         '<p class="hint">Le <strong>contour</strong> s’applique au <strong>bac</strong> lui-même ' +
           'et la couleur teinte le <strong>fond du bac</strong> côté élève. ' +
+          'Les réglages « étiquettes » (fond, contour) concernent les <strong>modules DANS le bac</strong>. ' +
           'L’organisation des étiquettes <strong>à l’intérieur de chaque bac</strong> ' +
           '(étiquettes par ligne) se règle dans la fenêtre du module, sous le type de contenu. ' +
           'Le plateau se règle avec le bouton ⌗ de la zone « Plateau », ' +
@@ -544,6 +591,15 @@
                le défaut (clé effacée pour ne pas coller). */
             if (ed.s && ed.s !== 'dashed') out.poolBorderS = ed.s; else delete out.poolBorderS;
             if (ed.bg) out.poolColor = ed.bg; else delete out.poolColor;
+            /* Fond et contour des ÉTIQUETTES du bac (les modules qu'il
+               contient) : retour au standard = clés effacées. */
+            if (ed.iBg) out.itemBg = ed.iBg; else delete out.itemBg;
+            if (ed.iW === '') { delete out.itemBorderW; delete out.itemBorderC; }
+            else {
+              const iw = Math.max(0, Math.min(5, Math.floor(Number(ed.iW) || 0)));
+              out.itemBorderW = iw;
+              if (iw >= 1) out.itemBorderC = ed.iC || '#334155'; else delete out.itemBorderC;
+            }
           }
           return out;
         });

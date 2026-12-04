@@ -234,7 +234,11 @@
         m.poolColor ? '--pool-color:' + esc(m.poolColor) : '',
         (m.poolBorderW != null) ? '--pool-border-w:' + Number(m.poolBorderW) + 'px' : '',
         m.poolBorderC ? '--pool-border-c:' + esc(m.poolBorderC) : '',
-        m.poolBorderS ? '--pool-border-s:' + esc(m.poolBorderS) : ''
+        m.poolBorderS ? '--pool-border-s:' + esc(m.poolBorderS) : '',
+        /* Fond et contour des ÉTIQUETTES de ce bac (⌗ réserves). */
+        m.itemBg ? '--pool-item-bg:' + esc(m.itemBg) : '',
+        (m.itemBorderW != null) ? '--pool-item-border-w:' + Number(m.itemBorderW) + 'px' : '',
+        m.itemBorderC ? '--pool-item-border-c:' + esc(m.itemBorderC) : ''
       ].filter(Boolean).join(';');
       return `
         <div class="pool-col">

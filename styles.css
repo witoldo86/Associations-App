@@ -211,6 +211,14 @@ input:focus,textarea:focus{ outline:2px solid #bfdbfe; border-color:var(--primar
 }
 .pool.drop-hover{ border-color:var(--primary); background:#eff6ff; }
 
+/* Fond et contour des ÉTIQUETTES d'un bac (⌗ réserves, zone de réglage
+   « étiquettes ») : variables posées sur .pool par le réglage propre à
+   chaque bac. Sans réglage, apparence standard des étiquettes. */
+.pool > .item{
+  background:var(--pool-item-bg,#fff);
+  border:var(--pool-item-border-w,1px) solid var(--pool-item-border-c,var(--line));
+}
+
 /* Items déplaçables : contour standard (le réglage du bac ne les concerne
    plus — il s'applique au bac lui-même). */
 .item{
