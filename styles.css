@@ -2153,3 +2153,99 @@ body.student-mode #s-pools-zone .pool-col.is-expanded .item-image img{
 .pcx-shot .item:hover{
   transform:none; background:#fff; box-shadow:0 1px 2px rgba(0,0,0,.05);
 }
+
+/* =============================================================
+   EXERCICE DE TRI (js/tri.js) — deuxième type d'exercice.
+   Sélecteur de type en tête de l'espace prof, vue prof (zone de
+   mélange + bacs = réponse du prof), vue élève (mélange au hasard).
+   ============================================================= */
+.tri-typebar{
+  display:flex; align-items:center; gap:.75rem; flex-wrap:wrap;
+  margin-bottom:1rem;
+}
+.tri-typebar-label{ font-weight:600; }
+.tri-typebar select{ min-width:280px; }
+.tri-typebar .hint{ flex:1 1 240px; margin:0; }
+
+/* Visibilité des vues selon le type actif : quand le type est « tri »,
+   l'atelier d'associations est masqué (ses données restent intactes). */
+.tri-view[hidden]{ display:none; }
+#view-teacher.tri-active > .teacher{ display:none; }
+#view-student.tri-active > .student{ display:none; }
+
+.tri-workspace{
+  display:flex; gap:1rem; align-items:stretch;
+  min-height:260px;
+}
+.tri-zone{
+  flex:1 1 320px; min-width:0;
+  background:#fff; border:1px dashed #cbd5e1; border-radius:var(--radius);
+  padding:.6rem;
+  display:flex; flex-direction:column;
+}
+.tri-zone-title{
+  margin:0 0 .5rem; font-size:.78rem; text-transform:uppercase;
+  letter-spacing:.06em; color:var(--muted); flex:0 0 auto;
+}
+.tri-zone .tri-items{
+  display:flex; flex-wrap:wrap; gap:.5rem; align-content:flex-start;
+  flex:1 1 auto; overflow-y:auto; min-height:80px;
+}
+.tri-bins{
+  flex:1.4 1 380px; min-width:0;
+  display:grid; grid-template-columns:repeat(var(--tri-cols,2),minmax(0,1fr));
+  gap:.75rem; align-content:start;
+}
+.tri-bin{
+  background:#fff; border:1px dashed #cbd5e1; border-radius:var(--radius);
+  padding:.6rem; min-height:110px;
+  display:flex; flex-direction:column;
+}
+.tri-bin-head{
+  display:flex; align-items:center; justify-content:space-between;
+  gap:.5rem; margin-bottom:.45rem; flex:0 0 auto;
+}
+.tri-bin-label{
+  margin:0; font-size:.92rem; font-weight:600;
+  overflow-wrap:anywhere;
+}
+.tri-bin .tri-items{
+  display:flex; flex-wrap:wrap; gap:.5rem; align-content:flex-start;
+  flex:1 1 auto; overflow-y:auto; min-height:60px;
+}
+.tri-empty-hint{ color:#94a3b8; font-size:.82rem; margin:.2rem 0 0; }
+
+/* Élément à trier : même apparence que les étiquettes des réserves. */
+.tri-item{ position:relative; max-width:100%; }
+.tri-item .item{ height:100%; }
+.tri-item .item-image{ width:110px; height:78px; }
+.tri-item-del{
+  position:absolute; top:-7px; right:-7px; z-index:2;
+  width:20px; height:20px; border-radius:50%;
+  border:1px solid #e2e8f0; background:#fff; color:#64748b;
+  font-size:.7rem; line-height:1; cursor:pointer;
+  display:none; align-items:center; justify-content:center;
+  padding:0;
+}
+.tri-item:hover .tri-item-del{ display:flex; }
+.tri-item-del:hover{ background:#fee2e2; border-color:#fca5a5; color:#b91c1c; }
+
+/* Glisser-déposer (pointer) */
+.tri-ghost{
+  position:fixed; left:0; top:0; z-index:1200; pointer-events:none;
+  opacity:.92; box-shadow:0 12px 28px rgba(0,0,0,.25);
+  will-change:transform;
+}
+.tri-dragging{ opacity:.3; }
+.tri-drop-hover{
+  border-color:var(--primary) !important; background:#eff6ff !important;
+  border-style:solid;
+}
+.tri-item .item{ touch-action:none; }
+
+/* Côté élève : pas de bouton de suppression, consigne lisible. */
+.tri-student-view .tri-item-del{ display:none !important; }
+.tri-student-title{ font-size:var(--title-size,1.05rem); }
+.tri-student-workspace{ flex-wrap:wrap; }
+.tri-student-workspace .tri-zone{ flex:1 1 260px; }
+.tri-student-workspace .tri-bins{ flex:2 1 320px; }

@@ -44,6 +44,13 @@
     },
 
     _normalize() {
+      /* Type d'exercice (PORTÉE GLOBALE, choix du prof) : tout le document
+         est soit une activité d'associations, soit une activité de tri.
+         Les données des DEUX types coexistent dans le fichier : changer de
+         type ne détruit rien, on bascule simplement de vue. */
+      if (this.data.docType !== 'tri') this.data.docType = 'assoc';
+      this._normalizeTri();
+
       const cfg = this.data.config;
       /* Score : modes valides — associations (barre « Score & récompenses »)
          et questions (barème du prof / 1 point par question / hors score). */
@@ -205,6 +212,61 @@
           if (v && typeof v.html === 'string') v.html = App.utils.sanitizeRich(v.html);
         });
       });
+    },
+
+    /* =========================================================
+       EXERCICE DE TRI — données et accès
+       ========================================================= */
+    _normalizeTri() {
+      if (!this.data.tri || typeof this.data.tri !== 'object') {
+        this.data.tri = App.schema.defaultTri();
+      }
+      const tr = this.data.tri;
+      tr.title = String(tr.title || 'Atelier de tri');
+      tr.subtitle = typeof tr.subtitle === 'string' ? App.utils.sanitizeRich(String(tr.subtitle)) : '';
+      if (!Array.isArray(tr.bins)) tr.bins = [];
+      tr.bins = tr.bins.filter((b) => b && typeof b === 'object')
+        .map((b) => ({ id: String(b.id || App.utils.uid('b')), label: String(b.label || 'Bac') }));
+      if (!Array.isArray(tr.items)) tr.items = [];
+      tr.items = tr.items.filter((it) => it && it.kind && App.schema.kindExists(it.kind))
+        .map((it) => {
+          const type = App.schema.Types[it.kind];
+          const data = type.validate(it.data) ? it.data : type.createEmpty();
+          /* Données importées : jamais confiance au HTML reçu. */
+          if (data && typeof data === 'object' && typeof data.html === 'string') {
+            data.html = App.utils.sanitizeRich(data.html);
+          }
+          return { id: String(it.id || App.utils.uid('ti')), kind: it.kind, data };
+        });
+      if (!tr.correct || typeof tr.correct !== 'object') tr.correct = {};
+      const itemIds = {};
+      const binIds = {};
+      tr.items.forEach((it) => { itemIds[it.id] = true; });
+      tr.bins.forEach((b) => { binIds[b.id] = true; });
+      Object.keys(tr.correct).forEach((k) => {
+        if (!itemIds[k] || !binIds[String(tr.correct[k])]) delete tr.correct[k];
+      });
+    },
+
+    docType() { return this.data.docType === 'tri' ? 'tri' : 'assoc'; },
+    setDocType(t) {
+      this.data.docType = (t === 'tri') ? 'tri' : 'assoc';
+      this._touch();
+      this.persist();
+    },
+    tri() { this._normalizeTri(); return this.data.tri; },
+    /* Thème actif selon le type d'exercice (le tri a son propre réglage,
+       valeurs par défaut tant que le prof ne l'a pas personnalisé). */
+    activeTheme() {
+      const d = this.data;
+      if (d.docType === 'tri') return (d.tri && d.tri.theme) || {};
+      return (d.config && d.config.theme) || {};
+    },
+    /* Titre affiché dans la barre supérieure de l'application. */
+    activeTitle() {
+      const d = this.data;
+      if (d.docType === 'tri') return (d.tri && d.tri.title) || '';
+      return (d.config && d.config.title) || '';
     },
 
     onChange(fn) { this._listeners.push(fn); },

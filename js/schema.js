@@ -419,6 +419,22 @@
       };
     },
 
+    /* Données par défaut de l'exercice de TRI (deuxième type d'exercice) :
+       une collection unique d'éléments à répartir dans des bacs.
+       items : éléments créés/importés (mêmes types que l'association) ;
+       bins  : les « bas de tri » ; correct : réponse du prof
+       (itemId -> binId ; absent = élément non classé, reste en mélange). */
+    defaultTri() {
+      return {
+        title: 'Atelier de tri',
+        subtitle: 'Glissez chaque élément dans le bon bac.',
+        theme: null,
+        bins: [],
+        items: [],
+        correct: {}
+      };
+    },
+
     createEmptyRow(config) {
       const cells = {};
       config.modules.filter((m) => m.role === 'associate')

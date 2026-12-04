@@ -35,8 +35,14 @@
     // 1) Charger l'état AVANT tout montage
     try { App.state.init(); } catch (e) { console.error('[state.init]', e); }
     try {
-      App.theme.apply(App.state.config());
-      App.state.onChange(() => App.theme.apply(App.state.config()));
+      /* Le thème et le titre suivent le type d'exercice actif
+         (associations ou tri — voir js/tri.js et js/state.js). */
+      const applyActiveTheme = () => App.theme.apply({
+        theme: App.state.activeTheme ? App.state.activeTheme() : (App.state.config().theme || {}),
+        title: App.state.activeTitle ? App.state.activeTitle() : ''
+      });
+      applyActiveTheme();
+      App.state.onChange(applyActiveTheme);
     } catch (e) { console.error('[theme]', e); }
 
     // 2) Monter chaque vue isolément
@@ -44,6 +50,14 @@
     catch (e) { console.error('[teacher.mount]', e); }
     try { App.student.mount(document.getElementById('view-student')); }
     catch (e) { console.error('[student.mount]', e); }
+    /* Vue élève de l'exercice de tri (masquée si le type actif est
+       « associations ») + synchronisation des vues selon le type. */
+    try {
+      if (App.tri) {
+        App.tri.mountStudent(document.getElementById('view-student'));
+        App.tri.init();
+      }
+    } catch (e) { console.error('[tri.mount]', e); }
 
     // 3) Notifier les vues que l'état est prêt
     try { App.state.emit(); } catch (e) { console.error('[state.emit]', e); }

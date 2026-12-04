@@ -974,10 +974,17 @@
     renderAll();
     App.state.onChange(() => renderAll());
     if (App.maquette) App.maquette.mount($('#maquette-panel'));
+    /* Deuxième type d'exercice (TRI) : le sélecteur en tête d'espace prof
+       et la vue dédiée (masquée tant que le type est « associations »). */
+    if (App.tri) {
+      App.tri.bindTypebar(root);
+      App.tri.mountTeacher(root);
+    }
   };
 
   function tpl() {
     return `
+    ${App.tri ? App.tri.typebarHtml() : ''}
     <div class="teacher">
       <section class="panel" id="maquette-panel"></section>
       ${panelConfig()}
@@ -3066,6 +3073,34 @@ function applyRteLineHeight(editor, lineHeightVal) {
     return App.schema.buildPayload(m.kind, collectFields(m.kind, m.id));
   }
 
+  /* Éditeur de valeur GÉNÉRIQUE (utilisé par l'exercice de tri, js/tri.js) :
+     mêmes champs et même éditeur enrichi que la modale de module, pour un
+     simple contenu (texte, image, son, vidéo, page web, texte enrichi). */
+  function openValueEditor(kind, value, title, onSave) {
+    const type = App.schema.Types[kind];
+    if (!type) return;
+    const m = { id: 'val_' + App.utils.uid('v'), kind, label: title || type.label };
+    App.modal.open({
+      title: m.label,
+      html: '<form id="value-editor-form" novalidate onsubmit="return false">' +
+        renderModuleFieldset(m, value, m.id) +
+        '<div class="form-actions">' +
+        '<button type="button" class="btn" data-close>Annuler</button>' +
+        '<button type="button" class="btn primary" id="value-editor-save">Enregistrer</button>' +
+        '</div></form>'
+    });
+    const form = document.getElementById('value-editor-form');
+    if (form) bindFieldEvents(form);
+    const saveBtn = document.getElementById('value-editor-save');
+    if (saveBtn) saveBtn.addEventListener('click', () => {
+      const built = App.schema.buildPayload(kind, collectFields(kind, m.id));
+      if (!type.validate(built)) { alert('Contenu incomplet ou invalide.'); return; }
+      App.modal.close();
+      onSave(built);
+    });
+  }
+  T.openValueEditor = openValueEditor;
+
   function onSubmitRow(e) {
     e.preventDefault();
     const mods = allMods().filter((m) => m.role === 'associate');
@@ -3378,7 +3413,35 @@ function applyRteLineHeight(editor, lineHeightVal) {
       }).join('') + '</div>';
     }
 
-    const html = results.map((r) => {
+    /* Deux types d'exercices coexistent dans les fichiers de résultats :
+       les réponses du TRI (docType: 'tri') ont leur propre tableau
+       (élément / bac attendu / bac de l'élève), les associations gardent
+       l'affichage historique. */
+    const triResults = results.filter((r) => r && r.docType === 'tri' && r.tri);
+    const assocResults = results.filter((r) => !r || !(r.docType === 'tri' && r.tri));
+    function triCard(r) {
+      const t = r.tri || {};
+      const date = esc((r.student && (r.student.name || r.student.date)) || '—');
+      const score = (r.score && r.score.total != null) ? r.score.total : '—';
+      const max = (r.score && r.score.max != null) ? r.score.max : '—';
+      const rowsHtml = (t.answers || []).map((a) =>
+        '<tr class="' + (a.ok ? 'row-ok' : (a.counted ? 'row-ko' : '')) + '">' +
+        '<td>' + esc(a.label || '—') + '</td>' +
+        '<td>' + esc(a.expected || '—') + '</td>' +
+        '<td>' + esc(a.chosen || '—') + '</td>' +
+        '<td>' + (a.counted ? (a.ok ? '✓' : '✗') : '—') + '</td>' +
+        '</tr>').join('');
+      return '<div class="result-card">' +
+        '<div class="result-head"><strong>' + date + '</strong>' +
+        '<span class="result-score">Score : ' + score + ' / ' + max + '</span></div>' +
+        '<p class="hint">Exercice de tri' + (t.title ? ' — ' + esc(String(t.title)) : '') + '</p>' +
+        '<table class="result-table"><thead><tr><th>Élément</th><th>Bac attendu</th>' +
+        '<th>Bac de l\u2019élève</th><th></th></tr></thead><tbody>' +
+        (rowsHtml || '<tr><td colspan="4">—</td></tr>') +
+        '</tbody></table></div>';
+    }
+
+    const html = triResults.map(triCard).join('') + assocResults.map((r) => {
       const date = esc((r.student && (r.student.name || r.student.date)) || '—');
       const score = (r.score && r.score.total != null) ? r.score.total : '—';
       const max = (r.score && r.score.max != null) ? r.score.max : '—';
