@@ -1361,6 +1361,29 @@
         return el.scrollWidth > el.clientWidth + 0.5 ||
                el.scrollHeight > el.clientHeight + 0.5;
       };
+      /* Mesure du plus long MOT (mot à mot via Range) : c'est lui qui
+         décide des césures. Un mot plus large que l'espace disponible sera
+         coupé par « break-word » — parfois en ne renvoyant qu'une toute
+         petite fin de mot à la ligne (ex. une seule lettre). */
+      const longestWordPx = () => {
+        let best = 0;
+        try {
+          const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+          const range = document.createRange();
+          let n;
+          while ((n = walker.nextNode())) {
+            const txt = String(n.nodeValue || '');
+            const re = /\S+/g; let m;
+            while ((m = re.exec(txt))) {
+              range.setStart(n, m.index);
+              range.setEnd(n, m.index + m[0].length);
+              const rs = range.getClientRects();
+              for (const r of rs) { if (r && r.width > best) best = r.width; }
+            }
+          }
+        } catch (e) { return 0; }   // mesure indisponible : aucune césure détectée
+        return best;
+      };
       /* Réduit aussi chaque élément interne qui porte SA PROPRE taille
          absolue (titre enrichi mis en forme par le prof, en px/rem…) :
          sinon la taille de l'étiquette baisse, mais le titre à taille
@@ -1393,6 +1416,24 @@
         if (next >= size) break;
         const ratio = next / size;
         size = next;
+        el.style.fontSize = size.toFixed(1) + 'px';
+        scaleInner(ratio);
+      }
+      /* Césures équilibrées : si un mot doit quand même être coupé, on
+         essaie d'abord de le faire tenir ENTIER en réduisant encore un
+         PEU (au total jamais plus de ~15 % : la lisibilité prime). Si le
+         mot est vraiment trop long pour la cellule, on garde la taille
+         « au juste » — la coupe reste alors, équilibrée par le navigateur
+         (text-wrap:balance, cf. styles.css). */
+      const sizeFit = size;
+      let tguard = 4;
+      while (tguard-- > 0) {
+        const lw = longestWordPx();
+        if (!lw || lw <= availW() + 0.5) break;
+        const trial = Math.max(9, size * 0.96);   // plancher de lisibilité
+        if (trial >= size || trial < sizeFit * 0.85) break;   // mot trop long : on garde la césure
+        const ratio = trial / size;
+        size = trial;
         el.style.fontSize = size.toFixed(1) + 'px';
         scaleInner(ratio);
       }

@@ -557,6 +557,13 @@ body.student-mode .board{
 body.student-mode .row{ grid-template-columns:2rem var(--cols-tpl,repeat(var(--cols,3),minmax(0,1fr))); }
 body.student-mode .slot{ min-width:0; }
 body.student-mode .item-info{ overflow-wrap:break-word; }
+/* Césures équilibrées : quand une coupe de mot est inévitable (mot plus
+   large que l'étiquette), le navigateur répartit le texte pour obtenir des
+   lignes régulières — au lieu de renvoyer une seule lettre à la ligne.
+   Ignorée sans conséquence par les navigateurs qui ne la connaissent pas. */
+body.student-mode .item-text,
+body.student-mode .pool .item-info,
+body.student-mode .pool .item-info .rich{ text-wrap:balance; }
 body.student-mode .item-info strong{ margin:0; }
 .teacher-access{ border:1px solid var(--line); border-radius:16px; padding:1.5rem; width:min(420px,calc(100vw - 2rem)); }
 .teacher-access::backdrop{ background:rgba(15,23,42,.6); }
