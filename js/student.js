@@ -1324,22 +1324,40 @@
           return range.getClientRects();
         } catch (e) { return null; }
       };
-      /* Marge de sécurité de 2 px : un chiffre qui touche le bord est
-         déjà perçu comme rogné. */
-      const MARGE = 2;
+      /* Détection FINE du débordement — on ne réduit que si c'est vraiment
+         nécessaire, pour ne pas nuire à la lisibilité :
+         - largeur : mesure réelle du texte (Range) ; on ne réduit que si le
+           texte DÉPASSE l'espace disponible (au-delà de 0,5 px). Un texte qui
+           affleure le bord n'est pas rogné : inutile de le rétrécir ;
+         - hauteur : uniquement le débordement RÉEL de la mise en page — le
+           rectangle d'une ligne (line-height) est souvent plus haut que la
+           boîte sans que rien soit rogné, on ne s'y fie pas. */
       const deborde = () => {
         const rects = textRects();
         if (rects && rects.length) {
-          let w = 0, h = 0;
-          for (const r of rects) { if (r.width > w) w = r.width; h += r.height; }
-          return w > availW() - MARGE || h > availH() - MARGE;
+          let w = 0;
+          for (const r of rects) { if (r.width > w) w = r.width; }
+          if (w > availW() + 0.5) return true;
         }
-        /* Repli (environnement sans mesures de texte) */
-        return el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight;
+        return el.scrollWidth > el.clientWidth + 0.5 ||
+               el.scrollHeight > el.clientHeight + 0.5;
       };
-      let guard = 18;
+      /* Réduction AU JUSTE : au lieu de couper 10 % à chaque palier, on
+         cible directement la plus grande police qui tient (largeur
+         proportionnelle), puis on vérifie — le texte reste aussi grand
+         que possible, donc lisible. */
+      let guard = 12;
       while (guard-- > 0 && deborde()) {
-        const next = Math.max(9, size * 0.9);
+        const rects = textRects();
+        let next = null;
+        if (rects && rects.length) {
+          let w = 0;
+          for (const r of rects) { if (r.width > w) w = r.width; }
+          const target = availW();
+          if (w > target && w > 0) next = size * (target / w) * 0.98;
+        }
+        if (next == null) next = size * 0.9;
+        next = Math.max(9, next);
         if (next >= size) break;
         size = next;
         el.style.fontSize = size.toFixed(1) + 'px';
