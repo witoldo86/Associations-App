@@ -1,5 +1,9 @@
 /* js/app.js */
 (function () {
+  /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
+     remplacés sont bien ceux qui sont chargés). */
+  (window.App = window.App || {}).__v = (window.App.__v || {});
+  window.App.__v.app = 106;
   const App = window.App;
   const TEACHER_CODE = '2468';
   let currentMode = 'student';
@@ -40,6 +44,38 @@
   }
 
   document.addEventListener('DOMContentLoaded', () => {
+    /* Badge de version : il affiche la version des fichiers RÉELLEMENT
+       chargés. Chaque fichier js se déclare dans App.__v (son nom + sa
+       version) : si un fichier manque ou est ancien (remplacement
+       incomplet, cache…), le badge le signale EN ROUGE au lieu d'afficher
+       un « v106 » trompeur. */
+    try {
+      const badge = document.getElementById('app-version');
+      const V = (window.App && window.App.__v) || {};
+      const FILES = ['utils', 'theme', 'schema', 'media', 'storage', 'state',
+        'modal', 'maquette', 'teacher', 'student', 'tri', 'app'];
+      const EXPECTED = 106;
+      const problems = [];
+      FILES.forEach((n) => {
+        if (V[n] == null) problems.push(n + ' ?');
+        else if (V[n] < EXPECTED) problems.push(n + ' v' + V[n]);
+      });
+      if (badge) {
+        if (problems.length) {
+          badge.textContent = 'v' + EXPECTED + ' ⚠ ' + problems.join(', ');
+          badge.title = 'FICHIERS NON À JOUR : ' + problems.join(', ') +
+            ' — remplacez TOUS les fichiers (index.html, styles.css, dossier js/), puis Ctrl+F5.';
+          badge.style.background = '#fef2f2';
+          badge.style.borderColor = '#fca5a5';
+          badge.style.color = '#b91c1c';
+          badge.style.fontWeight = '600';
+        } else {
+          badge.textContent = 'v' + EXPECTED;
+          badge.title = 'Version des fichiers de l\'application : tous à jour.';
+        }
+      }
+    } catch (e) { console.error('[badge]', e); }
+
     App.modal.init();
 
     // 1) Charger l'état AVANT tout montage

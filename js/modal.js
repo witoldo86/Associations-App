@@ -1,4 +1,8 @@
 (function () {
+  /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
+     remplacés sont bien ceux qui sont chargés). */
+  (window.App = window.App || {}).__v = (window.App.__v || {});
+  window.App.__v.modal = 106;
   const App = window.App;
 
   App.modal = {

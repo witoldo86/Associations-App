@@ -3,6 +3,10 @@
    AUTOMATIQUEMENT une fraction de seconde après le dernier geste :
    les espaces élève/prof suivent tout de suite, sans bouton « Valider ». */
 (function () {
+  /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
+     remplacés sont bien ceux qui sont chargés). */
+  (window.App = window.App || {}).__v = (window.App.__v || {});
+  window.App.__v.maquette = 106;
   const App = (window.App = window.App || {});
   const M = (App.maquette = {});
   const T = App.theme;
@@ -827,6 +831,12 @@
   }
 
   function renderPreview() {
+    /* La barre « Enchaînement » est rendue EN DERNIER, dans un essai/attrapé
+       séparé (voir la fin de cette fonction) : même si la construction de
+       l'aperçu échoue n'importe où, la navigation entre tableaux reste
+       garantie. */
+    const tablesSlot = root.querySelector('#mq-tables-slot');
+    try {
     const t = T.resolve(draft.theme);
     const applied = T.scaleValue(T.resolve(App.state.config().theme).scale);
     const pv = T.scaleValue(t.scale) / applied;
@@ -960,9 +970,6 @@
         '>' + d[1] + '</button>').join('') +
       '</div>';
 
-    const tablesSlot = root.querySelector('#mq-tables-slot');
-    if (tablesSlot) tablesSlot.innerHTML = tableBarHtml();
-    try {
       $('#mq-preview').innerHTML =
       '<div class="' + screenCls + '" style="' + esc(style) + '">' +
         '<div class="mq-titleline">' +
@@ -995,6 +1002,20 @@
         '<div class="mq-preview-error">Aperçu indisponible pour ce tableau ' +
         '(contenu inhabituel). La navigation entre tableaux et les réglages ' +
         'restent disponibles ; essayez de recharger la page (Ctrl+F5).</div>';
+    }
+    /* Barre « Enchaînement » : rendue APRÈS l'aperçu et protégée à part.
+       C'est elle qui porte les pastilles de navigation entre tableaux —
+       sa disparition était la cause du blocage « impossible de revenir
+       au premier tableau ». */
+    if (tablesSlot) {
+      try {
+        tablesSlot.innerHTML = tableBarHtml();
+      } catch (err) {
+        console.error('[maquette] barre Enchaînement indisponible :', err);
+        tablesSlot.innerHTML =
+          '<div class="mq-tables"><span class="mq-tables-title">Enchaînement</span>' +
+          '<span class="mq-preview-error">indisponible — rechargez la page (Ctrl+F5)</span></div>';
+      }
     }
   }
 

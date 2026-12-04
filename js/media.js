@@ -11,6 +11,10 @@
    Sans IndexedDB (ancien navigateur, navigation privée) tout passe en
    mode transparent : les « data: » restent en place comme avant. */
 (function () {
+  /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
+     remplacés sont bien ceux qui sont chargés). */
+  (window.App = window.App || {}).__v = (window.App.__v || {});
+  window.App.__v.media = 106;
   const App = (window.App = window.App || {});
   const DB_NAME = 'assoc3-media';
   const STORE = 'medias';
