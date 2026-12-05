@@ -3,7 +3,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.student = 120;
+  window.App.__v.student = 121;
   const App = window.App;
   const S = (App.student = {});
   const esc = App.utils.escapeHtml;
@@ -26,6 +26,7 @@
   /* Réponses aux questions des étapes de transition : gardées d'un tableau
      à l'autre (questionAnswers est remis à zéro à chaque tableau). */
   let stepAnswers = {};
+  let stepGames = {};       // scores des jeux joués dans les transitions
   /* Scores figés des tableaux déjà terminés (enchaînement) : quand l'élève
      passe au tableau suivant, on garde titre, score et détail des réponses
      — le score global CUMULE les tableaux et le fichier de résultats
@@ -152,6 +153,7 @@
     root.addEventListener('click', onModuleExpandClick);
     $('#s-reset').addEventListener('click', () => {
       stepAnswers = {};                    // tout recommencer : transitions aussi
+      stepGames = {};                      // scores des jeux : idem
       if (App.state.tableIndex && App.state.tableIndex() > 0) App.state.switchTable(0);
       else S.reset();
     });
@@ -331,8 +333,10 @@
     viewed = {};
     pwOk = {};
     questionAnswers = {};   // nouvelles données du prof : réponses reparties à zéro
-    /* Retour en arrière (Recommencer) : les scores cumulés repartent de
-       zéro. Passer au tableau SUIVANT les conserve. */
+    /* NB : stepAnswers et stepGames (scores des jeux des transitions) ne
+       sont PAS remis à zéro ici : ce reset suit chaque changement de
+       tableau, et les transitions déjà jouées doivent conserver leurs
+       points. La remise à zéro n'a lieu que sur « Recommencer ». */
     const nowIdx = App.state.tableIndex ? App.state.tableIndex() : 0;
     /* Retour en arrière via le bouton « Tableau précédent » : on CONSERVE
        les scores déjà enregistrés (l'élève peut revoir un tableau sans
@@ -710,13 +714,15 @@
     const snap = computeCurrentScore();
     const done = doneTables();
     const steps = stepQuestionScore();    // questions de transition : une seule fois
+    const games = stepGameScore();        // jeux des transitions : une seule fois
     /* Score CUMULÉ : tableaux déjà terminés + tableau courant + questions
-       des transitions déjà jouées. */
-    const total = done.reduce((s, t) => s + t.score.total, 0) + snap.total + steps.total;
-    const max = done.reduce((s, t) => s + t.score.max, 0) + snap.max + steps.max;
-    const detail = (done.length || steps.max)
+       et JEUX des transitions déjà jouées. */
+    const total = done.reduce((s, t) => s + t.score.total, 0) + snap.total + steps.total + games.total;
+    const max = done.reduce((s, t) => s + t.score.max, 0) + snap.max + steps.max + games.max;
+    const detail = (done.length || steps.max || games.total)
       ? done.map((t) => esc(t.title) + ' : ' + t.score.total + ' / ' + t.score.max)
           .concat(steps.max ? ['Transitions : ' + steps.total + ' / ' + steps.max] : [])
+          .concat(games.total ? ['Jeux : ' + games.total + ' pt' + (games.total > 1 ? 's' : '')] : [])
           .concat(['Ce tableau : ' + snap.total + ' / ' + snap.max]).join(' · ')
       : '';
     const ratio = max > 0 ? total / max : 0;
@@ -777,6 +783,64 @@
       ? '<div class="modal-rich" style="margin-top:.75rem">' + App.utils.resolveMediaInHtml(v.html) + '</div>' : '';
     return body + rich;
   }
+  /* =========================================================
+     JEU DANS UNE TRANSITION (étape « Page web »).
+     Le jeu hébergé (ex. games/laicite-breaker.html, fourni avec
+     l'application) envoie son score final en postMessage à la fin de la
+     partie. Score compté dans le cumul : 30 % du score du jeu, arrondi au
+     point supérieur (coefficient FIXE, pas de maximum). Si l'élève rejoue,
+     c'est le MEILLEUR score obtenu qui est conservé.
+     ========================================================= */
+  const GAME_COEF = 0.3;
+  const gamePts = (score) => Math.ceil(Math.max(0, Number(score) || 0) * GAME_COEF);
+  let gameFrame = null;     // iframe de l'étape-jeu actuellement affichée
+
+  function onGameMessage(ev) {
+    if (!gameFrame || !ev || ev.source !== gameFrame.win) return;
+    const d = ev.data;
+    if (!d || d.type !== 'laicite-breaker:score') return;
+    const score = Math.max(0, Number(d.score) || 0);
+    const prev = stepGames[gameFrame.id];
+    if (!prev || score > prev.score) {
+      stepGames[gameFrame.id] = { score: score, pts: gamePts(score), at: Date.now() };
+    }
+    updateGameScoreLine();
+  }
+  window.addEventListener('message', onGameMessage);
+
+  /* Ligne d'information dans la modale de l'étape : score enregistré. */
+  function updateGameScoreLine() {
+    const el = document.getElementById('tr-game-score');
+    if (!el || !gameFrame) return;
+    const g = stepGames[gameFrame.id];
+    if (!g) { el.hidden = true; return; }
+    el.hidden = false;
+    el.innerHTML = '🎯 Score du jeu : <b>' + g.score + '</b> → <b>+' + g.pts +
+      ' pt' + (g.pts > 1 ? 's' : '') + '</b> au score cumulé (30 %, arrondi au point supérieur).';
+  }
+
+  /* Scores des JEUX joués dans les transitions (étape « Page web ») :
+     comptés une seule fois pour tout l'enchaînement, uniquement pour les
+     transitions DÉJÀ jouées (l'élève a poursuivi vers le tableau suivant). */
+  function stepGameScore() {
+    const idx = App.state.tableIndex ? App.state.tableIndex() : 0;
+    const items = [];
+    let total = 0;
+    (Array.isArray(App.state.data.transitions) ? App.state.data.transitions : []).forEach((list, boundary) => {
+      if (boundary >= idx) return;               // transition pas encore jouée
+      (list || []).forEach((st) => {
+        const g = stepGames[st.id];
+        if (!g) return;                          // pas de partie jouée : rien
+        total += g.pts;
+        items.push({ moduleId: 'gm_' + st.id, label: 'Jeu — ' + (st.label || 'étape'),
+                     results: [], points: g.pts, maxPoints: 0, gameScore: g.score });
+      });
+    });
+    return { items, total, max: 0 };
+  }
+  S.stepGameScore = stepGameScore;               // exposé pour les tests
+  S.__gameMessage = onGameMessage;               // exposé pour les tests
+
   function runTransition(boundary) {
     const d = App.state.data;
     const steps = (Array.isArray(d.transitions) && Array.isArray(d.transitions[boundary]))
@@ -794,13 +858,26 @@
     App.modal.open({
       title: st.label || 'Transition',
       html: body +
+        (st.kind === 'url' ? '<p class="tr-game-score hint" id="tr-game-score" hidden></p>' : '') +
         (qs.length
           ? '<div class="form-actions" style="justify-content:center"><button type="button" class="btn" id="tr-step-q">❓ Question(s)</button></div>'
           : '') +
         '<div class="form-actions" style="justify-content:center"><button type="button" class="btn primary" id="tr-step-next">Continuer</button></div>',
       wide: st.kind === 'url'
     });
-    document.getElementById('tr-step-next').addEventListener('click', next);
+    /* Étape « Page web » : mémoriser l'iframe pour reconnaître les
+       messages de score du jeu qu'elle contient (sinon: aucune écoute). */
+    if (st.kind === 'url') {
+      const fr = document.querySelector('#modal-root iframe.tr-frame');
+      gameFrame = (fr && fr.contentWindow) ? { id: st.id, win: fr.contentWindow } : null;
+    } else {
+      gameFrame = null;
+    }
+    updateGameScoreLine();
+    document.getElementById('tr-step-next').addEventListener('click', () => {
+      gameFrame = null;                // la modale se ferme : plus d'écoute
+      next();
+    });
     const qb = document.getElementById('tr-step-q');
     if (qb) qb.addEventListener('click', () => {
       openQuestionsCore(App.utils.qNormalize(st), qaKey, st.label || 'Questions', st.qRewards,
@@ -2469,13 +2546,14 @@ function refreshDropDisplay(moduleId, rowIndex, previousRow) {
     const answers = snap.answers || [];
     const questionItems = snap.questionItems || [];
     const steps = stepQuestionScore();    // questions de transition : une seule fois
+    const games = stepGameScore();        // jeux des transitions : une seule fois
     /* Fichier de résultats : score CUMULÉ des tableaux de l'enchaînement
        et détail par tableau (le prof voit tous les exercices). */
     const multi = App.state.tableCount && App.state.tableCount() > 1;
     if (multi) snapshotCurrentTable();
     const done = multi ? doneTables() : [];
-    const total = done.reduce((s, t) => s + t.score.total, 0) + snap.total + steps.total;
-    const max = done.reduce((s, t) => s + t.score.max, 0) + snap.max + steps.max;
+    const total = done.reduce((s, t) => s + t.score.total, 0) + snap.total + steps.total + games.total;
+    const max = done.reduce((s, t) => s + t.score.max, 0) + snap.max + steps.max + games.max;
 
     const input = prompt('Ton nom (nom + prénom) :', '');
     if (input === null) return;
@@ -2490,7 +2568,7 @@ function refreshDropDisplay(moduleId, rowIndex, previousRow) {
       answers,
       /* Détail des questions : points par question, réponse donnée ou non
          (réponse en clair pour les champs libres, textes cochés sinon). */
-      questionAnswers: questionItems.concat(steps.items),
+      questionAnswers: questionItems.concat(steps.items, games.items),
       /* Enchaînement : détail par tableau (titre, score, réponses —
          y compris les tableaux de TRI : type 'tri' + triAnswers). */
       tables: multi ? tableResults.slice().sort((a, b) => a.index - b.index) : undefined
