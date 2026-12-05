@@ -18,7 +18,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.tri = 109;
+  window.App.__v.tri = 110;
   const App = window.App;
   const esc = App.utils.escapeHtml;
 
@@ -475,6 +475,7 @@
       App.student.clearTableResult(App.state.tableIndex ? App.state.tableIndex() : 0);
     }
     if (App.student && App.student.dismissEndScreen) App.student.dismissEndScreen();
+    if (App.student && App.student.syncNavButtons) App.student.syncNavButtons();
     /* Ordre de présentation AU HASARD (demande du prof : l'élève découvre
        les éléments mélangés dans la zone de mélange). */
     mixOrder = App.utils.shuffle
@@ -716,6 +717,9 @@
     }
     if (App.student.clearTableResult) App.student.clearTableResult(idx);
     if (App.student.dismissEndScreen) App.student.dismissEndScreen();
+    /* Un élément repris ou déplacé peut rendre le tableau inachevé : le
+       bouton permanent « Tableau suivant » doit se re-griser. */
+    if (App.student.syncNavButtons) App.student.syncNavButtons();
   }
 
   /* Clic simple : prof = éditer l'élément ; élève = lire le contenu. */
@@ -757,6 +761,8 @@
      consolidation du score (js/student.js) — 1 point par élément bien
      placé, comptés uniquement si le prof a défini un bac attendu. */
   T.currentResults = function () { return computeResults(placement); };
+  /* Tout est posé ? (tableau de tri terminé — bouton « Tableau suivant ») */
+  T.allPlaced = allPlaced;
 
   /* ---- Exposition pour les tests ---- */
   T.__test = {

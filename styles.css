@@ -180,7 +180,7 @@ input:focus,textarea:focus{ outline:2px solid #bfdbfe; border-color:var(--primar
   display:flex; justify-content:space-between; align-items:center;
   gap:1rem; flex-wrap:wrap; margin-bottom:.75rem;
 }
-.instructions{ margin:0; font-size:var(--subtitle-size,.9rem); color:var(--muted); font-family:var(--subtitle-font,var(--font)); max-width:60ch; }
+.instructions{ margin:0; font-size:var(--subtitle-size,.9rem); color:var(--muted); font-family:var(--subtitle-font,var(--font)); flex:1 1 auto; min-width:0; }
 
 /* Réserves : hauteur pilotée par flex, 3 colonnes de même hauteur */
 .pools{
@@ -2336,5 +2336,19 @@ body.student-mode #s-pools-zone .pool-col.is-expanded .item-image img{
 .seq-add-btn small { color: #64748b; font-size: .8rem; }
 
 /* ===== Tableau de bord personnel du tri : barre Score & récompenses ===== */
+/* ===== Navigation permanente entre tableaux (élève) =====
+   Boutons posés sur la ligne de la consigne, au centre : ils apparaissent
+   dès la fin du premier tableau puis restent en place. « Suivant » pulse
+   d'une lumière douce quand le tableau courant vient d'être terminé. */
+.s-nav{ display:flex; gap:.5rem; align-items:center; margin:0 auto; flex:0 0 auto; }
+.s-nav[hidden]{ display:none; }
+.s-nav-btn{ white-space:nowrap; }
+.s-nav-btn:disabled{ opacity:.45; cursor:not-allowed; }
+.s-nav-btn.s-nav-pulse{ animation:s-nav-pulse 1.6s ease-in-out infinite; }
+@keyframes s-nav-pulse{
+  0%, 100%{ box-shadow:0 0 0 0 rgba(37,99,235,.38); }
+  50%{ box-shadow:0 0 0 9px rgba(37,99,235,0); }
+}
+
 #tri-scorebar { margin-top: .75rem; }
 #tri-scorebar .mq-scorebar { margin-bottom: 0; }

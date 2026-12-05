@@ -2,7 +2,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.utils = 109;
+  window.App.__v.utils = 110;
   const App = (window.App = window.App || {});
   const utils = (App.utils = {});
 

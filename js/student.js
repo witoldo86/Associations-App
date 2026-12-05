@@ -3,7 +3,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.student = 109;
+  window.App.__v.student = 110;
   const App = window.App;
   const S = (App.student = {});
   const esc = App.utils.escapeHtml;
@@ -38,6 +38,12 @@
   let completedPrev = null;
   let expandedModuleId = null;
   let lastSeenIdx = null;   // détection du retour en arrière (Recommencer)
+  /* Boutons permanents « Tableau précédent / suivant » (ligne de la
+     consigne) : apparaissent dès la fin du premier tableau puis restent
+     en place ; navPulse = pulsation d'appel du bouton « suivant ». */
+  let navShown = false;
+  let navPulse = false;
+  let keepResultsBack = false;   // retour volontaire : on CONSERVE les scores
   let hoverEl = null;
   let moveFrame = 0;
   let lastMove = null;
@@ -88,6 +94,10 @@
     <div class="student view-student-layout">
       <div class="student-toolbar">
         <div class="instructions" id="s-instructions"></div>
+        <div class="s-nav" id="s-nav" hidden>
+          <button type="button" class="btn s-nav-btn" id="s-nav-prev" disabled>◀ Tableau précédent</button>
+          <button type="button" class="btn s-nav-btn" id="s-nav-next" disabled>Tableau suivant ▶</button>
+        </div>
         <div class="tools">
           <span id="s-table-pos" class="s-table-pos" hidden></span>
           <button type="button" class="btn" id="s-save" disabled>Enregistrer mes réponses</button>
@@ -142,6 +152,26 @@
       else S.reset();
     });
     $('#s-save').addEventListener('click', onSave);
+    /* Navigation permanente entre tableaux (remplace les boutons de
+       l'ancienne petite modale de fin). */
+    const navPrev = document.getElementById('s-nav-prev');
+    const navNext = document.getElementById('s-nav-next');
+    if (navPrev) navPrev.addEventListener('click', () => {
+      const idx = App.state.tableIndex ? App.state.tableIndex() : 0;
+      if (idx <= 0) return;
+      navPulse = false;                 // pas d'appel en situation de retour
+      keepResultsBack = true;           // revoir un tableau garde les scores
+      /* Pas de snapshot ici : un tableau quitté inachevé ne doit pas
+         créer une fausse entrée de score ; les tableaux terminés sont
+         déjà figés par tableCompleted(). */
+      App.state.switchTable(idx - 1);
+    });
+    if (navNext) navNext.addEventListener('click', () => {
+      const idx = App.state.tableIndex ? App.state.tableIndex() : 0;
+      if (!(App.state.tableCount && App.state.tableCount() > idx + 1)) return;
+      navPulse = false;                 // l'élève a cliqué : la pulsation cesse
+      runTransition(idx);               // écrans de transition puis tableau suivant
+    });
     root.addEventListener('click', (e) => {
       const pwBtn = e.target.closest('[data-pw-module]');
       if (pwBtn) { openPasswordModal(pwBtn.dataset.pwModule); return; }
@@ -300,13 +330,18 @@
     /* Retour en arrière (Recommencer) : les scores cumulés repartent de
        zéro. Passer au tableau SUIVANT les conserve. */
     const nowIdx = App.state.tableIndex ? App.state.tableIndex() : 0;
-    if (typeof lastSeenIdx === 'number' && nowIdx < lastSeenIdx) tableResults = [];
+    /* Retour en arrière via le bouton « Tableau précédent » : on CONSERVE
+       les scores déjà enregistrés (l'élève peut revoir un tableau sans
+       perdre la suite). La remise à zéro ne concerne que « Recommencer ». */
+    if (typeof lastSeenIdx === 'number' && nowIdx < lastSeenIdx && !keepResultsBack) tableResults = [];
+    keepResultsBack = false;
     lastSeenIdx = nowIdx;
     Object.keys(frozenPools).forEach((k) => { delete frozenPools[k]; });
     mods.forEach((m) => { viewed[m.id] = new Set(); });
     buildBoard();
     renderInfoSidebars();
     render();
+    syncNavButtons();
   };
 
   function buildBoard() {
@@ -608,6 +643,11 @@
      l'exercice de tri (tous les éléments placés). */
   function tableCompleted() {
     snapshotCurrentTable();
+    /* Boutons permanents : dès la fin du premier tableau, puis toujours
+       visibles ; la pulsation d'appel du bouton « suivant » démarre. */
+    navShown = true;
+    navPulse = true;
+    syncNavButtons();
     setTimeout(() => {
       const mode = rewardsMode();
       /* Récompenses désactivées : pas de feu d'artifice, MAIS l'écran
@@ -643,13 +683,12 @@
      score, étoiles (1 à 3 selon la réussite) et message personnalisé. */
   function showEndScreen(msgOverride) {
     const c = cfg();
-    /* Plusieurs tableaux : le bouton « Tableau suivant » enchaîne les
-       écrans de transition choisis par le prof puis le tableau suivant.
-       Même « écran de fin » désactivé, une version allégée s'affiche pour
-       que l'élève puisse passer à la suite. */
-    const hasNext = App.state.tableCount && App.state.tableCount() > App.state.tableIndex() + 1;
+    /* La navigation vers le tableau suivant se fait désormais par les
+       boutons permanents de la barre de la consigne : l'écran de fin ne
+       sert plus qu'à montrer le score (fermé par l'élève avec
+       « Continuer »). Écran de fin désactivé par le prof : rien. */
     const endOff = !!(c.layout && c.layout.rewardsEnd === false) && msgOverride == null;
-    if (endOff && !hasNext) return;
+    if (endOff) return;
     const snap = computeCurrentScore();
     const done = doneTables();
     const steps = stepQuestionScore();    // questions de transition : une seule fois
@@ -682,20 +721,11 @@
       (detail ? '<p class="fx-end-detail">' + detail + '</p>' : '') +
       '<p class="fx-end-msg">' + esc(msg) + '</p>';
     el.innerHTML = '<div class="fx-end-card">' + endCard +
-      (hasNext
-        ? '<button type="button" class="btn primary" id="fx-end-next">Tableau suivant ▶</button>' +
-          '<button type="button" class="btn" id="fx-end-close">Rester ici</button>'
-        : '<button type="button" class="btn primary" id="fx-end-close">Continuer</button>') +
+      '<button type="button" class="btn primary" id="fx-end-close">Continuer</button>' +
       '</div>';
     document.body.appendChild(el);
     document.getElementById('fx-end-close').addEventListener('click', () => {
       if (el.parentNode) el.remove();
-    });
-    const nextBtn = document.getElementById('fx-end-next');
-    if (nextBtn) nextBtn.addEventListener('click', () => {
-      snapshotCurrentTable();               // on fige le score du tableau terminé
-      if (el.parentNode) el.remove();
-      runTransition(App.state.tableIndex());
     });
   }
   /* =========================================================
@@ -1036,6 +1066,7 @@
       }
     }
     completedPrev = completedNow;
+    syncNavButtons();
   }
 
   /* Agencement exact d'une ligne de référence réalisé sur la ligne du
@@ -2189,8 +2220,48 @@ function refreshDropDisplay(moduleId, rowIndex, previousRow) {
   /* Scores des tableaux déjà terminés (hors tableau courant). */
   function doneTables() {
     const cur = App.state.tableIndex ? App.state.tableIndex() : 0;
-    return tableResults.filter((t) => t.index !== cur).sort((a, b) => a.index - b.index);
+    /* Uniquement les tableaux AVANT le courant : depuis la navigation
+       « précédent/suivant », l'élève peut revenir en arrière, et les
+       tableaux situés après seront (re)figés quand il les termine. */
+    return tableResults.filter((t) => t.index < cur).sort((a, b) => a.index - b.index);
   }
+
+  /* Le tableau courant est-il terminé ? État VIVANT (plateau rempli / tri
+     entièrement posé) OU résultat déjà figé (l'élève peut avoir revu le
+     tableau depuis). Sert au bouton permanent « Tableau suivant ». */
+  function currentTableFinished() {
+    const idx = App.state.tableIndex ? App.state.tableIndex() : 0;
+    if ((tableResults || []).some((t) => t.index === idx)) return true;
+    const type = App.state.tableType ? App.state.tableType(idx) : 'assoc';
+    if (type === 'tri') return !!(App.tri && App.tri.allPlaced && App.tri.allPlaced());
+    const rows = App.state.rows ? App.state.rows() : [];
+    const mods = assocMods();
+    return rows.length > 0 && mods.length > 0 &&
+      rows.every((rw, r) => mods.every((m) => occupantOf(m.id, r)));
+  }
+
+  /* Affiche/actualise les boutons permanents de navigation entre tableaux :
+     visibles dès la fin du premier tableau (puis toujours), « précédent »
+     grisé sur le tableau 1, « suivant » grisé tant que le tableau courant
+     n'est pas terminé — avec pulsation d'appel quand il devient actif. */
+  function syncNavButtons() {
+    const nav = document.getElementById('s-nav');
+    if (!nav) return;
+    const nT = App.state.tableCount ? App.state.tableCount() : 1;
+    const idx = App.state.tableIndex ? App.state.tableIndex() : 0;
+    if (!(nT > 1) || !navShown) { nav.hidden = true; return; }
+    nav.hidden = false;
+    const prevBtn = document.getElementById('s-nav-prev');
+    const nextBtn = document.getElementById('s-nav-next');
+    if (prevBtn) prevBtn.disabled = idx <= 0;
+    if (nextBtn) {
+      const finished = currentTableFinished();
+      if (!finished) navPulse = false;      // plus finable : plus d'appel
+      nextBtn.disabled = !finished;
+      nextBtn.classList.toggle('s-nav-pulse', finished && navPulse);
+    }
+  }
+  S.syncNavButtons = syncNavButtons;
 
   function computeAnswers() {
     const c = cfg();
