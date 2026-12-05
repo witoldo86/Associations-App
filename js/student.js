@@ -3,7 +3,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.student = 116;
+  window.App.__v.student = 117;
   const App = window.App;
   const S = (App.student = {});
   const esc = App.utils.escapeHtml;
@@ -676,7 +676,13 @@
   /* Récompense d'une action QUI RAPORTE DES POINTS : salve + bulle
      proportionnelles aux points gagnés. Aucun point (action neutre ou
      fausse, récompenses désactivées) → AUCUNE récompense visuelle. */
-  S.placementReward = function (anchorEl, pts) {
+  /* Récompense d'un dépôt qui RAPORTE des points. Fonction nommée DANS LA
+     PORTÉE du module : performDrop l'appelle directement — définie seule-
+     ment comme propriété exportée (S.placementReward), son appel depuis
+     performDrop levait une ReferenceError qui gelait l'affichage du dépôt
+     (l'étiquette « refusait » de se poser) dès qu'une action rapportait
+     des points (bug v112, corrigé v117). */
+  function placementReward(anchorEl, pts) {
     if (rewardsMode() === 'off') return;
     const l = (cfg().layout) || {};
     const n = Math.max(1, Math.round(pts || 1));
@@ -684,7 +690,8 @@
     if (!anchorEl || typeof anchorEl.getBoundingClientRect !== 'function') return;
     const rect = anchorEl.getBoundingClientRect();
     fxShow(rect.left + rect.width / 2, rect.top + rect.height / 2, Math.min(1.6, 0.5 + 0.25 * n));
-  };
+  }
+  S.placementReward = placementReward;
 
   /* Écran de fin (option prof) : quand toutes les lignes sont complétées —
      score, étoiles (1 à 3 selon la réussite) et message personnalisé. */
@@ -1844,7 +1851,9 @@ function cleanupDrag() {
     } 
     if (scoreBefore != null) {
       const gained = computeCurrentScore().total - scoreBefore;
-      if (gained > 0) placementReward(target, gained);
+      /* try/catch : une défaillance de la récompense ne doit JAMAIS
+         empêcher le dépôt ni geler le rafraîchissement de l'affichage. */
+      if (gained > 0) { try { placementReward(target, gained); } catch (e) {} }
     }
     refreshDropDisplay(moduleId, rowIndex, previousRow);
   }
