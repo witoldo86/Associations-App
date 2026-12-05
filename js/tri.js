@@ -18,7 +18,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.tri = 108;
+  window.App.__v.tri = 109;
   const App = window.App;
   const esc = App.utils.escapeHtml;
 
@@ -258,10 +258,11 @@
       'Pour définir la bonne réponse, faites glisser chaque élément dans son bac — il revient ' +
       'automatiquement en mélange chez l\u2019élève. Un élément laissé en mélange n\u2019entre pas dans le score. ' +
       'Tout est enregistré automatiquement.</p>' +
-      '<p class="hint tri-type-hint">💡 Les tableaux multiples, la maquette et la barre « Enchaînement » ' +
-      'n\'existent que pour l\'exercice <strong>Associations</strong>. Pour y revenir (et retrouver vos ' +
-      'tableaux), choisissez « Associations » dans le sélecteur « Type d\'exercice » en tête de l\'espace ' +
-      'prof — vos deux exercices coexistent dans le même fichier, <strong>rien n\'est perdu</strong>.</p>' +
+      '<p class="hint tri-type-hint">💡 Ce tableau possède SON PROPRE tableau de bord : la barre ' +
+      '<strong>Score &amp; récompenses</strong> ci-dessous (mode de calcul, récompenses, écran de fin, message) ' +
+      'ne concerne QUE ce tableau de tri — chaque tableau de la séquence a ses réglages. La séquence ' +
+      'complète (associations + tri) se pilote depuis la barre <strong>Enchaînement</strong> en tête de ' +
+      'l\'espace prof — vos exercices coexistent dans le même fichier, <strong>rien n\'est perdu</strong>.</p>' +
       '<div class="tri-dispo" role="group" aria-label="Disposition de l\'exercice de tri (position de la zone de mélange)">' +
       '<span class="tri-dispo-label">Disposition :</span>' +
       [['top', 'Mélange au-dessus'], ['bottom', 'Mélange en dessous'],
@@ -271,6 +272,7 @@
           '" data-tri-layout="' + d[0] + '"' + (layout === d[0] ? ' aria-pressed="true"' : ' aria-pressed="false"') +
           '>' + d[1] + '</button>').join('') +
       '</div>' +
+      '<div id="tri-scorebar" aria-label="Score et récompenses de ce tableau de tri"></div>' +
       '</section>' +
       '<div class="tri-workspace tri-layout-' + layout + '">' +
       zoneHtml('tri-mix-teacher', 'data-tri-drop="mix"', 'Zone de mélange', mixHtml,
@@ -280,6 +282,12 @@
       '</div>' +
       '</div>' +
       '</div>';
+    /* Barre « Score & récompenses » du tableau de bord personnel du tri :
+       les mêmes réglages que pour les associations (mode, intensité des
+       récompenses, bulle de points, écran de fin, message), écrits dans
+       LA CONFIG DE CE TABLEAU (chaque tableau a la sienne). */
+    const sb = teacherRoot.querySelector('#tri-scorebar');
+    if (sb && App.maquette && App.maquette.renderScoreBar) App.maquette.renderScoreBar(sb);
   }
 
   function editTitle() {
@@ -461,6 +469,12 @@
 
   T.reset = function () {
     placement = {};
+    /* Recommencer : le tableau sort du score cumulé jusqu'à ce qu'il soit
+       à nouveau complété. */
+    if (App.student && App.student.clearTableResult) {
+      App.student.clearTableResult(App.state.tableIndex ? App.state.tableIndex() : 0);
+    }
+    if (App.student && App.student.dismissEndScreen) App.student.dismissEndScreen();
     /* Ordre de présentation AU HASARD (demande du prof : l'élève découvre
        les éléments mélangés dans la zone de mélange). */
     mixOrder = App.utils.shuffle
@@ -523,6 +537,10 @@
 
   function onSaveTri() {
     if (!allPlaced()) return;
+    /* Séquence consolidée : le fichier de résultats est UNIQUE et cumule
+       TOUS les tableaux (associations ET tri) — même chemin de sauvegarde
+       que l'exercice d'associations (App.student.saveResults). */
+    if (App.student && App.student.saveResults) { App.student.saveResults(); return; }
     const res = computeResults(placement);
     const input = prompt('Ton nom (nom + prénom) :', '');
     if (input === null) return;
@@ -662,9 +680,42 @@
     if (opts && opts.mode === 'student') {
       placement[String(id)] = binId || null;
       renderStudent();
+      studentPlacementChanged(id, binId);
     } else {
       setExpected(id, binId);
     }
+  }
+
+  /* ===== Consolidation du score (côté élève) =====
+     Chaque placement met à jour la contribution du tableau de TRI au
+     score cumulé de la séquence :
+     - un BON placement (l'élément est dans le bac attendu par le prof)
+       rapporte 1 point (barème du tri : 1 point par élément bien placé)
+       et déclenche la récompense visuelle choisie pour CE tableau (mode,
+       intensité, bulle de points) ;
+     - quand TOUS les éléments sont placés : le tableau est terminé — score
+       figé + écran de fin (cumul de toute la séquence, même chemin que
+       l'exercice d'associations) ;
+     - si l'élève reprend un élément (retour en mélange) : la ligne du
+       tableau sort du cumul et l'écran de fin s'efface. */
+  function studentPlacementChanged(id, binId) {
+    if (!App.student || !App.state.tableType) return;
+    const idx = App.state.tableIndex();
+    /* Récompense immédiate du bon placement (avant l'écran de fin). */
+    if (binId) {
+      const exp = expectedOf(id);
+      if (exp && String(binId) === String(exp)) {
+        const el = studentRoot &&
+          studentRoot.querySelector('.tri-item[data-tri-item="' + String(id).replace(/"/g, '\\"') + '"]');
+        if (el && App.student.placementReward) App.student.placementReward(el, 1);
+      }
+    }
+    if (allPlaced()) {
+      if (App.student.tableCompleted) App.student.tableCompleted();
+      return;
+    }
+    if (App.student.clearTableResult) App.student.clearTableResult(idx);
+    if (App.student.dismissEndScreen) App.student.dismissEndScreen();
   }
 
   /* Clic simple : prof = éditer l'élément ; élève = lire le contenu. */
@@ -702,11 +753,17 @@
     syncViews();
   };
 
+  /* Résultats COURANTS du tableau de tri (côté élève) : utilisé par la
+     consolidation du score (js/student.js) — 1 point par élément bien
+     placé, comptés uniquement si le prof a défini un bac attendu. */
+  T.currentResults = function () { return computeResults(placement); };
+
   /* ---- Exposition pour les tests ---- */
   T.__test = {
     computeResults,
     setExpected,
     dropItem,
+    dropStudent: (id, attr) => dropItem(id, attr, { mode: 'student' }),
     placement: () => placement,
     setPlacement: (id, binId) => { placement[String(id)] = binId || null; },
     renderTeacher,

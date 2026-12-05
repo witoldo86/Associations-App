@@ -2334,3 +2334,7 @@ body.student-mode #s-pools-zone .pool-col.is-expanded .item-image img{
 }
 .seq-add-btn:hover { background: #eff6ff; border-color: #93c5fd; }
 .seq-add-btn small { color: #64748b; font-size: .8rem; }
+
+/* ===== Tableau de bord personnel du tri : barre Score & récompenses ===== */
+#tri-scorebar { margin-top: .75rem; }
+#tri-scorebar .mq-scorebar { margin-bottom: 0; }

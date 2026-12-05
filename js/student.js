@@ -3,7 +3,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.student = 108;
+  window.App.__v.student = 109;
   const App = window.App;
   const S = (App.student = {});
   const esc = App.utils.escapeHtml;
@@ -601,6 +601,44 @@
       setTimeout(() => { if (s.parentNode) s.parentNode.removeChild(s); }, 1600);
     }
   }
+  /* Fin d'un tableau (associations OU tri) : figer le score du tableau,
+     salve de récompenses selon le mode choisi par le prof pour CE tableau,
+     puis écran de fin (score CUMULÉ de toute la séquence). Utilisée par
+     l'exercice d'associations (toutes les lignes complétées) et par
+     l'exercice de tri (tous les éléments placés). */
+  function tableCompleted() {
+    snapshotCurrentTable();
+    setTimeout(() => {
+      const mode = rewardsMode();
+      /* Récompenses désactivées : pas de feu d'artifice, MAIS l'écran
+         de fin s'affiche quand même — sinon l'élève ne peut jamais
+         passer au tableau suivant (bouton bloqué). */
+      if (mode !== 'off') {
+        let power = 1.5;                           // tableau terminé : grande salve
+        if (mode === 'progressive') {
+          const { total, max } = computeCurrentScore();
+          const ratio = max > 0 ? total / max : 0;
+          if (ratio <= 0) power = 0;               // tout faux : pas de célébration
+          else power = 0.6 + 0.9 * ratio;
+        }
+        if (power > 0) fxShow(window.innerWidth / 2, window.innerHeight / 2, power);
+      }
+      showEndScreen();
+    }, 550);
+  }
+  S.tableCompleted = tableCompleted;
+
+  /* Récompense d'un BON placement (exercice de tri) : petite salve sur
+     l'élément posé + bulle de points (« +1 pt ») si l'option est active.
+     Les réglages (mode, intensité, bulle) sont ceux du tableau de tri. */
+  S.placementReward = function (anchorEl, pts) {
+    const l = (cfg().layout) || {};
+    if (anchorEl && l.rewardsBubbles && typeof showScoreBubble === 'function') showScoreBubble(anchorEl, pts || 0);
+    if (!anchorEl || typeof anchorEl.getBoundingClientRect !== 'function') return;
+    const rect = anchorEl.getBoundingClientRect();
+    fxShow(rect.left + rect.width / 2, rect.top + rect.height / 2, 0.5);
+  };
+
   /* Écran de fin (option prof) : quand toutes les lignes sont complétées —
      score, étoiles (1 à 3 selon la réussite) et message personnalisé. */
   function showEndScreen(msgOverride) {
@@ -612,7 +650,7 @@
     const hasNext = App.state.tableCount && App.state.tableCount() > App.state.tableIndex() + 1;
     const endOff = !!(c.layout && c.layout.rewardsEnd === false) && msgOverride == null;
     if (endOff && !hasNext) return;
-    const snap = computeAnswers();
+    const snap = computeCurrentScore();
     const done = doneTables();
     const steps = stepQuestionScore();    // questions de transition : une seule fois
     /* Score CUMULÉ : tableaux déjà terminés + tableau courant + questions
@@ -733,6 +771,24 @@
     const el = document.getElementById('fx-end');
     if (el && el.parentNode) el.remove();
   };
+  /* ===== Consolidation du score multi-types (associations + tri) =====
+     L'exercice de tri enregistre LUI-MÊME le résultat de son tableau dans
+     la même liste que les tableaux d'associations : l'écran de fin et le
+     fichier de résultats cumulent ainsi toute la séquence. */
+  S.recordTableResult = function (entry) {
+    if (!entry || typeof entry.index !== 'number') return;
+    tableResults = tableResults.filter((t) => t.index !== entry.index);
+    tableResults.push(entry);
+  };
+  /* Retour en arrière dans le tri (élément reposé en mélange) : la ligne
+     du tableau sort du cumul, l'écran de fin s'efface. */
+  S.clearTableResult = function (index) {
+    tableResults = tableResults.filter((t) => t.index !== index);
+  };
+  S.currentTableScore = computeCurrentScore;   // exposé pour les tests
+  /* Sauvegarde consolidée (fichier de résultats unique, tous tableaux) :
+     utilisée aussi par le bouton « Enregistrer mes réponses » du tri. */
+  S.saveResults = onSave;
   /* Mode de récompense choisi par le prof : 'off' | 'on' | 'progressive'.
      (Compatibilité : ancien layout.rewards true/false.) */
   function rewardsMode() {
@@ -976,24 +1032,7 @@
            clic sur « Tableau suivant ») : le fichier de résultats contient
            ainsi toujours le détail des tableaux précédents, même si l'élève
            passe par un chemin inattendu. */
-        snapshotCurrentTable();
-        setTimeout(() => {
-          const mode = rewardsMode();
-          /* Récompenses désactivées : pas de feu d'artifice, MAIS l'écran
-             de fin s'affiche quand même — sinon l'élève ne peut jamais
-             passer au tableau suivant (bouton bloqué). */
-          if (mode !== 'off') {
-            let power = 1.5;                           // toutes les lignes : grande salve
-            if (mode === 'progressive') {
-              const { total, max } = computeAnswers();
-              const ratio = max > 0 ? total / max : 0;
-              if (ratio <= 0) power = 0;               // tout faux : pas de célébration
-              else power = 0.6 + 0.9 * ratio;
-            }
-            if (power > 0) fxShow(window.innerWidth / 2, window.innerHeight / 2, power);
-          }
-          showEndScreen();
-        }, 550);
+        tableCompleted();
       }
     }
     completedPrev = completedNow;
@@ -2102,11 +2141,36 @@ function refreshDropDisplay(moduleId, rowIndex, previousRow) {
     return 'Ligne ' + (idx + 1);
   }
 
+  /* Score du TABLEAU COURANT, quel que soit son type : associations
+     (barème du prof sur les lignes du plateau) ou TRI (1 point par
+     élément bien placé dans son bac). Consolidation du score cumulé
+     sur une séquence mélangeant les deux types. */
+  function computeCurrentScore() {
+    if (App.state.tableType && App.state.tableType(App.state.tableIndex()) === 'tri') {
+      const r = (App.tri && App.tri.currentResults) ? App.tri.currentResults() : { answers: [], total: 0, max: 0 };
+      return { answers: [], questionItems: [], total: r.total || 0, max: r.max || 0, tri: true, triRes: r };
+    }
+    return computeAnswers();
+  }
+
   /* Fige le score du tableau courant dans tableResults (une entrée par
      tableau, remplacée si l'élève refait le tableau). */
   function snapshotCurrentTable() {
     if (!App.state.tableCount || App.state.tableCount() <= 1) return;
     const idx = App.state.tableIndex();
+    /* Tableau de TRI : 1 point par élément bien placé dans son bac. */
+    if (App.state.tableType && App.state.tableType(idx) === 'tri') {
+      const res = (App.tri && App.tri.currentResults) ? App.tri.currentResults() : { answers: [], total: 0, max: 0 };
+      tableResults = tableResults.filter((t) => t.index !== idx);
+      tableResults.push({
+        index: idx,
+        type: 'tri',
+        title: (App.state.tableTitle ? App.state.tableTitle(idx) : ('Tableau ' + (idx + 1))),
+        score: { total: res.total, max: res.max },
+        triAnswers: res.answers || []
+      });
+      return;
+    }
     const snap = computeAnswers();
     const mods = assocMods();
     const rows = App.state.rows();
@@ -2286,10 +2350,15 @@ function refreshDropDisplay(moduleId, rowIndex, previousRow) {
   }
 
   function onSave() {
-    if ($('#s-save').disabled) return;
-    const snap = computeAnswers();
-    const answers = snap.answers;
-    const questionItems = snap.questionItems;
+    /* Le garde-fou du bouton ne concerne QUE la vue associations : depuis
+       le tri (sauvegarde consolidée), le bouton « Enregistrer mes réponses »
+       du tri a déjà vérifié que tout est placé. */
+    const isTri = App.state.tableType && App.state.tableType(App.state.tableIndex()) === 'tri';
+    const saveBtn = $('#s-save');
+    if (!isTri && saveBtn && saveBtn.disabled) return;
+    const snap = computeCurrentScore();
+    const answers = snap.answers || [];
+    const questionItems = snap.questionItems || [];
     const steps = stepQuestionScore();    // questions de transition : une seule fois
     /* Fichier de résultats : score CUMULÉ des tableaux de l'enchaînement
        et détail par tableau (le prof voit tous les exercices). */
@@ -2313,9 +2382,20 @@ function refreshDropDisplay(moduleId, rowIndex, previousRow) {
       /* Détail des questions : points par question, réponse donnée ou non
          (réponse en clair pour les champs libres, textes cochés sinon). */
       questionAnswers: questionItems.concat(steps.items),
-      /* Enchaînement : détail par tableau (titre, score, réponses). */
+      /* Enchaînement : détail par tableau (titre, score, réponses —
+         y compris les tableaux de TRI : type 'tri' + triAnswers). */
       tables: multi ? tableResults.slice().sort((a, b) => a.index - b.index) : undefined
     };
+    /* Tableau de TRI courant : détail élément/bac attendu/bac de l'élève
+       (compatibilité avec le lecteur de résultats de l'atelier de tri). */
+    if (snap.tri && snap.triRes) {
+      payload.docType = 'tri';
+      payload.tri = {
+        title: (App.state.tri() && App.state.tri().title) || '',
+        bins: ((App.state.tri() && App.state.tri().bins) || []).map((b) => ({ id: b.id, label: b.label })),
+        answers: snap.triRes.answers || []
+      };
+    }
 
     const safeName = name.replace(/[^a-z0-9_\-]/gi, '_').toLowerCase() || 'anonyme';
     const stamp = payload.savedAt.replace(/[:.]/g, '-').slice(0, 19);

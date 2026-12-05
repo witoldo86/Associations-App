@@ -6,7 +6,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.maquette = 108;
+  window.App.__v.maquette = 109;
   const App = (window.App = window.App || {});
   const M = (App.maquette = {});
   const T = App.theme;
@@ -213,8 +213,8 @@
       </div>`;
   }
 
-  function bindScoreBar() {
-    const bar = root.querySelector('#mq-scorebar');
+  function bindScoreBar(rootEl) {
+    const bar = (rootEl || root).querySelector('#mq-scorebar');
     if (!bar) return;
     const write = (fn) => {
       const c2 = JSON.parse(JSON.stringify(App.state.config()));
@@ -257,12 +257,13 @@
 
   /* Rafraîchit la barre quand la config change ailleurs (import, fenêtre
      de grille…) — sans écraser la saisie en cours. */
-  function syncScoreBar() {
+  function syncScoreBar(rootEl) {
     const c = App.state.config();
     const sc = c.scoring || {};
     const l = c.layout || {};
+    const bar2 = (rootEl || root).querySelector('#mq-scorebar');
     const set = (id, v) => {
-      const el = root.querySelector('#' + id);
+      const el = bar2 && bar2.querySelector('#' + id);
       if (el && el.value !== String(v) && document.activeElement !== el) el.value = String(v);
     };
     set('mq-score-mode', sc.mode || 'all-or-nothing');
@@ -273,10 +274,10 @@
     set('mq-rewards-fx', ['fireworks','confetti','stars','nature','museum'].indexOf(l.rewardsFx) !== -1 ? l.rewardsFx : 'fireworks');
     set('mq-rewards-end', l.rewardsEnd === false ? 'off' : 'on');
     set('mq-rewards-boost', Math.max(0, Math.min(3, Number(l.rewardsBoost) || 0)));
-    const boostLab = root.querySelector('#mq-rewards-boost-val');
+    const boostLab = (rootEl || root).querySelector('#mq-rewards-boost-val');
     if (boostLab) boostLab.textContent = ['Normale', 'Forte', 'Très forte', 'Énorme'][Math.max(0, Math.min(3, Number(l.rewardsBoost) || 0))];
     set('mq-rewards-bubbles', l.rewardsBubbles ? 'on' : 'off');
-    const msg = root.querySelector('#mq-rewards-msg');
+    const msg = (rootEl || root).querySelector('#mq-rewards-msg');
     if (msg && document.activeElement !== msg) msg.value = l.rewardsMessage || '';
   }
 
@@ -1311,4 +1312,16 @@
   }
 
   M.draft = () => draft;
+
+  /* Montage autonome de la barre « Score & récompenses » — tableau de bord
+     personnel d'un tableau de TRI (qui n'a pas de maquette) : rendu,
+     branchement et synchronisation sur le conteneur donné. Les réglages
+     sont lus/écrits dans la config du tableau COURANT (chaque tableau,
+     assoc ou tri, possède sa propre config). */
+  M.renderScoreBar = function (container) {
+    if (!container) return;
+    container.innerHTML = scoreBarHtml();
+    bindScoreBar(container);
+    syncScoreBar(container);
+  };
 })();

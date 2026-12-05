@@ -3,7 +3,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.teacher = 108;
+  window.App.__v.teacher = 109;
   const App = window.App;
   const T = (App.teacher = {});
   const esc = App.utils.escapeHtml;
@@ -3385,6 +3385,25 @@ function applyRteLineHeight(editor, lineHeightVal) {
        pour les autres, le nom court de la ligne (figé à la sauvegarde de l'élève). */
     function tableBlocks(r) {
       return '<div class="result-tables">' + r.tables.map((tb) => {
+        /* Tableau de TRI de la séquence : élément / bac attendu / bac de
+           l'élève (1 point par élément bien placé). */
+        if (tb.type === 'tri') {
+          const triRows = (tb.triAnswers || []).map((a) =>
+            '<tr class="' + (a.ok ? 'row-ok' : (a.counted ? 'row-ko' : '')) + '">' +
+            '<td>' + esc(a.label || '—') + '</td>' +
+            '<td>' + esc(a.expected || '—') + '</td>' +
+            '<td>' + esc(a.chosen || '—') + '</td>' +
+            '<td>' + (a.counted ? (a.ok ? '✓' : '✗') : '—') + '</td></tr>').join('');
+          return '<div class="result-table-block">' +
+            '<div class="result-head"><strong>' + esc(tb.title || ('Tableau ' + ((tb.index || 0) + 1))) + '</strong>' +
+            '<span class="result-score">Score : ' + ((tb.score && tb.score.total != null) ? tb.score.total : '—') + ' / ' +
+            ((tb.score && tb.score.max != null) ? tb.score.max : '—') + '</span></div>' +
+            '<p class="hint">Exercice de tri — 1 point par élément bien placé</p>' +
+            '<table class="result-table"><thead><tr><th>Élément</th><th>Bac attendu</th>' +
+            '<th>Bac de l\'élève</th><th></th></tr></thead><tbody>' +
+            (triRows || '<tr><td colspan="4">—</td></tr>') +
+            '</tbody></table></div>';
+        }
         const tmods = tb.modules || [];
         const rowName = {};
         (tb.rows || []).forEach((rw) => { rowName[String(rw.id)] = rw.name || rw.id; });
@@ -3424,8 +3443,13 @@ function applyRteLineHeight(editor, lineHeightVal) {
        les réponses du TRI (docType: 'tri') ont leur propre tableau
        (élément / bac attendu / bac de l'élève), les associations gardent
        l'affichage historique. */
-    const triResults = results.filter((r) => r && r.docType === 'tri' && r.tri);
-    const assocResults = results.filter((r) => !r || !(r.docType === 'tri' && r.tri));
+    /* Les fichiers de sÉQUENCE consolidée (associations + tri) montrent le
+       tri DANS le détail par tableau (tableBlocks) : la carte dédiée au tri
+       ne sert que pour les fichiers du SEUL atelier de tri (sans tables). */
+    const isPureTri = (r) => r && r.docType === 'tri' && r.tri &&
+      !(Array.isArray(r.tables) && r.tables.length);
+    const triResults = results.filter(isPureTri);
+    const assocResults = results.filter((r) => !r || !isPureTri(r));
     function triCard(r) {
       const t = r.tri || {};
       const date = esc((r.student && (r.student.name || r.student.date)) || '—');
