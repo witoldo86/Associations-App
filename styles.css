@@ -2246,12 +2246,20 @@ body.student-mode #s-pools-zone .pool-col.is-expanded .item-image img{
 /* Côté élève : pas de bouton de suppression, consigne lisible. */
 .tri-student-view .tri-item-del{ display:none !important; }
 .tri-student-title{ font-size:var(--title-size,1.05rem); }
-/* Espace de travail centré dans la fenêtre (mélange + bacs ne sont plus
-   collés à gauche) ; les éléments du mélange sont centrés aussi. */
-.tri-student-workspace{ flex-wrap:wrap; max-width:1200px; width:100%; margin:0 auto; }
+/* Espace de travail élève : OCCUPE TOUT L'ESPACE DISPONIBLE (plus de
+   plafond à 1200 px) ; les éléments du mélange sont centrés aussi. */
+.tri-student-workspace{ flex-wrap:wrap; width:100%; }
 .tri-student-view .tri-zone .tri-items{ justify-content:center; }
 .tri-student-workspace .tri-zone{ flex:1 1 260px; }
 .tri-student-workspace .tri-bins{ flex:2 1 320px; }
+/* Le conteneur du rendu tri se rétractait à la largeur de son contenu
+   (enfant d'une rangée flex) : le centrage était sans effet. Il remplit
+   désormais toute la largeur, et l'espace de travail prend aussi la
+   hauteur disponible (les éléments défilent dans les zones). */
+.tri-view{ flex:1 1 0; min-width:0; min-height:0; display:flex; flex-direction:column; }
+.tri-view > .student{ flex:1 1 0; width:100%; min-height:0; }
+.tri-student-view .tri-workspace{ flex:1 1 auto; min-height:0; }
+.tri-student-view .tri-zone, .tri-student-view .tri-bin{ min-height:0; }
 
 /* Bouton ▶ Tester de la barre « Enchaînement » : essayer le tableau
    sélectionné dans la vue élève. */
@@ -2262,20 +2270,23 @@ body.student-mode #s-pools-zone .pool-col.is-expanded .item-image img{
    reste disponible sur tous les tableaux. */
 .mq-tables-pinned{ margin-bottom:.6rem; }
 
-/* Exercice de TRI : les bacs sont centrés dans l'espace de travail
-   (profil et élève), avec une largeur lisible quel que soit leur nombre. */
-.tri-bins{
-  grid-template-columns:repeat(var(--tri-cols,2),minmax(min(100%,220px),340px));
-  justify-content:center;
+/* Côté élève : les bacs SE PARTAGENT toute la largeur disponible
+   (largeur mini 240 px par bac, repli en plusieurs rangées si nécessaire)
+   — plus de bacs étroits figés à 340 px. */
+.tri-student-workspace .tri-bins{
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));
+  width:100%;
 }
 
 /* ===== Apparence du tri (fond, contour, type de trait) =====
    Barre générale de l'atelier + réglage par bac (bouton 🎨). */
-/* Barre « Apparence » du tri : TIENT SUR UNE LIGNE (plus le pilule ovale
-   qui se repliait) — panneau rectangulaire, champs compacts, défilement
-   horizontal si la fenêtre est étroite. */
-.tri-stylebar{ align-items:center; flex-wrap:nowrap; width:auto; max-width:100%;
-  overflow-x:auto; border-radius:10px; padding:.3rem .5rem; gap:.4rem; }
+/* Barre « Apparence » du tri : PLUS DE PILULE ARRONDIE — la barre est
+   posée directement sur la page (fond transparent, sans bordure) et les
+   intitulés complets reviennent ; la barre se replie proprement en
+   plusieurs lignes si la fenêtre est étroite. */
+.tri-stylebar{ align-items:center; flex-wrap:wrap; width:100%;
+  background:transparent; border:none; border-radius:0; padding:.15rem 0;
+  overflow-x:visible; gap:.4rem; }
 .tri-stylebar .tri-style-field{ white-space:nowrap; flex:0 0 auto; }
 .tri-stylebar .tri-dispo-label{ white-space:nowrap; padding:0 .2rem; }
 .tri-stylebar .tri-style-hint{ white-space:nowrap; flex:0 0 auto; }

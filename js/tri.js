@@ -18,7 +18,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.tri = 112;
+  window.App.__v.tri = 113;
   const App = window.App;
   const esc = App.utils.escapeHtml;
 
@@ -364,11 +364,11 @@
     App.state.persist();
   }
 
-  /* Types de trait du contour : libellés COURTS pour que la barre
-     « Apparence » tienne sur une seule ligne. */
+  /* Types de trait du contour : intitulés COMPLETS (le conteneur arrondi
+     de la barre « Apparence » a été retiré, plus besoin de rogner). */
   function traitOptions(cur) {
-    return [['', 'Défaut'], ['dashed', 'Pointillés'],
-            ['solid', 'Plein'], ['double', 'Double']]
+    return [['', 'Pointillés (défaut)'], ['dashed', 'Pointillés'],
+            ['solid', 'Plein (trait continu)'], ['double', 'Double']]
       .map((o) => '<option value="' + o[0] + '"' + ((cur || '') === o[0] ? ' selected' : '') +
         '>' + esc(o[1]) + '</option>').join('');
   }
