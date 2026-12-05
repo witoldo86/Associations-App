@@ -3,7 +3,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.teacher = 113;
+  window.App.__v.teacher = 114;
   const App = window.App;
   const T = (App.teacher = {});
   const esc = App.utils.escapeHtml;

@@ -18,7 +18,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.tri = 113;
+  window.App.__v.tri = 114;
   const App = window.App;
   const esc = App.utils.escapeHtml;
 
@@ -297,6 +297,7 @@
       'ne concerne QUE ce tableau de tri — chaque tableau de la séquence a ses réglages. La séquence ' +
       'complète (associations + tri) se pilote depuis la barre <strong>Enchaînement</strong> en tête de ' +
       'l\'espace prof — vos exercices coexistent dans le même fichier, <strong>rien n\'est perdu</strong>.</p>' +
+      '<div id="tri-scorebar" aria-label="Score et récompenses de ce tableau de tri"></div>' +
       '<div class="tri-dispo" role="group" aria-label="Disposition de l\'exercice de tri (position de la zone de mélange)">' +
       '<span class="tri-dispo-label">Disposition :</span>' +
       [['top', 'Mélange au-dessus'], ['bottom', 'Mélange en dessous'],
@@ -320,7 +321,6 @@
       '<select data-tri-style="mixBorderS" title="Type de trait du contour de la zone de mélange">' + traitOptions(t.mixBorderS) + '</select>' +
       '<span class="tri-style-hint" title="Réglage fin, bac par bac : fond et contour propres">🎨 = réglage par bac</span>' +
       '</div>' +
-      '<div id="tri-scorebar" aria-label="Score et récompenses de ce tableau de tri"></div>' +
       '</section>' +
       '<div class="tri-workspace tri-layout-' + layout + '">' +
       zoneHtml('tri-mix-teacher', 'data-tri-drop="mix"', 'Zone de mélange', mixHtml,
@@ -332,11 +332,11 @@
       '</div>' +
       '</div>';
     /* Barre « Score & récompenses » du tableau de bord personnel du tri :
-       les mêmes réglages que pour les associations (mode, intensité des
-       récompenses, bulle de points, écran de fin, message), écrits dans
-       LA CONFIG DE CE TABLEAU (chaque tableau a la sienne). */
+       variante TRI (le barème du classement est fixe : 1 point par élément
+       bien classé — pas de menu "ligne entière") ; les réglages sont écrits
+       dans LA CONFIG DE CE TABLEAU (chaque tableau a la sienne). */
     const sb = teacherRoot.querySelector('#tri-scorebar');
-    if (sb && App.maquette && App.maquette.renderScoreBar) App.maquette.renderScoreBar(sb);
+    if (sb && App.maquette && App.maquette.renderScoreBar) App.maquette.renderScoreBar(sb, { tri: true });
     /* Barre « Apparence » : réglage général fond/contour/trait du mélange
        et des bacs (la maquette reflète ce que verra l'élève). */
     bindStyleBar(teacherRoot);

@@ -6,7 +6,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.maquette = 113;
+  window.App.__v.maquette = 114;
   const App = (window.App = window.App || {});
   const M = (App.maquette = {});
   const T = App.theme;
@@ -157,7 +157,12 @@
       '<option value="' + k + '"' + (cur === k ? ' selected' : '') + '>' + lbl + '</option>').join('');
   }
 
-  function scoreBarHtml() {
+  /* Variante TRI (tri = true) : le barème du tri est FIXE (1 point par
+     élément correctement classé dans son bac) — le menu de mode des
+     associations ("ligne entière", paires…) n'a pas de sens ici : il est
+     remplacé par un libellé clair, et le menu "Questions" (propre aux
+     associations) disparaît. */
+  function scoreBarHtml(tri) {
     const c = App.state.config();
     const sc = c.scoring || {};
     const l = c.layout || {};
@@ -167,25 +172,35 @@
     const fx = ['fireworks','confetti','stars','nature','museum'].indexOf(l.rewardsFx) !== -1 ? l.rewardsFx : 'fireworks';
     const boost = Math.max(0, Math.min(3, Number(l.rewardsBoost) || 0));
     const boostLabels = ['Normale', 'Forte', 'Très forte', 'Énorme'];
-    return `
-      <div class="mq-stylebar mq-scorebar" id="mq-scorebar">
-        <span class="mq-stylebar-title">Score &amp; récompenses</span>
-        <div class="field"><label for="mq-score-mode">Associations</label>
+    const modeField = tri
+      ? `<div class="field"><label>Classement</label>
+          <span class="hint">1 point par élément classé dans la bonne catégorie</span></div>`
+      : `<div class="field"><label for="mq-score-mode">Associations</label>
           <select id="mq-score-mode">
             <option value="all-or-nothing"${sc.mode==='all-or-nothing'?' selected':''}>Ligne entière juste = 1 point</option>
             <option value="pairs"${sc.mode==='pairs'?' selected':''}>1 point par paire correcte (à partir de 2 étiquettes justes)</option>
             <option value="weighted"${sc.mode==='weighted'?' selected':''}>Pondéré par module</option>
-          </select></div>
-        <div class="field"><label for="mq-score-questions">Questions</label>
+          </select></div>`;
+    const questionsField = tri ? '' : `<div class="field"><label for="mq-score-questions">Questions</label>
           <select id="mq-score-questions">
             <option value="points"${qMode==='points'?' selected':''}>Barème du prof — points par question</option>
             <option value="one"${qMode==='one'?' selected':''}>1 point par question juste</option>
             <option value="off"${qMode==='off'?' selected':''}>Ne pas compter dans le score</option>
-          </select></div>
+          </select></div>`;
+    const rewardsOnLabel = tri ? 'À chaque élément bien classé' : 'À chaque ligne complétée';
+    const note = tri
+      ? `<span class="hint mq-scorebar-note">Vaut pour CE tableau de tri — le barème du classement est fixe : 1 point par élément bien classé.</span>`
+      : `<span class="hint mq-scorebar-note">Vaut pour tout l'exercice — sauf récompense
+          particulière choisie dans l'onglet « Questions » d'un module.</span>`;
+    return `
+      <div class="mq-stylebar mq-scorebar" id="mq-scorebar">
+        <span class="mq-stylebar-title">Score &amp; récompenses</span>
+        ${modeField}
+        ${questionsField}
         <div class="field"><label for="mq-rewards">Récompenses</label>
           <select id="mq-rewards">
             <option value="off"${rMode==='off'?' selected':''}>Aucune</option>
-            <option value="on"${rMode==='on'?' selected':''}>À chaque ligne complétée</option>
+            <option value="on"${rMode==='on'?' selected':''}>${rewardsOnLabel}</option>
             <option value="progressive"${rMode==='progressive'?' selected':''}>Selon la réussite (intensité)</option>
           </select></div>
         <div class="field"><label for="mq-rewards-fx">Forme</label>
@@ -212,8 +227,7 @@
                  placeholder="Bravo, tu as tout trouvé !"></div>
         <button type="button" class="btn small" id="mq-rewards-try"
                 title="Déclenche tout de suite ce pack pour le voir">Tester</button>
-        <span class="hint mq-scorebar-note">Vaut pour tout l'exercice — sauf récompense
-          particulière choisie dans l'onglet « Questions » d'un module.</span>
+        ${note}
       </div>`;
   }
 
@@ -1329,9 +1343,9 @@
      branchement et synchronisation sur le conteneur donné. Les réglages
      sont lus/écrits dans la config du tableau COURANT (chaque tableau,
      assoc ou tri, possède sa propre config). */
-  M.renderScoreBar = function (container) {
+  M.renderScoreBar = function (container, opts) {
     if (!container) return;
-    container.innerHTML = scoreBarHtml();
+    container.innerHTML = scoreBarHtml(!!(opts && opts.tri));
     bindScoreBar(container);
     syncScoreBar(container);
   };
