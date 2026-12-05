@@ -3,7 +3,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.student = 121;
+  window.App.__v.student = 122;
   const App = window.App;
   const S = (App.student = {});
   const esc = App.utils.escapeHtml;
@@ -784,25 +784,32 @@
     return body + rich;
   }
   /* =========================================================
-     JEU DANS UNE TRANSITION (étape « Page web »).
-     Le jeu hébergé (ex. games/laicite-breaker.html, fourni avec
-     l'application) envoie son score final en postMessage à la fin de la
-     partie. Score compté dans le cumul : 30 % du score du jeu, arrondi au
+     JEU DANS UNE TRANSITION (étape « Page web ») — PROTOCOLE GÉNÉRIQUE.
+     N'importe quel jeu hébergé dans une étape « Page web » peut rapporter
+     des points : il lui suffit d'envoyer, à la fin d'une partie, un
+     message postMessage à la page parente :
+         { type: 'jeu:score', score: <score final>, game: '<nom>' }
+     (le champ « game » est facultatif — simple étiquette pour le fichier
+     de résultats ; le jeu fourni games/laicite-breaker.html l'utilise).
+     L'ancien type « laicite-breaker:score » reste accepté (compatibilité).
+     Score compté dans le cumul : 30 % du score du jeu, arrondi au
      point supérieur (coefficient FIXE, pas de maximum). Si l'élève rejoue,
      c'est le MEILLEUR score obtenu qui est conservé.
      ========================================================= */
   const GAME_COEF = 0.3;
   const gamePts = (score) => Math.ceil(Math.max(0, Number(score) || 0) * GAME_COEF);
+  const GAME_MSG_TYPES = ['jeu:score', 'laicite-breaker:score'];   // générique + compat
   let gameFrame = null;     // iframe de l'étape-jeu actuellement affichée
 
   function onGameMessage(ev) {
     if (!gameFrame || !ev || ev.source !== gameFrame.win) return;
     const d = ev.data;
-    if (!d || d.type !== 'laicite-breaker:score') return;
+    if (!d || GAME_MSG_TYPES.indexOf(d.type) === -1) return;
     const score = Math.max(0, Number(d.score) || 0);
     const prev = stepGames[gameFrame.id];
     if (!prev || score > prev.score) {
-      stepGames[gameFrame.id] = { score: score, pts: gamePts(score), at: Date.now() };
+      stepGames[gameFrame.id] = { score: score, pts: gamePts(score), at: Date.now(),
+        game: (d && typeof d.game === 'string') ? d.game : '' };
     }
     updateGameScoreLine();
   }
@@ -833,7 +840,8 @@
         if (!g) return;                          // pas de partie jouée : rien
         total += g.pts;
         items.push({ moduleId: 'gm_' + st.id, label: 'Jeu — ' + (st.label || 'étape'),
-                     results: [], points: g.pts, maxPoints: 0, gameScore: g.score });
+                     results: [], points: g.pts, maxPoints: 0, gameScore: g.score,
+                     game: g.game || '' });
       });
     });
     return { items, total, max: 0 };

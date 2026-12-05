@@ -473,13 +473,16 @@
   function gameOver() {
     const score = Math.ceil(game.points / 10);
     /* Pont vers l'application hôte (séquence d'exercices) : à la fin de la
-       partie, le score final est transmis à la page parente (postMessage).
-       C'est l'application qui le convertit en points de séquence (30 % du
+       partie, le score final est transmis à la page parente (postMessage)
+       avec la convention GÉNÉRIQUE « jeu:score » (comprise par
+       l'application pour n'importe quel jeu compatible). C'est
+       l'application qui le convertit en points de séquence (30 % du
        score, arrondis au point supérieur). Silencieux hors iframe. */
     try {
       if (window.parent && window.parent !== window) {
         window.parent.postMessage({
-          type: 'laicite-breaker:score',
+          type: 'jeu:score',
+          game: 'laicite-breaker',
           score: score,
           points: game.points,
           destroyed: game.destroyed,

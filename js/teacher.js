@@ -3,7 +3,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.teacher = 121;
+  window.App.__v.teacher = 122;
   const App = window.App;
   const T = (App.teacher = {});
   const esc = App.utils.escapeHtml;
@@ -875,10 +875,12 @@
         '<p class="hint">Ces écrans s\'affichent enchaînés entre les deux tableaux, après l\'écran de fin ' +
         'du tableau « ' + from + ' ». Une étape peut porter des questions — elles comptent dans le score. ' +
         'L\'étape « Page web » affiche un site ou un jeu HTML (fichier .html) dans un cadre intégré.</p>' +
-        '<p class="hint">🎮 Jeu fourni : « Laïcité Breaker » (games/laicite-breaker.html). Choisi en étape ' +
-        '« Page web », son score final entre automatiquement dans le score cumulé : <strong>30 % du score ' +
-        'du jeu, arrondis au point supérieur</strong> (coefficient fixe). Si l\'élève rejoue, le meilleur ' +
-        'score obtenu est conservé.</p>'
+        '<p class="hint">🎮 Jeux : n\'importe quel jeu compatible peut rapporter des points en étape ' +
+        '« Page web » — il doit envoyer à la fin d\'une partie le message ' +
+        '<code>{ type: \'jeu:score\', score: &lt;score final&gt; }</code> à la page parente. Son score ' +
+        'entre alors automatiquement dans le score cumulé : <strong>30 % du score du jeu, arrondis au ' +
+        'point supérieur</strong> (coefficient fixe). Si l\'élève rejoue, le meilleur score obtenu est ' +
+        'conservé. Jeu fourni en exemple : « Laïcité Breaker » (games/laicite-breaker.html).</p>'
     });
     const list = document.getElementById('tr-steps');
     if (list) list.addEventListener('click', (e) => {
