@@ -3,7 +3,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.teacher = 107;
+  window.App.__v.teacher = 108;
   const App = window.App;
   const T = (App.teacher = {});
   const esc = App.utils.escapeHtml;
@@ -981,14 +981,17 @@
     /* Deuxième type d'exercice (TRI) : le sélecteur en tête d'espace prof
        et la vue dédiée (masquée tant que le type est « associations »). */
     if (App.tri) {
-      App.tri.bindTypebar(root);
       App.tri.mountTeacher(root);
     }
   };
 
   function tpl() {
     return `
-    ${App.tri ? App.tri.typebarHtml() : ''}
+    /* Tableau de bord de la séquence : frère du cadre .teacher (PAS dedans)
+       pour rester visible quelle que soit la nature du tableau courant
+       (associations OU tri — la vue tri masque .teacher mais pas ce bloc).
+       Rempli par la maquette (renderPreview). */
+    <div id="seq-bar" class="seq-bar" aria-label="Tableau de bord de la séquence de tableaux"></div>
     <div class="teacher">
       <section class="panel" id="maquette-panel"></section>
       ${panelConfig()}

@@ -3,7 +3,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.state = 107;
+  window.App.__v.state = 108;
   const App = window.App;
 
   App.state = {
@@ -48,11 +48,10 @@
     },
 
     _normalize() {
-      /* Type d'exercice (PORTÉE GLOBALE, choix du prof) : tout le document
-         est soit une activité d'associations, soit une activité de tri.
-         Les données des DEUX types coexistent dans le fichier : changer de
-         type ne détruit rien, on bascule simplement de vue. */
-      if (this.data.docType !== 'tri') this.data.docType = 'assoc';
+      /* Séquence multi-types : chaque tableau porte son type (migration
+         idempotente dans _ensureTables) ; data.docType n'est plus qu'un
+         miroir du type du tableau courant. */
+      this._ensureTables();
       this._normalizeTri();
 
       const cfg = this.data.config;
@@ -256,24 +255,31 @@
       });
     },
 
-    docType() { return this.data.docType === 'tri' ? 'tri' : 'assoc'; },
+    docType() { this._ensureTables(); return this.data.docType === 'tri' ? 'tri' : 'assoc'; },
+    /* Navigation entre types : aller au premier tableau du type demandé.
+       S'il n'existe pas et qu'on demande le tri, le créer — équivalent au
+       choix « Tri » du menu « ＋ Tableau ». (Le type d'un tableau EXISTANT
+       ne change jamais : il est fixé à sa création.) */
     setDocType(t) {
-      this.data.docType = (t === 'tri') ? 'tri' : 'assoc';
-      this._touch();
-      this.persist();
+      this._ensureTables();
+      const wantTri = (t === 'tri');
+      const idx = this.data.tables.findIndex((x) => !!x && (x.type === 'tri') === wantTri);
+      if (idx >= 0) { if (idx !== this.tableIndex()) this.switchTable(idx); return idx; }
+      if (wantTri) { this.addTable(false, 'tri'); return this.tableIndex(); }
+      return -1;
     },
     tri() { this._normalizeTri(); return this.data.tri; },
     /* Thème actif selon le type d'exercice (le tri a son propre réglage,
        valeurs par défaut tant que le prof ne l'a pas personnalisé). */
     activeTheme() {
       const d = this.data;
-      if (d.docType === 'tri') return (d.tri && d.tri.theme) || {};
+      if (this.docType() === 'tri') return (d.tri && d.tri.theme) || {};
       return (d.config && d.config.theme) || {};
     },
     /* Titre affiché dans la barre supérieure de l'application. */
     activeTitle() {
       const d = this.data;
-      if (d.docType === 'tri') return (d.tri && d.tri.title) || '';
+      if (this.docType() === 'tri') return (d.tri && d.tri.title) || '';
       return (d.config && d.config.title) || '';
     },
 
@@ -305,15 +311,18 @@
       this.emit();
       return res.ok;
     },
-    /* --- Enchaînements de tableaux -------------------------------------
-       data.tables = [{config, rows}, …] ; data.tableIndex = tableau courant ;
-       data.transitions = [ [étapes], … ] — transitions[b] = écrans entre le
-       tableau b et le tableau b+1. MIROIR : data.config / data.rows restent
-       LE tableau courant — tous les lecteurs existants restent inchangés. */
+    /* --- Séquence de tableaux (tableau de bord « Enchaînement ») -------
+       data.tables = [{type:'assoc', config, rows} | {type:'tri', tri, config, rows}, …] ;
+       data.tableIndex = tableau courant ; data.transitions = [ [étapes], … ] —
+       transitions[b] = écrans entre le tableau b et le tableau b+1.
+       CHAQUE TABLEAU PORTE SON TYPE (associations OU tri) : la séquence peut
+       mélanger les types. MIROIRS : data.config / data.rows restent LE
+       tableau courant, data.tri est l'objet tri du tableau tri courant
+       (référence partagée) — tous les lecteurs existants restent inchangés. */
     _ensureTables() {
       const d = this.data;
       if (!Array.isArray(d.tables) || !d.tables.length) {
-        d.tables = [{ config: d.config, rows: d.rows }];
+        d.tables = [{ type: 'assoc', config: d.config, rows: d.rows }];
         d.tableIndex = 0;
       }
       if (!Array.isArray(d.transitions)) d.transitions = [];
@@ -321,6 +330,39 @@
       d.tableIndex = Math.max(0, Math.min(Math.floor(Number(d.tableIndex)) || 0, n - 1));
       while (d.transitions.length < n - 1) d.transitions.push([]);
       if (d.transitions.length > n - 1) d.transitions.length = n - 1;
+      /* Migration idempotente vers la séquence multi-types : tableaux non
+         typés → « assoc » ; l'ancien tri GLOBAL (data.tri, portée globale
+         « Option A ») devient UN tableau de type « tri » ajouté à la fin
+         de la séquence (uniquement s'il n'est pas vide). Rien n'est perdu,
+         aucune duplication (le test « il existe déjà un tableau tri »
+         garantit l'unicité). */
+      d.tables.forEach((t) => {
+        if (!t || typeof t !== 'object') return;
+        if (t.type !== 'tri' && t.type !== 'assoc') t.type = 'assoc';
+        if (t.type === 'tri' && (!t.tri || typeof t.tri !== 'object')) {
+          t.tri = App.schema.defaultTri();
+        }
+        if (!t.config) t.config = App.schema.defaultConfig();
+        if (!Array.isArray(t.rows)) t.rows = [];
+      });
+      const hasTri = d.tables.some((t) => t && t.type === 'tri');
+      const g = d.tri;
+      const gNonEmpty = !!(g && typeof g === 'object' &&
+        ((Array.isArray(g.items) && g.items.length) || (Array.isArray(g.bins) && g.bins.length)));
+      if (!hasTri && gNonEmpty) {
+        d.tables.push({ type: 'tri', tri: g, config: App.schema.defaultConfig(), rows: [] });
+        d.transitions.push([]);
+      }
+      /* Miroir du tri : data.tri = l'objet tri du tableau tri courant
+         (ou du premier tableau tri existant) — mêmes données, zéro copie. */
+      const cur = d.tables[d.tableIndex];
+      const triIdx = d.tables.findIndex((t) => t && t.type === 'tri');
+      if (cur && cur.type === 'tri') d.tri = cur.tri;
+      else if (triIdx >= 0) d.tri = d.tables[triIdx].tri;
+      else if (!d.tri || typeof d.tri !== 'object') d.tri = App.schema.defaultTri();
+      /* data.docType devient un simple miroir du type du tableau courant
+         (compatibilité avec les lecteurs existants). */
+      d.docType = (cur && cur.type === 'tri') ? 'tri' : 'assoc';
     },
     /* Le tableau courant est reflété dans data.tables (même référence). */
     _syncCurrent() {
@@ -337,8 +379,18 @@
     tables()     { this._ensureTables(); return this.data.tables; },
     tableIndex() { this._ensureTables(); return Math.max(0, Math.min(Math.floor(Number(this.data.tableIndex)) || 0, this.data.tables.length - 1)); },
     tableCount() { return this.tables().length; },
+    /* Type d'un tableau (fixé à sa création : 'assoc' ou 'tri'). */
+    tableType(i) {
+      const t = this.tables()[i];
+      return (t && t.type === 'tri') ? 'tri' : 'assoc';
+    },
     tableTitle(i) {
       const t = this.tables()[i];
+      /* Un tableau de TRI affiche le titre de son atelier de tri. */
+      if (t && t.type === 'tri') {
+        const tt = (t.tri && t.tri.title) ? String(t.tri.title).trim() : '';
+        if (tt) return tt;
+      }
       return (t && t.config && t.config.title && String(t.config.title).trim()) || ('Tableau ' + (i + 1));
     },
     /* Charge le tableau i dans data.config / data.rows (miroir) :
@@ -356,20 +408,27 @@
       this._touch();
       this.persist();
     },
-    addTable(inherit) {
+    addTable(inherit, type) {
       this._ensureTables();
       this._syncCurrent();
-      /* Deux modes, au choix du prof (question posée par la maquette) :
-         inherit → COPIE CONFORME de la présentation du tableau courant
-         (thème, disposition, contours, zones d'accueil, scoring, bacs,
-         titre, consigne) ; seules les lignes restent vides.
-         sinon → PAGE BLANCHE : configuration par défaut. */
-      /* Par défaut (appel sans argument) : hériter. La page blanche est
-         un choix explicite (inherit === false, question de la maquette). */
-      const conf = (inherit !== false)
-        ? JSON.parse(JSON.stringify(this.data.config || {}))
-        : App.schema.defaultConfig();
-      this.data.tables.push({ config: conf, rows: [] });
+      /* TYPE PAR TABLEAU (fixé à la création) : 'assoc' (défaut) ou 'tri'.
+         Deux modes de présentation pour les associations, au choix du prof
+         (question posée par la maquette) : inherit → COPIE CONFORME de la
+         présentation du tableau courant (thème, disposition, contours,
+         zones d'accueil, scoring, bacs, titre, consigne) ; seules les
+         lignes restent vides. sinon → PAGE BLANCHE : configuration par
+         défaut. Un nouveau tableau de TRI démarre vide (aucun élément,
+         aucun bac) : il se prépare dans son atelier. */
+      let nt;
+      if (type === 'tri') {
+        nt = { type: 'tri', tri: App.schema.defaultTri(), config: App.schema.defaultConfig(), rows: [] };
+      } else {
+        const conf = (inherit !== false)
+          ? JSON.parse(JSON.stringify(this.data.config || {}))
+          : App.schema.defaultConfig();
+        nt = { type: 'assoc', config: conf, rows: [] };
+      }
+      this.data.tables.push(nt);
       this.switchTable(this.data.tables.length - 1);
     },
     /* Ajoute à la FIN de l'enchaînement le contenu d'un import (JSON ou

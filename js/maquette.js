@@ -6,7 +6,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.maquette = 107;
+  window.App.__v.maquette = 108;
   const App = (window.App = window.App || {});
   const M = (App.maquette = {});
   const T = App.theme;
@@ -315,12 +315,26 @@
        épinglé au-dessus de la maquette et reste disponible sur TOUS les
        tableaux (navigation d'une maquette à l'autre, y compris quand on
        arrive sur un tableau autre que le premier). */
-    const tablesSlot = document.createElement('div');
-    tablesSlot.className = 'mq-preview-col mq-tables-pinned';
-    tablesSlot.id = 'mq-tables-slot';
-    const previewCol = root.querySelector('#mq-preview');
-    if (previewCol && previewCol.parentNode) {
-      previewCol.parentNode.insertBefore(tablesSlot, previewCol);
+    /* Tableau de bord de la séquence : de préférence #seq-bar (div de tête
+       dans le gabarit prof, VISIBLE quelle que soit la nature du tableau
+       courant — associations ou tri). Repli historique : #mq-tables-slot,
+       créé ici avant l'aperçu si le gabarit prof ne fournit pas #seq-bar. */
+    let tablesSlot = document.getElementById('seq-bar');
+    if (!tablesSlot) {
+      tablesSlot = document.createElement('div');
+      tablesSlot.className = 'mq-preview-col mq-tables-pinned';
+      tablesSlot.id = 'mq-tables-slot';
+      const previewCol = root.querySelector('#mq-preview');
+      if (previewCol && previewCol.parentNode) {
+        previewCol.parentNode.insertBefore(tablesSlot, previewCol);
+      }
+    }
+    /* Délégation des clics sur le tableau de bord : #seq-bar vit HORS de
+       root (frère du cadre .teacher), donc root.addEventListener('click')
+       ne le capte pas — on le branche explicitement, une seule fois. */
+    if (!root.contains(tablesSlot) && !tablesSlot.__seqBound) {
+      tablesSlot.__seqBound = true;
+      tablesSlot.addEventListener('click', onClick);
     }
 
     draft = fromState();
@@ -458,14 +472,7 @@
         const stuBtn = document.querySelector('.mode-switch button[data-mode="student"]');
         if (stuBtn) stuBtn.click();
       }
-      else if (act === 'add') {
-        const inherit = window.confirm(
-          'Nouveau tableau : quelle présentation ?\n\n' +
-          'OK — Reprendre la mise en forme du tableau actuel (thème, disposition des bacs et du plateau, contours, score, bacs, titre, consigne). Seules les lignes démarrent vides.\n\n' +
-          'Annuler — Partir d\'une page blanche (présentation par défaut).'
-        );
-        St.addTable(inherit);
-      }
+      else if (act === 'add') openSeqAddMenu(St);
       else if (act === 'del') {
         if (St.tableCount() > 1 &&
             window.confirm('Supprimer le tableau \u00ab ' + St.tableTitle(i) + ' \u00bb et sa transition ?')) {
@@ -803,6 +810,47 @@
   }
 
   /* =========================================================
+     MENU « ＋ Tableau » : choix du TYPE du nouveau tableau
+     (Associations ou Tri). Le type est fixé à la création et ne se
+     change plus ensuite — d'où ce menu à chaque ajout.
+     ========================================================= */
+  function openSeqAddMenu(St) {
+    if (!App.modal || !App.modal.open) { St.addTable(true); return; }
+    App.modal.open({
+      title: 'Ajouter un tableau à la séquence — quel type d\'exercice ?',
+      html:
+        '<div class="seq-add-menu">' +
+        '<button type="button" class="seq-add-btn" data-seq-add="assoc">' +
+        '<strong>Associations</strong>' +
+        '<small>Réserve d\'étiquettes à déposer sur le plateau (l\'exercice historique de l\'application).</small>' +
+        '</button>' +
+        '<button type="button" class="seq-add-btn" data-seq-add="tri">' +
+        '<strong>Tri</strong>' +
+        '<small>Une collection d\'éléments à trier dans plusieurs bacs.</small>' +
+        '</button>' +
+        '</div>' +
+        '<p class="hint">Le type d\'un tableau est fixé à sa création : il ne peut plus être modifié ensuite. ' +
+        'Le tableau est ajouté à la fin de la séquence.</p>'
+    });
+    [...document.querySelectorAll('[data-seq-add]')].forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const kind = btn.dataset.seqAdd;
+        App.modal.close();
+        if (kind === 'tri') {
+          St.addTable(false, 'tri');
+        } else {
+          const inherit = window.confirm(
+            'Nouveau tableau : quelle présentation ?\n\n' +
+            'OK — Reprendre la mise en forme du tableau actuel (thème, disposition des bacs et du plateau, contours, score, bacs, titre, consigne). Seules les lignes démarrent vides.\n\n' +
+            'Annuler — Partir d\'une page blanche (présentation par défaut).'
+          );
+          St.addTable(inherit, 'assoc');
+        }
+      });
+    });
+  }
+
+  /* =========================================================
      BARRE « ENCHAÎNEMENT » — les tableaux de l'exercice. Le bouton ⛓
      entre deux tableaux ouvre la fenêtre de transition (écrans entre les
      deux, avec ou sans questions). ＋ Tableau : ajoute un tableau à la suite.
@@ -816,8 +864,12 @@
         parts.push('<button type="button" class="mq-tb-chain" data-tb-act="chain" data-tb-i="' + (i - 1) + '"' +
           ' title="Transition entre \u00ab ' + esc(App.state.tableTitle(i - 1)) + ' \u00bb et \u00ab ' + esc(App.state.tableTitle(i)) + ' \u00bb">⛓</button>');
       }
-      parts.push('<button type="button" class="mq-tb-pill' + (i === cur ? ' is-current' : '') + '" data-tb-act="switch" data-tb-i="' + i + '"' +
-        ' title="Travailler sur ce tableau">' + esc(App.state.tableTitle(i)) + '</button>');
+      /* Pastille typée : un tableau d'exercice de tri porte la mention
+         « Tri » (séquence pouvant mélanger les types de tableaux). */
+      const isTri = App.state.tableType ? App.state.tableType(i) === 'tri' : false;
+      parts.push('<button type="button" class="mq-tb-pill' + (i === cur ? ' is-current' : '') + (isTri ? ' mq-tb-type-tri' : '') + '" data-tb-act="switch" data-tb-i="' + i + '"' +
+        ' title="Travailler sur ce tableau' + (isTri ? ' (exercice de tri)' : '') + '">' + esc(App.state.tableTitle(i)) +
+        (isTri ? ' <span class="mq-tb-tag">Tri</span>' : '') + '</button>');
     });
     parts.push('<button type="button" class="mq-tb-pill mq-tb-add" data-tb-act="add" title="Ajouter un tableau à la suite">＋ Tableau</button>');
     if (tables.length > 1) {
@@ -835,7 +887,7 @@
        séparé (voir la fin de cette fonction) : même si la construction de
        l'aperçu échoue n'importe où, la navigation entre tableaux reste
        garantie. */
-    const tablesSlot = root.querySelector('#mq-tables-slot');
+    const tablesSlot = document.getElementById('seq-bar') || root.querySelector('#mq-tables-slot');
     try {
     const t = T.resolve(draft.theme);
     const applied = T.scaleValue(T.resolve(App.state.config().theme).scale);
