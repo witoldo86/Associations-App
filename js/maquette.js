@@ -6,7 +6,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.maquette = 118;
+  window.App.__v.maquette = 119;
   const App = (window.App = window.App || {});
   const M = (App.maquette = {});
   const T = App.theme;
@@ -917,6 +917,10 @@
         '<strong>Tri</strong>' +
         '<small>Une collection d\'éléments à trier dans plusieurs bacs.</small>' +
         '</button>' +
+        '<button type="button" class="seq-add-btn" data-seq-add="quizz">' +
+        '<strong>Quizz</strong>' +
+        '<small>Des questions (image, texte enrichi, page web, son, vidéo) et des réponses — QCM ou saisie libre.</small>' +
+        '</button>' +
         '</div>' +
         '<p class="hint">Le type d\'un tableau est fixé à sa création : il ne peut plus être modifié ensuite. ' +
         'Le tableau est ajouté à la fin de la séquence.</p>'
@@ -925,8 +929,8 @@
       btn.addEventListener('click', () => {
         const kind = btn.dataset.seqAdd;
         App.modal.close();
-        if (kind === 'tri') {
-          St.addTable(false, 'tri');
+        if (kind === 'tri' || kind === 'quizz') {
+          St.addTable(false, kind);
         } else {
           const inherit = window.confirm(
             'Nouveau tableau : quelle présentation ?\n\n' +
@@ -958,9 +962,11 @@
       /* Pastille typée : un tableau d'exercice de tri porte la mention
          « Tri » (séquence pouvant mélanger les types de tableaux). */
       const isTri = App.state.tableType ? App.state.tableType(i) === 'tri' : false;
+      const isQuizz = App.state.tableType ? App.state.tableType(i) === 'quizz' : false;
       parts.push('<button type="button" class="mq-tb-pill' + (i === cur ? ' is-current' : '') + (isTri ? ' mq-tb-type-tri' : '') + '" data-tb-act="switch" data-tb-i="' + i + '"' +
-        ' title="Travailler sur ce tableau' + (isTri ? ' (exercice de tri)' : '') + '">' + esc(App.state.tableTitle(i)) +
-        (isTri ? ' <span class="mq-tb-tag">Tri</span>' : '') + '</button>');
+        ' title="Travailler sur ce tableau' + (isTri ? ' (exercice de tri)' : (isQuizz ? ' (quizz)' : '')) + '">' + esc(App.state.tableTitle(i)) +
+        (isTri ? ' <span class="mq-tb-tag">Tri</span>' : '') +
+        (isQuizz ? ' <span class="mq-tb-tag">Quizz</span>' : '') + '</button>');
     });
     parts.push('<button type="button" class="mq-tb-pill mq-tb-add" data-tb-act="add" title="Ajouter un tableau à la suite">＋ Tableau</button>');
     if (tables.length > 1) {
@@ -1003,9 +1009,9 @@
                 '<strong>🗂 Tri</strong>' +
                 '<small>Une collection d\'éléments à trier dans plusieurs bacs.</small>' +
               '</button>' +
-              '<button type="button" class="mq-blank-btn is-disabled" disabled title="Bientôt disponible">' +
+              '<button type="button" class="mq-blank-btn" data-blank-new="quizz">' +
                 '<strong>❓ Quizz</strong>' +
-                '<small>Bientôt disponible.</small>' +
+                '<small>Des questions (image, texte, page web, son, vidéo) et des réponses — QCM ou saisie libre.</small>' +
               '</button>' +
             '</div>' +
           '</div>';

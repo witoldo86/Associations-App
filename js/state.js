@@ -3,7 +3,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.state = 118;
+  window.App.__v.state = 119;
   const App = window.App;
 
   App.state = {
@@ -266,7 +266,7 @@
       });
     },
 
-    docType() { this._ensureTables(); return this.data.docType === 'tri' ? 'tri' : 'assoc'; },
+    docType() { this._ensureTables(); return ['tri', 'quizz'].indexOf(this.data.docType) !== -1 ? this.data.docType : 'assoc'; },
     /* Navigation entre types : aller au premier tableau du type demandé.
        S'il n'existe pas et qu'on demande le tri, le créer — équivalent au
        choix « Tri » du menu « ＋ Tableau ». (Le type d'un tableau EXISTANT
@@ -285,12 +285,14 @@
     activeTheme() {
       const d = this.data;
       if (this.docType() === 'tri') return (d.tri && d.tri.theme) || {};
+      if (this.docType() === 'quizz') return (d.quizz && d.quizz.theme) || {};
       return (d.config && d.config.theme) || {};
     },
     /* Titre affiché dans la barre supérieure de l'application. */
     activeTitle() {
       const d = this.data;
       if (this.docType() === 'tri') return (d.tri && d.tri.title) || '';
+      if (this.docType() === 'quizz') return (d.quizz && d.quizz.title) || '';
       return (d.config && d.config.title) || '';
     },
 
@@ -362,9 +364,12 @@
          garantit l'unicité). */
       d.tables.forEach((t) => {
         if (!t || typeof t !== 'object') return;
-        if (t.type !== 'tri' && t.type !== 'assoc') t.type = 'assoc';
+        if (t.type !== 'tri' && t.type !== 'assoc' && t.type !== 'quizz') t.type = 'assoc';
         if (t.type === 'tri' && (!t.tri || typeof t.tri !== 'object')) {
           t.tri = App.schema.defaultTri();
+        }
+        if (t.type === 'quizz' && (!t.quizz || typeof t.quizz !== 'object')) {
+          t.quizz = App.schema.defaultQuizz();
         }
         if (!t.config) t.config = App.schema.defaultConfig();
         if (!Array.isArray(t.rows)) t.rows = [];
@@ -384,9 +389,14 @@
       if (cur && cur.type === 'tri') d.tri = cur.tri;
       else if (triIdx >= 0) d.tri = d.tables[triIdx].tri;
       else if (!d.tri || typeof d.tri !== 'object') d.tri = App.schema.defaultTri();
+      /* Miroir du quizz : d.quizz = l'objet quizz du tableau quizz courant
+         (référence partagée, zéro copie). */
+      if (cur && cur.type === 'quizz') d.quizz = cur.quizz;
+      else if (!d.quizz || typeof d.quizz !== 'object') d.quizz = App.schema.defaultQuizz();
       /* data.docType devient un simple miroir du type du tableau courant
          (compatibilité avec les lecteurs existants). */
-      d.docType = (cur && cur.type === 'tri') ? 'tri' : 'assoc';
+      d.docType = (cur && cur.type === 'quizz') ? 'quizz'
+        : ((cur && cur.type === 'tri') ? 'tri' : 'assoc');
     },
     /* Le tableau courant est reflété dans data.tables (même référence). */
     _syncCurrent() {
@@ -403,10 +413,12 @@
     tables()     { this._ensureTables(); return this.data.tables; },
     tableIndex() { this._ensureTables(); return Math.max(0, Math.min(Math.floor(Number(this.data.tableIndex)) || 0, this.data.tables.length - 1)); },
     tableCount() { return this.tables().length; },
-    /* Type d'un tableau (fixé à sa création : 'assoc' ou 'tri'). */
+    /* Type d'un tableau (fixé à sa création : 'assoc', 'tri' ou 'quizz'). */
     tableType(i) {
       const t = this.tables()[i];
-      return (t && t.type === 'tri') ? 'tri' : 'assoc';
+      if (t && t.type === 'tri') return 'tri';
+      if (t && t.type === 'quizz') return 'quizz';
+      return 'assoc';
     },
     tableTitle(i) {
       const t = this.tables()[i];
@@ -414,6 +426,11 @@
       if (t && t.type === 'tri') {
         const tt = (t.tri && t.tri.title) ? String(t.tri.title).trim() : '';
         if (tt) return tt;
+      }
+      /* Un tableau QUIZZ affiche le titre de son atelier de quizz. */
+      if (t && t.type === 'quizz') {
+        const qt = (t.quizz && t.quizz.title) ? String(t.quizz.title).trim() : '';
+        if (qt) return qt;
       }
       return (t && t.config && t.config.title && String(t.config.title).trim()) || ('Tableau ' + (i + 1));
     },
@@ -446,6 +463,8 @@
       let nt;
       if (type === 'tri') {
         nt = { type: 'tri', tri: App.schema.defaultTri(), config: App.schema.defaultConfig(), rows: [] };
+      } else if (type === 'quizz') {
+        nt = { type: 'quizz', quizz: App.schema.defaultQuizz(), config: App.schema.defaultConfig(), rows: [] };
       } else {
         const conf = (inherit !== false)
           ? JSON.parse(JSON.stringify(this.data.config || {}))

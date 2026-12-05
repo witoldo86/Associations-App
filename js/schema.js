@@ -3,7 +3,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.schema = 118;
+  window.App.__v.schema = 119;
   const App = (window.App = window.App || {});
   const esc = App.utils.escapeHtml;
 
@@ -428,6 +428,26 @@
        items : éléments créés/importés (mêmes types que l'association) ;
        bins  : les « bas de tri » ; correct : réponse du prof
        (itemId -> binId ; absent = élément non classé, reste en mélange). */
+    /* Données par défaut d'un QUizz (troisième type d'exercice) : une liste
+       de questions dans le même tableau (et plusieurs quizz possibles dans
+       l'enchaînement). Chaque question : un contenu (mêmes formats que les
+       modules : texte enrichi, image, son, vidéo, page web) + une réponse
+       — QCM (une ou PLUSIEURS bonnes réponses, au choix du prof) ou zone
+       de saisie libre. layout : placement et allure des zones. */
+    defaultQuizz() {
+      return {
+        title: 'Quizz',
+        subtitle: 'Lisez chaque question, répondez puis validez.',
+        theme: null,
+        layout: {
+          quizSide: 'top',
+          quizBg: '', quizBorderW: 1, quizBorderC: '#cbd5e1', quizBorderS: '',
+          ansBg: '', ansBorderW: 1, ansBorderC: '#cbd5e1', ansBorderS: ''
+        },
+        questions: []
+      };
+    },
+
     defaultTri() {
       return {
         title: 'Atelier de tri',

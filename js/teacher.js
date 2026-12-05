@@ -3,7 +3,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.teacher = 118;
+  window.App.__v.teacher = 119;
   const App = window.App;
   const T = (App.teacher = {});
   const esc = App.utils.escapeHtml;
@@ -982,6 +982,11 @@
        et la vue dédiée (masquée tant que le type est « associations »). */
     if (App.tri) {
       App.tri.mountTeacher(root);
+    }
+    /* Troisième type d'exercice (QUIZZ) : vue d'atelier dédiée (masquée
+       tant que le tableau courant n'est pas un quizz). */
+    if (App.quizz && App.quizz.mountTeacher) {
+      App.quizz.mountTeacher(root);
     }
   };
 
@@ -3410,6 +3415,25 @@ function applyRteLineHeight(editor, lineHeightVal) {
             '<table class="result-table"><thead><tr><th>Élément</th><th>Bac attendu</th>' +
             '<th>Bac de l\'élève</th><th></th></tr></thead><tbody>' +
             (triRows || '<tr><td colspan="4">—</td></tr>') +
+            '</tbody></table></div>';
+        }
+        /* Tableau QUIZZ de la séquence : question / réponse de l'élève /
+           réponse attendue (1 point par question juste). */
+        if (tb.type === 'quizz') {
+          const qzRows = (tb.quizzAnswers || []).map((a) =>
+            '<tr class="' + (a.ok === true ? 'row-ok' : (a.scored && a.ok === false ? 'row-ko' : '')) + '">' +
+            '<td>' + esc(a.label || '—') + '</td>' +
+            '<td>' + esc(a.given || '—') + '</td>' +
+            '<td>' + esc(a.expected || '—') + '</td>' +
+            '<td>' + (a.scored ? (a.ok === true ? '✓' : (a.ok === false ? '✗' : '—')) : '—') + '</td></tr>').join('');
+          return '<div class="result-table-block">' +
+            '<div class="result-head"><strong>' + esc(tb.title || ('Tableau ' + ((tb.index || 0) + 1))) + '</strong>' +
+            '<span class="result-score">Score : ' + ((tb.score && tb.score.total != null) ? tb.score.total : '—') + ' / ' +
+            ((tb.score && tb.score.max != null) ? tb.score.max : '—') + '</span></div>' +
+            '<p class="hint">Quizz — 1 point par question juste (QCM exact, ou mots attendus tous présents)</p>' +
+            '<table class="result-table"><thead><tr><th>Question</th><th>Réponse de l\'élève</th>' +
+            '<th>Réponse attendue</th><th></th></tr></thead><tbody>' +
+            (qzRows || '<tr><td colspan="4">—</td></tr>') +
             '</tbody></table></div>';
         }
         const tmods = tb.modules || [];

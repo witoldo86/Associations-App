@@ -3,7 +3,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.student = 118;
+  window.App.__v.student = 119;
   const App = window.App;
   const S = (App.student = {});
   const esc = App.utils.escapeHtml;
@@ -917,11 +917,14 @@
 
   function render() {
     /* Parcours vierge : aucune activité n'a encore été créée par le prof —
-       on affiche un écran d'attente plutôt qu'une maquette vide. */
+       on affiche un écran d'attente plutôt qu'une maquette vide.
+       Tableau QUIZZ : la vue dédiée (js/quizz.js) s'affiche — la vue
+       associations reste vide et masquée. */
     const blankMode = !!(App.state.isBlank && App.state.isBlank());
+    const quizzMode = !!(App.state.docType && App.state.docType() === 'quizz');
     const blankEl = $('#s-blank');
     if (blankEl) blankEl.hidden = !blankMode;
-    if (blankMode) {
+    if (blankMode || quizzMode) {
       $('#s-empty').hidden = true;
       $('#s-pools-zone').style.display = 'none';
       $('#board').innerHTML = '';
@@ -2178,6 +2181,12 @@ function refreshDropDisplay(moduleId, rowIndex, previousRow) {
       const r = (App.tri && App.tri.currentResults) ? App.tri.currentResults() : { answers: [], total: 0, max: 0 };
       return { answers: [], questionItems: [], total: r.total || 0, max: r.max || 0, tri: true, triRes: r };
     }
+    /* Tableau QUIZZ : 1 point par question juste (QCM exact, ou saisie
+       libre avec tous les mots attendus). */
+    if (App.state.tableType && App.state.tableType(App.state.tableIndex()) === 'quizz') {
+      const r = (App.quizz && App.quizz.currentResults) ? App.quizz.currentResults() : { answers: [], total: 0, max: 0 };
+      return { answers: [], questionItems: [], total: r.total || 0, max: r.max || 0, quizz: true, quizzRes: r };
+    }
     return computeAnswers();
   }
 
@@ -2196,6 +2205,20 @@ function refreshDropDisplay(moduleId, rowIndex, previousRow) {
         title: (App.state.tableTitle ? App.state.tableTitle(idx) : ('Tableau ' + (idx + 1))),
         score: { total: res.total, max: res.max },
         triAnswers: res.answers || []
+      });
+      return;
+    }
+    /* Tableau QUIZZ : détail question par question (réponse donnée,
+       attendue, juste ou non — les questions non notées sont listées). */
+    if (App.state.tableType && App.state.tableType(idx) === 'quizz') {
+      const res = (App.quizz && App.quizz.currentResults) ? App.quizz.currentResults() : { answers: [], total: 0, max: 0 };
+      tableResults = tableResults.filter((t) => t.index !== idx);
+      tableResults.push({
+        index: idx,
+        type: 'quizz',
+        title: (App.state.tableTitle ? App.state.tableTitle(idx) : ('Tableau ' + (idx + 1))),
+        score: { total: res.total, max: res.max },
+        quizzAnswers: res.answers || []
       });
       return;
     }
@@ -2231,6 +2254,7 @@ function refreshDropDisplay(moduleId, rowIndex, previousRow) {
     if ((tableResults || []).some((t) => t.index === idx)) return true;
     const type = App.state.tableType ? App.state.tableType(idx) : 'assoc';
     if (type === 'tri') return !!(App.tri && App.tri.allPlaced && App.tri.allPlaced());
+    if (type === 'quizz') return !!(App.quizz && App.quizz.allAnswered && App.quizz.allAnswered());
     const rows = App.state.rows ? App.state.rows() : [];
     const mods = assocMods();
     return rows.length > 0 && mods.length > 0 &&
@@ -2259,6 +2283,23 @@ function refreshDropDisplay(moduleId, rowIndex, previousRow) {
     }
   }
   S.syncNavButtons = syncNavButtons;
+  S.currentTableFinished = currentTableFinished;
+  /* Navigation entre tableaux partagée avec la vue quizz (mêmes règles :
+     retour sans fausse entrée de score, écrans de transition avant le
+     tableau suivant, pulsation seulement en situation d'avancement). */
+  S.goPrevTable = function () {
+    const idx = App.state.tableIndex ? App.state.tableIndex() : 0;
+    if (idx <= 0) return;
+    navPulse = false;
+    keepResultsBack = true;
+    App.state.switchTable(idx - 1);
+  };
+  S.goNextTable = function () {
+    const idx = App.state.tableIndex ? App.state.tableIndex() : 0;
+    if (!(App.state.tableCount && App.state.tableCount() > idx + 1)) return;
+    navPulse = false;
+    runTransition(idx);
+  };
 
   function computeAnswers() {
     const c = cfg();
@@ -2462,6 +2503,14 @@ function refreshDropDisplay(moduleId, rowIndex, previousRow) {
         title: (App.state.tri() && App.state.tri().title) || '',
         bins: ((App.state.tri() && App.state.tri().bins) || []).map((b) => ({ id: b.id, label: b.label })),
         answers: snap.triRes.answers || []
+      };
+    }
+    /* Tableau QUIZZ courant : détail question par question. */
+    if (snap.quizz && snap.quizzRes) {
+      payload.docType = 'quizz';
+      payload.quizz = {
+        title: (App.state.data.quizz && App.state.data.quizz.title) || '',
+        answers: snap.quizzRes.answers || []
       };
     }
 
