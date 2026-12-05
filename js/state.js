@@ -1,0 +1,682 @@
+/* js/state.js */
+(function () {
+  /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
+     remplacés sont bien ceux qui sont chargés). */
+  (window.App = window.App || {}).__v = (window.App.__v || {});
+  window.App.__v.state = 120;
+  const App = window.App;
+
+  App.state = {
+    data: { version: 2, updated: 0, config: null, rows: [] },
+    _listeners: [],
+
+    init() {
+      this.data = App.storage.load();
+      if (!this.data.config) this.data.config = App.schema.defaultConfig();
+      if (!Array.isArray(this.data.rows)) this.data.rows = [];
+      this._normalize();
+      // Au démarrage, toujours atterrir sur le tableau 1 : le tableau
+      // affiché n'est qu'un état de consultation, pas quelque chose à
+      // mémoriser d'une ouverture à l'autre. On CHARGE le tableau 1 dans
+      // le miroir (et non l'inverse : _syncCurrent recopie le miroir
+      // vers tables[] et écraserait le tableau 1 avec le dernier consulté).
+      this.data.tableIndex = 0;
+      this._ensureTables();
+      const t0 = this.data.tables[0];
+      if (t0) {
+        if (t0.config) this.data.config = t0.config;
+        if (Array.isArray(t0.rows)) this.data.rows = t0.rows;
+      }
+      this._syncCurrent();
+      // Si une hydratation média est possible, l'écriture initiale peut
+      // encore contenir des fichiers intégrés : on ne showAlert pas tout de suite.
+      const saved = this.persist(this._canHydrate() ? { quiet: true } : null);
+      if (!this._canHydrate()) return;
+      const self = this;
+      App.media.hydrate(this.data)
+        .then((changed) => (App.media.compact ? App.media.compact(this.data) : Promise.resolve(0))
+          .then((n) => changed || n > 0))
+        .then((changed) => {
+          if (changed) { self._touch(); }
+          if (changed || !saved) self.persist();
+        })
+        .catch((e) => { console.warn('[state] rangement des médias impossible', e); });
+    },
+
+    _canHydrate() {
+      return !!(App.media && App.media.available && typeof App.media.hydrate === 'function');
+    },
+
+    _normalize() {
+      /* Séquence multi-types : chaque tableau porte son type (migration
+         idempotente dans _ensureTables) ; data.docType n'est plus qu'un
+         miroir du type du tableau courant. */
+      this._ensureTables();
+      this._normalizeTri();
+
+      const cfg = this.data.config;
+      /* Score : modes valides — associations (barre « Score & récompenses »)
+         et questions (barème du prof / 1 point par question / hors score). */
+      if (!cfg.scoring || typeof cfg.scoring !== 'object') cfg.scoring = {};
+      if (['all-or-nothing','pairs','weighted'].indexOf(cfg.scoring.mode) === -1) cfg.scoring.mode = 'all-or-nothing';
+      if (['points','one','off'].indexOf(cfg.scoring.questions) === -1) cfg.scoring.questions = 'points';
+      cfg.modules = cfg.modules.filter((m) => App.schema.kindExists(m.kind));
+      if (!cfg.modules.some((m) => m.role === 'associate')) {
+        cfg.modules.push.apply(cfg.modules, App.schema.defaultConfig().modules);
+      }
+      // Disposition : zone des modules informatifs (migration de l'ancien réglage global infoSide)
+      const legacySide = cfg.layout && cfg.layout.infoSide;
+      cfg.modules.forEach((m) => {
+        if (m.role === 'informative') {
+          if (!['left', 'right', 'hidden'].includes(m.zone)) {
+            m.zone = legacySide === 'left' ? 'left' : (legacySide === 'none' ? 'hidden' : 'right');
+          }
+          if (m.infoMode !== 'title') m.infoMode = 'full';
+          if (m.role !== 'associate' && m.data == null) m.data = null; // garde la clé propre
+        } else {
+          delete m.zone;
+          delete m.data;
+        }
+      });
+
+      /* Modules informatifs : UN SEUL contenu par module (indépendant des lignes).
+         Les anciennes données par ligne (imports v1/v2) sont fusionnées au mieux. */
+      const mergeInfo = (m) => {
+        const type = App.schema.Types[m.kind];
+        if (!type) return;
+        if (m.data != null && type.validate(m.data)) {
+          if (m.data && typeof m.data === 'object' && typeof m.data.html === 'string') {
+            m.data.html = App.utils.sanitizeRich(m.data.html);
+          }
+          return;
+        }
+        const valid = this.data.rows
+          .map((r) => (r.cells && r.cells[m.id] != null)
+            ? App.schema.coerceValue(m.kind, r.cells[m.id]) : null)
+          .filter((v) => v != null && type.validate(v));
+        if (!valid.length) { m.data = type.createEmpty(); return; }
+        if (m.kind === 'richtext') {
+          const withTitle = valid.find((v) => v.title && String(v.title).trim());
+          m.data = { title: String((withTitle && withTitle.title) || ''),
+                     html: App.utils.sanitizeRich(valid.map((v) => String(v.html || '')).filter(Boolean).join('')) };
+        } else if (m.kind === 'text') {
+          m.data = valid.join('\n');
+        } else if (m.kind === 'audio' || m.kind === 'video' || m.kind === 'url') {
+          const html = App.utils.sanitizeRich(valid.map((v) => String(v.html || '')).filter(Boolean).join(''));
+          m.data = { src: valid[0].src || '', caption: valid[0].caption || '', html };
+        } else {
+          m.data = valid[0];
+        }
+      };
+      cfg.modules.forEach((m) => { if (m.role === 'informative') mergeInfo(m); });
+      cfg.layout = Object.assign({}, cfg.layout);
+      delete cfg.layout.infoSide;
+      if (['bottom', 'left', 'right'].indexOf(cfg.layout.poolsSide) === -1) cfg.layout.poolsSide = 'top';
+      cfg.theme = App.theme.resolve(cfg.theme);
+
+      // Consigne enrichie : on ne fait confiance au HTML reçu (import)
+      // que s'il contient des balises ; sinon le texte brut garde ses sauts de ligne.
+      if (typeof cfg.subtitle === 'string' && /<[a-z!/]/i.test(cfg.subtitle)) {
+        cfg.subtitle = App.utils.sanitizeRich(cfg.subtitle);
+      }
+
+      // Questions des fenêtres de visualisation : HTML importé jamais cru sur parole.
+      cfg.modules.forEach((m) => {
+        if (!Array.isArray(m.questions)) return;
+        m.questions = m.questions.filter((q) => q && typeof q === 'object');
+        m.questions.forEach((q) => {
+          q.html = App.utils.sanitizeRich(String(q.html || ''));
+          q.type = q.type === 'choice' ? 'choice' : 'simple';
+          q.expected = q.expected != null ? String(q.expected) : '';
+          q.points = Math.max(0, Number(q.points) || 1);
+          if (Array.isArray(q.options)) {
+            q.options = q.options.map((o) => ({
+              text: (o && o.text != null) ? String(o.text) : '',
+              correct: !!(o && o.correct)
+            }));
+          } else q.options = [];
+        });
+      });
+
+      // Questions propres aux éléments d'une ligne : HTML importé assaini aussi.
+      this.data.rows.forEach((r) => {
+        if (!r.questions || typeof r.questions !== 'object') { delete r.questions; return; }
+        Object.keys(r.questions).forEach((mid) => {
+          if (!Array.isArray(r.questions[mid])) { delete r.questions[mid]; return; }
+          r.questions[mid] = r.questions[mid].filter((q) => q && typeof q === 'object');
+          r.questions[mid].forEach((q) => {
+            q.html = App.utils.sanitizeRich(String(q.html || ''));
+            q.type = q.type === 'choice' ? 'choice' : 'simple';
+            q.expected = q.expected != null ? String(q.expected) : '';
+            q.points = Math.max(0, Number(q.points) || 1);
+            if (Array.isArray(q.options)) {
+              q.options = q.options.map((o) => ({
+                text: (o && o.text != null) ? String(o.text) : '',
+                correct: !!(o && o.correct)
+              }));
+            } else q.options = [];
+          });
+          if (!r.questions[mid].length) delete r.questions[mid];
+        });
+        if (!Object.keys(r.questions).length) delete r.questions;
+      });
+
+      // Étapes de transition (enchaînements de tableaux) : pseudo-modules
+      // HORS config — type connu, données coercées, questions assainies.
+      const sanQuestion = (q) => {
+        q.html = App.utils.sanitizeRich(String(q.html || ''));
+        q.type = q.type === 'choice' ? 'choice' : 'simple';
+        q.expected = q.expected != null ? String(q.expected) : '';
+        q.points = Math.max(0, Number(q.points) || 1);
+        if (Array.isArray(q.options)) {
+          q.options = q.options.map((o) => ({
+            text: (o && o.text != null) ? String(o.text) : '',
+            correct: !!(o && o.correct)
+          }));
+        } else q.options = [];
+      };
+      const TR_KINDS = ['image', 'audio', 'video', 'richtext', 'url'];
+      if (!Array.isArray(this.data.transitions)) this.data.transitions = [];
+      this.data.transitions = this.data.transitions.map((list) => (!Array.isArray(list) ? [] :
+        list.filter((s) => s && typeof s === 'object' && TR_KINDS.indexOf(s.kind) !== -1)
+            .map((s) => {
+              const type = App.schema.Types[s.kind];
+              const st = {
+                id: String(s.id || App.utils.uid('st')),
+                kind: s.kind,
+                role: 'transition',
+                label: String(s.label || ''),
+                data: type.validate(s.data) ? s.data : type.createEmpty()
+              };
+              if (st.data && typeof st.data === 'object' && typeof st.data.html === 'string') {
+                st.data.html = App.utils.sanitizeRich(st.data.html);
+              }
+              if (Array.isArray(s.questions)) {
+                st.questions = s.questions.filter((q) => q && typeof q === 'object');
+                st.questions.forEach(sanQuestion);
+                if (!st.questions.length) delete st.questions;
+              }
+              st.qRewards = ['correct', 'answer', 'none'].indexOf(s.qRewards) !== -1 ? s.qRewards : 'correct';
+              return st;
+            })));
+
+      // Textes enrichis : cartels, plus les présentations des son/vidéo/page web
+      const rich = cfg.modules.filter((m) =>
+        m.kind === 'richtext' || m.kind === 'audio' || m.kind === 'video' || m.kind === 'url');
+      this.data.rows.forEach((r) => {
+        if (!r.cells || typeof r.cells !== 'object') r.cells = {};
+        cfg.modules.forEach((m) => {
+          if (!(m.id in r.cells)) r.cells[m.id] = App.schema.Types[m.kind].createEmpty();
+          else r.cells[m.id] = App.schema.coerceValue(m.kind, r.cells[m.id]);
+        });
+        // Données importées (JSON, data.js) : on ne fait jamais confiance au HTML reçu
+        rich.forEach((m) => {
+          const v = r.cells[m.id];
+          if (v && typeof v.html === 'string') v.html = App.utils.sanitizeRich(v.html);
+        });
+      });
+    },
+
+    /* =========================================================
+       EXERCICE DE TRI — données et accès
+       ========================================================= */
+    _normalizeTri() {
+      if (!this.data.tri || typeof this.data.tri !== 'object') {
+        this.data.tri = App.schema.defaultTri();
+      }
+      const tr = this.data.tri;
+      tr.title = String(tr.title || 'Atelier de tri');
+      tr.subtitle = typeof tr.subtitle === 'string' ? App.utils.sanitizeRich(String(tr.subtitle)) : '';
+      /* Disposition de l'exercice : position de la zone de mélange par
+         rapport aux bacs (choix du prof). 'top' = mélange au-dessus (défaut). */
+      tr.layoutMix = ['top', 'bottom', 'left', 'right'].indexOf(tr.layoutMix) !== -1
+        ? tr.layoutMix : 'top';
+      if (!Array.isArray(tr.bins)) tr.bins = [];
+      tr.bins = tr.bins.filter((b) => b && typeof b === 'object')
+        .map((b) => {
+          const nb = { id: String(b.id || App.utils.uid('b')), label: String(b.label || 'Bac') };
+          /* Apparence PAR BAC (bouton 🎨 de l'atelier tri) : fond, contour
+             (épaisseur, couleur, type de trait). Les bacs sans réglage
+             propre suivent le réglage général de la barre « Apparence ». */
+          const isCol = (v) => typeof v === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(v);
+          if (isCol(b.color)) nb.color = b.color;
+          if (b.borderW != null && Number(b.borderW) >= 1) nb.borderW = Number(b.borderW);
+          if (isCol(b.borderC)) nb.borderC = b.borderC;
+          if (['dashed', 'solid', 'double'].indexOf(b.borderS) !== -1) nb.borderS = b.borderS;
+          return nb;
+        });
+      if (!Array.isArray(tr.items)) tr.items = [];
+      tr.items = tr.items.filter((it) => it && it.kind && App.schema.kindExists(it.kind))
+        .map((it) => {
+          const type = App.schema.Types[it.kind];
+          const data = type.validate(it.data) ? it.data : type.createEmpty();
+          /* Données importées : jamais confiance au HTML reçu. */
+          if (data && typeof data === 'object' && typeof data.html === 'string') {
+            data.html = App.utils.sanitizeRich(data.html);
+          }
+          return { id: String(it.id || App.utils.uid('ti')), kind: it.kind, data };
+        });
+      if (!tr.correct || typeof tr.correct !== 'object') tr.correct = {};
+      const itemIds = {};
+      const binIds = {};
+      tr.items.forEach((it) => { itemIds[it.id] = true; });
+      tr.bins.forEach((b) => { binIds[b.id] = true; });
+      Object.keys(tr.correct).forEach((k) => {
+        if (!itemIds[k] || !binIds[String(tr.correct[k])]) delete tr.correct[k];
+      });
+    },
+
+    docType() { this._ensureTables(); return ['tri', 'quizz'].indexOf(this.data.docType) !== -1 ? this.data.docType : 'assoc'; },
+    /* Navigation entre types : aller au premier tableau du type demandé.
+       S'il n'existe pas et qu'on demande le tri, le créer — équivalent au
+       choix « Tri » du menu « ＋ Tableau ». (Le type d'un tableau EXISTANT
+       ne change jamais : il est fixé à sa création.) */
+    setDocType(t) {
+      this._ensureTables();
+      const wantTri = (t === 'tri');
+      const idx = this.data.tables.findIndex((x) => !!x && (x.type === 'tri') === wantTri);
+      if (idx >= 0) { if (idx !== this.tableIndex()) this.switchTable(idx); return idx; }
+      if (wantTri) { this.addTable(false, 'tri'); return this.tableIndex(); }
+      return -1;
+    },
+    tri() { this._normalizeTri(); return this.data.tri; },
+    /* Thème actif selon le type d'exercice (le tri a son propre réglage,
+       valeurs par défaut tant que le prof ne l'a pas personnalisé). */
+    activeTheme() {
+      const d = this.data;
+      if (this.docType() === 'tri') return (d.tri && d.tri.theme) || {};
+      if (this.docType() === 'quizz') return (d.quizz && d.quizz.theme) || {};
+      return (d.config && d.config.theme) || {};
+    },
+    /* Titre affiché dans la barre supérieure de l'application. */
+    activeTitle() {
+      const d = this.data;
+      if (this.docType() === 'tri') return (d.tri && d.tri.title) || '';
+      if (this.docType() === 'quizz') return (d.quizz && d.quizz.title) || '';
+      return (d.config && d.config.title) || '';
+    },
+
+    onChange(fn) { this._listeners.push(fn); },
+    emit()       { this._listeners.forEach((fn) => fn(this.data)); },
+    persist(opts) {
+      const res = App.storage.save(this.data);
+      if (!res.ok) {
+        this._storageFullCount = (this._storageFullCount || 0) + 1;
+        /* Une seule alerte par séance : les tentatives de sauvegarde sont
+           fréquentes (enregistrement automatique), le message ne doit pas
+           bloquer le travail en boucle. */
+        if (this._storageFullCount === 1) {
+          alert(
+            "Le stockage du navigateur est plein : vos modifications restent à l'écran, " +
+            "mais ne sont plus sauvegardées.\n\n" +
+            "Remède : dans l'atelier, section « Données », cliquez sur " +
+            "« 🧽 Libérer de l'espace » (range les images intégrées aux textes " +
+            "dans le magasin de médias du navigateur), puis exportez une sauvegarde (📦).\n\n" +
+            "Les fichiers importés sont normalement rangés automatiquement (IndexedDB). " +
+            "Rechargez la page et réessayez ; sinon, préférez des URL aux fichiers importés."
+          );
+        } else {
+          console.warn('[state] écriture locale impossible (' + this._storageFullCount + 'e fois).');
+        }
+      } else {
+        this._storageFullCount = 0;
+      }
+      this.emit();
+      return res.ok;
+    },
+    /* --- Séquence de tableaux (tableau de bord « Enchaînement ») -------
+       data.tables = [{type:'assoc', config, rows} | {type:'tri', tri, config, rows}, …] ;
+       data.tableIndex = tableau courant ; data.transitions = [ [étapes], … ] —
+       transitions[b] = écrans entre le tableau b et le tableau b+1.
+       CHAQUE TABLEAU PORTE SON TYPE (associations OU tri) : la séquence peut
+       mélanger les types. MIROIRS : data.config / data.rows restent LE
+       tableau courant, data.tri est l'objet tri du tableau tri courant
+       (référence partagée) — tous les lecteurs existants restent inchangés. */
+    /* PARCOURS VIERGE : après « Tout effacer », le prof prépare un nouveau
+       parcours. Tant qu'aucune activité n'a été créée (d.blank), on NE doit
+       PAS recréer un tableau par défaut : l'espace prof n'affiche que les
+       réglages généraux et l'enchaînement, la maquette reste vide. */
+    isBlank() { return !!this.data.blank; },
+    _ensureTables() {
+      const d = this.data;
+      if (d.blank) {
+        if (!Array.isArray(d.tables)) d.tables = [];
+        d.tableIndex = 0;
+        if (!Array.isArray(d.transitions)) d.transitions = [];
+        d.docType = 'assoc';
+        if (!d.tri || typeof d.tri !== 'object') d.tri = App.schema.defaultTri();
+        return;
+      }
+      if (!Array.isArray(d.tables) || !d.tables.length) {
+        d.tables = [{ type: 'assoc', config: d.config, rows: d.rows }];
+        d.tableIndex = 0;
+      }
+      if (!Array.isArray(d.transitions)) d.transitions = [];
+      const n = d.tables.length;
+      d.tableIndex = Math.max(0, Math.min(Math.floor(Number(d.tableIndex)) || 0, n - 1));
+      while (d.transitions.length < n - 1) d.transitions.push([]);
+      if (d.transitions.length > n - 1) d.transitions.length = n - 1;
+      /* Migration idempotente vers la séquence multi-types : tableaux non
+         typés → « assoc » ; l'ancien tri GLOBAL (data.tri, portée globale
+         « Option A ») devient UN tableau de type « tri » ajouté à la fin
+         de la séquence (uniquement s'il n'est pas vide). Rien n'est perdu,
+         aucune duplication (le test « il existe déjà un tableau tri »
+         garantit l'unicité). */
+      d.tables.forEach((t) => {
+        if (!t || typeof t !== 'object') return;
+        if (t.type !== 'tri' && t.type !== 'assoc' && t.type !== 'quizz') t.type = 'assoc';
+        if (t.type === 'tri' && (!t.tri || typeof t.tri !== 'object')) {
+          t.tri = App.schema.defaultTri();
+        }
+        if (t.type === 'quizz' && (!t.quizz || typeof t.quizz !== 'object')) {
+          t.quizz = App.schema.defaultQuizz();
+        }
+        if (!t.config) t.config = App.schema.defaultConfig();
+        if (!Array.isArray(t.rows)) t.rows = [];
+      });
+      const hasTri = d.tables.some((t) => t && t.type === 'tri');
+      const g = d.tri;
+      const gNonEmpty = !!(g && typeof g === 'object' &&
+        ((Array.isArray(g.items) && g.items.length) || (Array.isArray(g.bins) && g.bins.length)));
+      if (!hasTri && gNonEmpty) {
+        d.tables.push({ type: 'tri', tri: g, config: App.schema.defaultConfig(), rows: [] });
+        d.transitions.push([]);
+      }
+      /* Miroir du tri : data.tri = l'objet tri du tableau tri courant
+         (ou du premier tableau tri existant) — mêmes données, zéro copie. */
+      const cur = d.tables[d.tableIndex];
+      const triIdx = d.tables.findIndex((t) => t && t.type === 'tri');
+      if (cur && cur.type === 'tri') d.tri = cur.tri;
+      else if (triIdx >= 0) d.tri = d.tables[triIdx].tri;
+      else if (!d.tri || typeof d.tri !== 'object') d.tri = App.schema.defaultTri();
+      /* Miroir du quizz : d.quizz = l'objet quizz du tableau quizz courant
+         (référence partagée, zéro copie). */
+      if (cur && cur.type === 'quizz') d.quizz = cur.quizz;
+      else if (!d.quizz || typeof d.quizz !== 'object') d.quizz = App.schema.defaultQuizz();
+      /* data.docType devient un simple miroir du type du tableau courant
+         (compatibilité avec les lecteurs existants). */
+      d.docType = (cur && cur.type === 'quizz') ? 'quizz'
+        : ((cur && cur.type === 'tri') ? 'tri' : 'assoc');
+    },
+    /* Le tableau courant est reflété dans data.tables (même référence). */
+    _syncCurrent() {
+      const d = this.data;
+      const i = Math.max(0, Math.min(Math.floor(Number(d.tableIndex)) || 0, d.tables.length - 1));
+      const t = d.tables[i];
+      if (t) { t.config = d.config; t.rows = d.rows; }
+    },
+    _touch() {
+      this._ensureTables();
+      this._syncCurrent();
+      this.data.updated = Date.now();
+    },
+    tables()     { this._ensureTables(); return this.data.tables; },
+    tableIndex() { this._ensureTables(); return Math.max(0, Math.min(Math.floor(Number(this.data.tableIndex)) || 0, this.data.tables.length - 1)); },
+    tableCount() { return this.tables().length; },
+    /* Type d'un tableau (fixé à sa création : 'assoc', 'tri' ou 'quizz'). */
+    tableType(i) {
+      const t = this.tables()[i];
+      if (t && t.type === 'tri') return 'tri';
+      if (t && t.type === 'quizz') return 'quizz';
+      return 'assoc';
+    },
+    tableTitle(i) {
+      const t = this.tables()[i];
+      /* Un tableau de TRI affiche le titre de son atelier de tri. */
+      if (t && t.type === 'tri') {
+        const tt = (t.tri && t.tri.title) ? String(t.tri.title).trim() : '';
+        if (tt) return tt;
+      }
+      /* Un tableau QUIZZ affiche le titre de son atelier de quizz. */
+      if (t && t.type === 'quizz') {
+        const qt = (t.quizz && t.quizz.title) ? String(t.quizz.title).trim() : '';
+        if (qt) return qt;
+      }
+      return (t && t.config && t.config.title && String(t.config.title).trim()) || ('Tableau ' + (i + 1));
+    },
+    /* Charge le tableau i dans data.config / data.rows (miroir) :
+       _normalize + _touch + persist → emit → l'élève repart à zéro (S.reset). */
+    switchTable(i) {
+      this._ensureTables();
+      this._syncCurrent();
+      const idx = Math.max(0, Math.min(Math.floor(Number(i)) || 0, this.data.tables.length - 1));
+      if (idx === this.tableIndex()) return;
+      this.data.tableIndex = idx;
+      const t = this.data.tables[idx];
+      this.data.config = (t && t.config) || App.schema.defaultConfig();
+      this.data.rows = (t && Array.isArray(t.rows)) ? t.rows : [];
+      this._normalize();
+      this._touch();
+      this.persist();
+    },
+    addTable(inherit, type) {
+      this._ensureTables();
+      this._syncCurrent();
+      /* TYPE PAR TABLEAU (fixé à la création) : 'assoc' (défaut) ou 'tri'.
+         Deux modes de présentation pour les associations, au choix du prof
+         (question posée par la maquette) : inherit → COPIE CONFORME de la
+         présentation du tableau courant (thème, disposition, contours,
+         zones d'accueil, scoring, bacs, titre, consigne) ; seules les
+         lignes restent vides. sinon → PAGE BLANCHE : configuration par
+         défaut. Un nouveau tableau de TRI démarre vide (aucun élément,
+         aucun bac) : il se prépare dans son atelier. */
+      let nt;
+      if (type === 'tri') {
+        nt = { type: 'tri', tri: App.schema.defaultTri(), config: App.schema.defaultConfig(), rows: [] };
+      } else if (type === 'quizz') {
+        nt = { type: 'quizz', quizz: App.schema.defaultQuizz(), config: App.schema.defaultConfig(), rows: [] };
+      } else {
+        const conf = (inherit !== false)
+          ? JSON.parse(JSON.stringify(this.data.config || {}))
+          : App.schema.defaultConfig();
+        nt = { type: 'assoc', config: conf, rows: [] };
+      }
+      /* La création de la première activité fait sortir du parcours vierge. */
+      this.data.blank = false;
+      this.data.tables.push(nt);
+      const idx = this.data.tables.length - 1;
+      if (idx === this.tableIndex()) {
+        /* Première activité d'un parcours vierge : switchTable verrait
+           l'index déjà courant et ne ferait rien — on charge le miroir à la
+           main pour que data.config / data.rows pointent sur le nouveau
+           tableau (sinon l'ancienne configuration traînerait en miroir). */
+        this.data.config = nt.config;
+        this.data.rows = nt.rows;
+        this._normalize();
+        this._touch();
+        this.persist();
+      } else {
+        this.switchTable(idx);
+      }
+    },
+    /* Ajoute à la FIN de l'enchaînement le contenu d'un import (JSON ou
+       data.js) : soit un export complet (tables), soit un tableau isolé
+       (config + rows). Les données actuelles sont conservées. Renvoie le
+       nombre de tableaux ajoutés. */
+    importTables(data) {
+      this._ensureTables();
+      this._syncCurrent();
+      if (!data) return 0;
+      const items = [];
+      if (Array.isArray(data.tables) && data.tables.length) {
+        data.tables.forEach((t) => {
+          if (t && t.config) items.push({ config: t.config, rows: Array.isArray(t.rows) ? t.rows : [] });
+        });
+      } else if (data.config) {
+        items.push({ config: data.config, rows: Array.isArray(data.rows) ? data.rows : [] });
+      }
+      if (!items.length) return 0;
+      const seam = this.data.tables.length - 1;   // position de la transition « couture »
+      this.data.tables.push.apply(this.data.tables, items);
+      this._ensureTables();                       // complète le tableau des transitions
+      /* Les transitions internes à l'import (entre ses propres tableaux)
+         sont reprises ; la couture avec l'existant démarre vide (au prof
+         de la créer avec ⛓ si besoin). */
+      if (Array.isArray(data.transitions)) {
+        data.transitions.forEach((tr, i) => {
+          const pos = seam + 1 + i;
+          if (pos < this.data.transitions.length && tr && tr.length) this.data.transitions[pos] = tr;
+        });
+      }
+      this.switchTable(seam + 1);                 // on montre le tableau ajouté
+      return items.length;
+    },
+
+    removeTable(i) {
+      this._ensureTables();
+      this._syncCurrent();
+      if (this.data.tables.length <= 1) return;   // toujours au moins un tableau
+      const idx = Math.max(0, Math.min(Math.floor(Number(i)) || 0, this.data.tables.length - 1));
+      const wasCurrent = idx === this.tableIndex();
+      this.data.tables.splice(idx, 1);
+      /* Transitions : celle qui précédait le tableau supprimé est conservée
+         (entre son voisin de gauche et le suivant) ; les autres glissent. */
+      const old = this.data.transitions.slice();
+      const next = [];
+      for (let j = 0; j < this.data.tables.length - 1; j++) {
+        next.push((j === idx - 1 && idx > 0)
+          ? (old[idx - 1] || [])
+          : (old[j >= idx - 1 ? j + 1 : j] || []));
+      }
+      this.data.transitions = next;
+      const newIdx = wasCurrent
+        ? Math.max(0, idx - 1)
+        : (idx < this.data.tableIndex ? this.data.tableIndex - 1 : this.data.tableIndex);
+      this.data.tableIndex = Math.min(newIdx, this.data.tables.length - 1);
+      const t = this.data.tables[this.data.tableIndex];
+      this.data.config = (t && t.config) || App.schema.defaultConfig();
+      this.data.rows = (t && Array.isArray(t.rows)) ? t.rows : [];
+      this._normalize();
+      this._touch();
+      this.persist();
+    },
+    /* Déplacer un tableau : l'échange de deux tableaux voisins préserve les
+       transitions (chaque étape suit toujours SON tableau) — on permute
+       simplement les deux frontières extérieures. */
+    moveTable(i, dir) {
+      this._ensureTables();
+      this._syncCurrent();
+      const n = this.data.tables.length;
+      const a = Math.floor(Number(i)) || 0;
+      const b = a + (Number(dir) < 0 ? -1 : 1);
+      if (a < 0 || a >= n || b < 0 || b >= n || Math.abs(b - a) !== 1) return;
+      const tr = this.data.transitions;
+      const lo = Math.min(a, b), hi = lo + 1;
+      if (tr[lo] && tr[hi]) { const tmp = tr[lo]; tr[lo] = tr[hi]; tr[hi] = tmp; }
+      const ts = this.data.tables;
+      const tmpT = ts[a]; ts[a] = ts[b]; ts[b] = tmpT;
+      /* Le tableau courant suit son déplacement (sinon le miroir
+         _syncCurrent écraserait le mauvais élément). */
+      if (this.data.tableIndex === a) this.data.tableIndex = b;
+      else if (this.data.tableIndex === b) this.data.tableIndex = a;
+      this._touch();
+      this.persist();
+    },
+    /* Étapes de transition entre le tableau b et le tableau b+1. */
+    setTransition(b, steps) {
+      this._ensureTables();
+      this._syncCurrent();
+      const idx = Math.max(0, Math.min(Math.floor(Number(b)) || 0, this.data.transitions.length - 1));
+      this.data.transitions[idx] = (Array.isArray(steps) ? steps : []).slice();
+      this._normalize();   // assainit les étapes (type, données, questions)
+      this._touch();
+      this.persist();
+    },
+
+    /* --- Config --- */
+    config()          { return this.data.config; },
+    updateConfig(cfg) { this.data.config = cfg; this._normalize(); this._touch(); this.persist(); },
+
+    /* --- Lignes (API v2) --- */
+    rows()            { return this.data.rows; },
+    addRow(row)       { this.data.rows.push(row); this._touch(); this.persist(); },
+    /* questions (facultatif) : { [moduleId]: [questions] } — questions
+       propres aux éléments de CETTE ligne (une question par image, par
+       exemple). Elles remplacent les questions générales du module pour
+       l'élément issu de cette ligne. Liste vide = aucune question. */
+    updateRow(id, cells, questions) {
+      const r = this.data.rows.find((x) => String(x.id) === String(id));
+      if (!r) return;
+      Object.assign(r.cells, cells);
+      if (questions !== undefined) {
+        const clean = {};
+        Object.keys(questions || {}).forEach((mid) => {
+          const q = (questions[mid] || []).filter((x) => x && typeof x === 'object');
+          if (q.length) clean[mid] = q;
+        });
+        if (Object.keys(clean).length) r.questions = clean;
+        else delete r.questions;
+      }
+      this._touch(); this.persist();
+    },
+    /** Mise à jour groupée : [{ id, cells }] — un seul enregistrement/rendu. */
+    updateRowsBulk(list) {
+      let touched = false;
+      if (!Array.isArray(list)) return;
+      list.forEach((u) => {
+        if (!u) return;
+        const r = this.data.rows.find((x) => String(x.id) === String(u.id));
+        if (r && u.cells && typeof u.cells === 'object') {
+          Object.assign(r.cells, u.cells);
+          touched = true;
+        }
+      });
+      if (touched) { this._touch(); this.persist(); }
+    },
+    /** Réordonne les lignes selon une liste d'identifiants (ignorée si incomplète). */
+    reorderRows(ids) {
+      const byId = new Map(this.data.rows.map((r) => [String(r.id), r]));
+      const ordered = ids.map((id) => byId.get(String(id))).filter(Boolean);
+      if (ordered.length !== this.data.rows.length || new Set(ordered).size !== ordered.length) return;
+      if (ordered.every((r, i) => r === this.data.rows[i])) return;
+      this.data.rows = ordered;
+      this._touch(); this.persist();
+    },
+    removeRow(id) {
+      const n = this.data.rows.length;
+      this.data.rows = this.data.rows.filter((x) => String(x.id) !== String(id));
+      if (this.data.rows.length !== n) { this._touch(); this.persist(); }
+    },
+    moveRow(id, dir) {
+      const i = this.data.rows.findIndex((x) => String(x.id) === String(id));
+      const j = i + dir;
+      if (i < 0 || j < 0 || j >= this.data.rows.length) return;
+      [this.data.rows[i], this.data.rows[j]] = [this.data.rows[j], this.data.rows[i]];
+      this._touch(); this.persist();
+    },
+
+    replaceAll(data) {
+      // Accepte aussi l'ancien format v1 {triplets:[…]} pour les imports
+      if (data && Array.isArray(data.triplets)) {
+        const cfg = (this.data && this.data.config) || App.schema.defaultConfig();
+        data = {
+          version: 2, updated: Date.now(), config: cfg,
+          rows: data.triplets.map((t) => ({
+            id: t.id != null ? String(t.id) : App.utils.uid('r'),
+            cells: {
+              date:   String(t.date || ''),
+              image:  t.image || { src: '', caption: '' },
+              cartel: { title: (t.info && t.info.title) || '',
+                        html:  (t.info && t.info.text)  || '' }
+            }
+          }))
+        };
+      }
+      if (!data || !data.config || !Array.isArray(data.rows)) {
+        throw new Error('Format de données invalide (config + rows attendus).');
+      }
+      this.data = data;
+      this._normalize(); this._touch();
+      if (this._canHydrate()) {
+        const self = this;
+        this.persist({ quiet: true });
+        App.media.hydrate(this.data).then((changed) => {
+          if (changed) { self._normalize(); self._touch(); }
+          self.persist();
+        });
+      } else {
+        this.persist();
+      }
+    }
+  };
+})();

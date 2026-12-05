@@ -1,0 +1,908 @@
+/* js/tri.js — EXERCICE DE TRI (deuxième type d'exercice, aux côtés des
+   associations). Portée du type : GLOBALE au document (choix validé par le
+   prof) — le sélecteur en tête de l'espace prof bascule tout l'exercice ;
+   les données des deux types coexistent dans le fichier, rien n'est perdu.
+
+   Côté prof : une vue très proche de ce que verra l'élève — la zone de
+   mélange et les bacs — avec en plus les outils (créer / importer des
+   éléments, ajouter des bacs). Placer un élément dans un bac DÉFINIT la
+   bonne réponse ; le laisser dans la zone de mélange le retire de la
+   réponse attendue. Enregistrement automatique, comme le reste de
+   l'atelier (pas de bouton « Appliquer »).
+
+   Côté élève : les éléments sont présentés AU HASARD dans la zone de
+   mélange ; il les glisse dans les bacs (ou revient en mélange), puis
+   enregistre ses réponses (fichier de résultats, même mécanique que
+   l'activité d'associations). */
+(function () {
+  /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
+     remplacés sont bien ceux qui sont chargés). */
+  (window.App = window.App || {}).__v = (window.App.__v || {});
+  window.App.__v.tri = 120;
+  const App = window.App;
+  const esc = App.utils.escapeHtml;
+
+  const T = (App.tri = {});
+  const DRAG_THRESHOLD = 6;
+
+  let teacherRoot = null;
+  let studentRoot = null;
+  /* Réponses de l'élève (session) : itemId -> binId (absent = en mélange). */
+  let placement = {};
+  /* Ordre de présentation dans la zone de mélange (mélange au hasard à
+     chaque ouverture / « Recommencer »). */
+  let mixOrder = [];
+  /* Glisser-déposer en cours (pointer) : { id, ghost, started, x0, y0 }. */
+  let drag = null;
+  let dropTarget = null;
+
+  /* =========================================================
+     DONNÉES
+     ========================================================= */
+  const tridata = () => App.state.tri();
+  const binsOf = () => tridata().bins;
+  const itemsOf = () => tridata().items;
+  const itemById = (id) => itemsOf().find((it) => String(it.id) === String(id));
+  const binById = (id) => binsOf().find((b) => String(b.id) === String(id));
+  const binName = (id) => { const b = id && binById(id); return b ? b.label : ''; };
+  const labelOf = (it) => {
+    const ty = App.schema.Types[it.kind];
+    const s = (ty && ty.summary && ty.summary(it.data)) || '';
+    return String(s || '(élément)').slice(0, 80);
+  };
+  /* Réponse du prof : itemId -> binId (absent = non classé). */
+  const expectedOf = (id) => tridata().correct[String(id)] || null;
+  function setExpected(itemId, binId) {
+    const c = tridata().correct;
+    if (binId) c[String(itemId)] = String(binId);
+    else delete c[String(itemId)];
+    App.state.persist();
+  }
+
+  /* Barème du tri : 1 point par élément correctement classé ;
+     seuls comptent les éléments dont le prof a défini une réponse
+     (laissés en mélange côté prof = non comptés). */
+  function computeResults(pl) {
+    const answers = itemsOf().map((it) => {
+      const exp = expectedOf(it.id);
+      const chosen = (pl && pl[String(it.id)]) || null;
+      const ok = !!exp && !!chosen && String(chosen) === String(exp);
+      return {
+        id: String(it.id),
+        label: labelOf(it),
+        chosen: binName(chosen) || null,
+        expected: binName(exp) || null,
+        counted: !!exp,
+        ok
+      };
+    });
+    const counted = answers.filter((a) => a.counted);
+    return {
+      answers,
+      total: counted.filter((a) => a.ok).length,
+      max: counted.length
+    };
+  }
+
+  /* =========================================================
+     OUTILS COMMUNS
+     ========================================================= */
+  function itemHtml(it, opts) {
+    const o = opts || {};
+    const ty = App.schema.Types[it.kind];
+    const inner = (ty && ty.render) ? ty.render(it.data, { key: 'tri_' + it.id, static: true }) : '';
+    return '<div class="tri-item" data-tri-item="' + esc(it.id) + '"' + (o.extra || '') + '>' +
+      inner +
+      (o.noDelete ? '' :
+        '<button type="button" class="tri-item-del" data-tri-del="' + esc(it.id) +
+        '" title="Retirer cet élément">✕</button>') +
+      '</div>';
+  }
+
+  function zoneHtml(id, dropAttr, title, inner, emptyHint, styleStr) {
+    return '<div class="tri-zone tri-mix" id="' + id + '" ' + dropAttr +
+      (styleStr ? ' style="' + esc(styleStr) + '"' : '') + '>' +
+      '<h3 class="tri-zone-title">' + esc(title) + '</h3>' +
+      '<div class="tri-items">' + inner + '</div>' +
+      (inner ? '' : '<p class="hint tri-empty-hint">' + esc(emptyHint) + '</p>') +
+      '</div>';
+  }
+
+  /* ===== Apparence des zones (fond, contour, type de trait) =====
+     Réglage GÉNÉRAL (barre « Apparence » de l'atelier : mélange + tous les
+     bacs) et réglage PAR BAC (b.color/b.borderW/b.borderC/b.borderS, via la
+     modale du bac) — mêmes conventions que les réserves d'associations. */
+  function styleCss(o) {
+    if (!o) return '';
+    const parts = [];
+    if (o.bg) parts.push('background:' + o.bg);
+    const bw = (o.borderW != null) ? Number(o.borderW) : null;
+    if (bw != null && bw >= 1) {
+      parts.push('border:' + bw + 'px ' + (o.borderS || 'dashed') + ' ' + (o.borderC || '#cbd5e1'));
+    } else {
+      if (o.borderS) parts.push('border-style:' + o.borderS);
+      if (o.borderC) parts.push('border-color:' + o.borderC);
+    }
+    return parts.join(';');
+  }
+  function mixStyleCss() {
+    const t = tridata();
+    return styleCss({ bg: t.mixBg, borderW: t.mixBorderW, borderC: t.mixBorderC, borderS: t.mixBorderS });
+  }
+  function binStyleCss(b) {
+    const t = tridata();
+    return styleCss({
+      bg: (b && b.color) || t.binBg,
+      borderW: (b && b.borderW != null) ? b.borderW : t.binBorderW,
+      borderC: (b && b.borderC) || t.binBorderC,
+      borderS: (b && b.borderS) || t.binBorderS
+    });
+  }
+
+  function binCardHtml(b, inner, dropAttr, withTools) {
+    const st = binStyleCss(b);
+    return '<div class="tri-bin" data-tri-bin="' + esc(b.id) + '" ' + dropAttr +
+      (st ? ' style="' + esc(st) + '"' : '') + '>' +
+      '<div class="tri-bin-head">' +
+      '<h4 class="tri-bin-label">' + esc(b.label) + '</h4>' +
+      (withTools
+        ? '<span class="tri-bin-acts">' +
+          '<button type="button" class="mq-act" data-tri-bin-edit="' + esc(b.id) + '" title="Nom, couleurs et contour de ce bac">🎨</button>' +
+          '<button type="button" class="mq-act danger" data-tri-bin-del="' + esc(b.id) + '" title="Supprimer ce bac (les éléments retournent en mélange)">🗑</button>' +
+          '</span>'
+        : '') +
+      '</div>' +
+      '<div class="tri-items">' + inner + '</div>' +
+      (inner ? '' : '<p class="hint tri-empty-hint">Déposez ici les éléments de ce bac.</p>') +
+      '</div>';
+  }
+
+  /* =========================================================
+     BARRE « TYPE D'EXERCICE » (en tête de l'espace prof)
+     ========================================================= */
+  T.typebarHtml = function () {
+    const cur = App.state.docType();
+    return '<div class="tri-typebar panel">' +
+      '<span class="tri-typebar-label">Type d\u2019exercice</span>' +
+      '<select id="teacher-doctype" aria-label="Type d\u2019exercice">' +
+      '<option value="assoc"' + (cur !== 'tri' ? ' selected' : '') + '>Associations (étiquettes ↔ plateau)</option>' +
+      '<option value="tri"' + (cur === 'tri' ? ' selected' : '') + '>Tri (une collection, plusieurs bacs)</option>' +
+      '</select>' +
+      '<span class="hint">Le choix s\u2019applique à tout l\u2019exercice. Les données de chaque type sont conservées : ' +
+      'changer de type ne supprime rien.</span>' +
+      '</div>';
+  };
+
+  T.bindTypebar = function (scope) {
+    const sel = scope.querySelector('#teacher-doctype');
+    if (!sel) return;
+    sel.addEventListener('change', () => {
+      const next = sel.value === 'tri' ? 'tri' : 'assoc';
+      if (next === App.state.docType()) { syncTypebar(); return; }
+      const other = next === 'tri' ? 'l\u2019activité de tri' : 'l\u2019activité d\u2019associations';
+      const go = confirm('Passer à ' + other + ' ?\n\n' +
+        'Le contenu de l\u2019activité actuelle est conservé : vous le retrouverez ' +
+        'en revenant sur ce type d\u2019exercice.');
+      if (!go) { syncTypebar(); return; }
+      App.state.setDocType(next);
+    });
+  };
+
+  function syncTypebar() {
+    /* La barre de type vit dans l'espace prof (au-dessus des deux vues) :
+       on la cherche dans tout le document. */
+    const sel = document.getElementById('teacher-doctype');
+    if (sel) sel.value = App.state.docType();
+  }
+
+  /* =========================================================
+     VUES : visibilité selon le type d'exercice
+     ========================================================= */
+  function syncViews() {
+    const isTri = App.state.docType() === 'tri';
+    ['view-teacher', 'view-student'].forEach((vid) => {
+      const v = document.getElementById(vid);
+      if (v) v.classList.toggle('tri-active', isTri);
+    });
+    /* Le thème et le titre suivent le type d'exercice actif. */
+    try {
+      App.theme.apply({
+        theme: App.state.activeTheme(),
+        title: App.state.activeTitle ? App.state.activeTitle() : ''
+      });
+    } catch (err) { console.warn('[tri] thème', err); }
+    const tt = document.getElementById('tri-teacher');
+    if (tt) { tt.hidden = !isTri; if (isTri) renderTeacher(); }
+    const ts = document.getElementById('tri-student');
+    if (ts) { ts.hidden = !isTri; if (isTri) renderStudent(); }
+    syncTypebar();
+  }
+
+  /* =========================================================
+     ESPACE PROF
+     ========================================================= */
+  T.mountTeacher = function (container) {
+    teacherRoot = document.createElement('div');
+    teacherRoot.id = 'tri-teacher';
+    teacherRoot.className = 'tri-view';
+    teacherRoot.hidden = true;
+    container.appendChild(teacherRoot);
+    bindTeacher(teacherRoot);
+    bindDnd(teacherRoot, { mode: 'teacher' });
+    return teacherRoot;
+  };
+
+  function bindTeacher(root) {
+    /* Délégation : la vue est re-rendue à chaque changement de données. */
+    root.addEventListener('click', (e) => {
+      if (e.target.closest('#tri-title-edit')) { editTitle(); return; }
+      if (e.target.closest('#tri-add-item')) { chooseKind(); return; }
+      if (e.target.closest('#tri-add-bin')) { addBin(); return; }
+      if (e.target.closest('#tri-import-images')) {
+        const impInput = root.querySelector('#tri-images-input');
+        if (impInput) { impInput.click(); }
+        return;
+      }
+      const del = e.target.closest('[data-tri-del]');
+      if (del) { removeItem(del.getAttribute('data-tri-del')); return; }
+      /* Disposition de l'exercice : position de la zone de mélange par
+         rapport aux bacs (appliquée au prof ET à l'élève). */
+      const lay = e.target.closest('[data-tri-layout]');
+      if (lay) { tridata().layoutMix = lay.getAttribute('data-tri-layout'); App.state.persist(); return; }
+      const bEdit = e.target.closest('[data-tri-bin-edit]');
+      if (bEdit) { editBin(bEdit.getAttribute('data-tri-bin-edit')); return; }
+      const bDel = e.target.closest('[data-tri-bin-del]');
+      if (bDel) { deleteBin(bDel.getAttribute('data-tri-bin-del')); return; }
+      const itEl = e.target.closest('.tri-item[data-tri-item]');
+      if (itEl) { editItem(itEl.getAttribute('data-tri-item')); return; }
+    });
+    /* Import d'images en lot : l'input est recréé à chaque rendu. */
+    root.addEventListener('change', (e) => {
+      if (e.target && e.target.id === 'tri-images-input') {
+        importImages(e.target);
+        e.target.value = '';
+      }
+    });
+  }
+
+  function renderTeacher() {
+    if (!teacherRoot || App.state.docType() !== 'tri') return;
+    const t = tridata();
+    const layout = t.layoutMix || 'top';
+    const mixItems = itemsOf().filter((it) => !expectedOf(it.id));
+    const mixHtml = mixItems.map((it) => itemHtml(it)).join('');
+    const binsHtml = binsOf().map((b) => {
+      const inBin = itemsOf().filter((it) => String(expectedOf(it.id)) === String(b.id));
+      return binCardHtml(b, inBin.map((it) => itemHtml(it)).join(''),
+        'data-tri-drop="bin:' + esc(b.id) + '"', true);
+    }).join('');
+
+    teacherRoot.innerHTML =
+      '<div class="teacher tri-teacher-inner">' +
+      '<section class="panel">' +
+      '<h2>Exercice de tri</h2>' +
+      '<div class="inline tri-head-tools">' +
+      '<button type="button" class="btn" id="tri-title-edit">✎ Titre &amp; consigne</button>' +
+      '<button type="button" class="btn primary" id="tri-add-item">＋ Ajouter un élément</button>' +
+      '<button type="button" class="btn" id="tri-import-images">🖼 Importer des images (par lot)</button>' +
+      '<button type="button" class="btn" id="tri-add-bin">＋ Ajouter un bac</button>' +
+      '<input type="file" id="tri-images-input" accept="image/*" multiple hidden>' +
+      '</div>' +
+      '<p class="hint">Créez ou importez des éléments : ils arrivent dans la <strong>zone de mélange</strong>. ' +
+      'Pour définir la bonne réponse, faites glisser chaque élément dans son bac — il revient ' +
+      'automatiquement en mélange chez l\u2019élève. Un élément laissé en mélange n\u2019entre pas dans le score. ' +
+      'Tout est enregistré automatiquement.</p>' +
+      '<p class="hint tri-type-hint">💡 Ce tableau possède SON PROPRE tableau de bord : la barre ' +
+      '<strong>Score &amp; récompenses</strong> ci-dessous (mode de calcul, récompenses, écran de fin, message) ' +
+      'ne concerne QUE ce tableau de tri — chaque tableau de la séquence a ses réglages. La séquence ' +
+      'complète (associations + tri) se pilote depuis la barre <strong>Enchaînement</strong> en tête de ' +
+      'l\'espace prof — vos exercices coexistent dans le même fichier, <strong>rien n\'est perdu</strong>.</p>' +
+      '<div id="tri-scorebar" aria-label="Score et récompenses de ce tableau de tri"></div>' +
+      '<div class="tri-dispo" role="group" aria-label="Disposition de l\'exercice de tri (position de la zone de mélange)">' +
+      '<span class="tri-dispo-label">Disposition :</span>' +
+      [['top', 'Mélange au-dessus'], ['bottom', 'Mélange en dessous'],
+       ['left', 'Mélange à gauche'], ['right', 'Mélange à droite']]
+        .map((d) =>
+          '<button type="button" class="tri-dispo-btn' + (layout === d[0] ? ' is-current' : '') +
+          '" data-tri-layout="' + d[0] + '"' + (layout === d[0] ? ' aria-pressed="true"' : ' aria-pressed="false"') +
+          '>' + d[1] + '</button>').join('') +
+      '</div>' +
+      '<div class="tri-dispo tri-stylebar" role="group" aria-label="Apparence des zones de mélange et des bacs de ce tableau de tri">' +
+      '<span class="tri-dispo-label">Apparence :</span>' +
+      '<span class="tri-dispo-label">Bacs</span>' +
+      '<label class="tri-style-field">fond <input type="color" data-tri-style="binBg" value="' + esc(t.binBg || '#ffffff') + '" title="Couleur de fond de tous les bacs"></label>' +
+      '<label class="tri-style-field">contour <input type="number" min="0" max="10" data-tri-style="binBorderW" value="' + (t.binBorderW != null ? esc(String(t.binBorderW)) : '') + '" placeholder="—" title="Épaisseur du contour des bacs (0 = contour par défaut)"></label>' +
+      '<input type="color" data-tri-style="binBorderC" value="' + esc(t.binBorderC || '#cbd5e1') + '" title="Couleur du contour des bacs">' +
+      '<select data-tri-style="binBorderS" title="Type de trait du contour des bacs">' + traitOptions(t.binBorderS) + '</select>' +
+      '<span class="tri-dispo-label">Mélange</span>' +
+      '<label class="tri-style-field">fond <input type="color" data-tri-style="mixBg" value="' + esc(t.mixBg || '#ffffff') + '" title="Couleur de fond de la zone de mélange"></label>' +
+      '<label class="tri-style-field">contour <input type="number" min="0" max="10" data-tri-style="mixBorderW" value="' + (t.mixBorderW != null ? esc(String(t.mixBorderW)) : '') + '" placeholder="—" title="Épaisseur du contour de la zone de mélange"></label>' +
+      '<input type="color" data-tri-style="mixBorderC" value="' + esc(t.mixBorderC || '#cbd5e1') + '" title="Couleur du contour de la zone de mélange">' +
+      '<select data-tri-style="mixBorderS" title="Type de trait du contour de la zone de mélange">' + traitOptions(t.mixBorderS) + '</select>' +
+      '<span class="tri-style-hint" title="Réglage fin, bac par bac : fond et contour propres">🎨 = réglage par bac</span>' +
+      '</div>' +
+      '</section>' +
+      '<div class="tri-workspace tri-layout-' + layout + '">' +
+      zoneHtml('tri-mix-teacher', 'data-tri-drop="mix"', 'Zone de mélange', mixHtml,
+        'Aucun élément en mélange : créez ou importez des éléments, ou faites-les revenir ici.',
+        mixStyleCss()) +
+      '<div class="tri-bins" id="tri-bins-teacher">' + binsHtml +
+      (binsOf().length ? '' : '<p class="hint tri-empty-hint">Aucun bac : cliquez sur « ＋ Ajouter un bac ».</p>') +
+      '</div>' +
+      '</div>' +
+      '</div>';
+    /* Barre « Score & récompenses » du tableau de bord personnel du tri :
+       variante TRI (le barème du classement est fixe : 1 point par élément
+       bien classé — pas de menu "ligne entière") ; les réglages sont écrits
+       dans LA CONFIG DE CE TABLEAU (chaque tableau a la sienne). */
+    const sb = teacherRoot.querySelector('#tri-scorebar');
+    if (sb && App.maquette && App.maquette.renderScoreBar) App.maquette.renderScoreBar(sb, { tri: true });
+    /* Barre « Apparence » : réglage général fond/contour/trait du mélange
+       et des bacs (la maquette reflète ce que verra l'élève). */
+    bindStyleBar(teacherRoot);
+  }
+
+  function editTitle() {
+    const t = tridata();
+    const input = prompt('Titre de l\u2019exercice :', t.title || '');
+    if (input === null) return;
+    t.title = input.trim() || t.title;
+    const sub = prompt('Consigne (ce que verra l\u2019élève) :',
+      App.utils.stripHtml ? App.utils.stripHtml(t.subtitle || '') : (t.subtitle || ''));
+    if (sub !== null) t.subtitle = App.utils.sanitizeRich(sub);
+    App.state.persist();
+  }
+
+  function addBin() {
+    const bs = binsOf();
+    let i = bs.length + 1;
+    let name = 'Bac ' + i;
+    while (bs.some((b) => b.label === name)) { i++; name = 'Bac ' + i; }
+    const label = prompt('Nom du bac :', name);
+    if (label === null) return;
+    tridata().bins.push({ id: App.utils.uid('b'), label: label.trim() || name });
+    App.state.persist();
+  }
+
+  /* Types de trait du contour : intitulés COMPLETS (le conteneur arrondi
+     de la barre « Apparence » a été retiré, plus besoin de rogner). */
+  function traitOptions(cur) {
+    return [['', 'Pointillés (défaut)'], ['dashed', 'Pointillés'],
+            ['solid', 'Plein (trait continu)'], ['double', 'Double']]
+      .map((o) => '<option value="' + o[0] + '"' + ((cur || '') === o[0] ? ' selected' : '') +
+        '>' + esc(o[1]) + '</option>').join('');
+  }
+
+  /* Barre « Apparence » : réglage général (mélange + tous les bacs).
+     Écrite dans LES DONNÉES DE CE TABLEAU DE TRI. */
+  function bindStyleBar(root) {
+    root.querySelectorAll('[data-tri-style]').forEach((inp) => {
+      inp.addEventListener('change', () => {
+        const t = tridata();
+        const k = inp.getAttribute('data-tri-style');
+        if (k === 'binBorderW' || k === 'mixBorderW') {
+          const v = String(inp.value).trim();
+          if (v === '' || Number(v) <= 0) delete t[k]; else t[k] = Number(v);
+        } else if (k === 'binBorderS' || k === 'mixBorderS') {
+          if (!inp.value) delete t[k]; else t[k] = inp.value;
+        } else {
+          t[k] = inp.value;
+        }
+        App.state.persist();
+      });
+    });
+  }
+
+  /* Modale d'un bac : nom + fond + contour (largeur, couleur, type de
+     trait) propres à CE bac ; sans réglage propre, il suit le réglage
+     général de la barre « Apparence ». */
+  function editBin(id) {
+    const b = binById(id);
+    if (!b) return;
+    App.modal.open({
+      title: 'Bac « ' + b.label + ' »',
+      html:
+        '<label class="module-fieldset"><span class="module-label">Nom du bac</span>' +
+        '<input id="tri-bin-name" value="' + esc(b.label) + '"></label>' +
+        '<div class="tri-style-grid">' +
+        '<label class="tri-style-check"><input type="checkbox" id="tri-bin-has-bg"' + (b.color ? ' checked' : '') + '> Fond personnalisé</label>' +
+        '<input type="color" id="tri-bin-color" value="' + esc(b.color || '#ffffff') + '">' +
+        '<label class="tri-style-check"><input type="checkbox" id="tri-bin-has-bd"' + ((b.borderW != null || b.borderC || b.borderS) ? ' checked' : '') + '> Contour personnalisé</label>' +
+        '<label class="tri-style-field">épaisseur <input type="number" min="1" max="10" id="tri-bin-bw" value="' + (b.borderW != null ? esc(String(b.borderW)) : '2') + '"></label>' +
+        '<input type="color" id="tri-bin-bc" value="' + esc(b.borderC || '#2563eb') + '">' +
+        '<select id="tri-bin-bs">' + traitOptions(b.borderS || 'dashed') + '</select>' +
+        '</div>' +
+        '<p class="hint">Sans réglage personnalisé, le bac suit la barre « Apparence » de l\'atelier (bacs).</p>' +
+        '<div class="form-actions" style="justify-content:flex-end">' +
+        '<button type="button" class="btn" id="tri-bin-reset">Suivre le réglage général</button>' +
+        '<button type="button" class="btn primary" id="tri-bin-save">Appliquer</button>' +
+        '</div>'
+    });
+    const q = (s) => App.modal.root.querySelector(s);
+    q('#tri-bin-save').addEventListener('click', () => {
+      const name = String(q('#tri-bin-name').value || '').trim();
+      if (name) b.label = name;
+      if (q('#tri-bin-has-bg').checked) b.color = q('#tri-bin-color').value;
+      else delete b.color;
+      if (q('#tri-bin-has-bd').checked) {
+        const bw = Number(q('#tri-bin-bw').value);
+        b.borderW = (bw >= 1) ? bw : 2;
+        b.borderC = q('#tri-bin-bc').value;
+        b.borderS = q('#tri-bin-bs').value || 'dashed';
+      } else {
+        delete b.borderW; delete b.borderC; delete b.borderS;
+      }
+      App.modal.close();
+      App.state.persist();
+    });
+    q('#tri-bin-reset').addEventListener('click', () => {
+      delete b.color; delete b.borderW; delete b.borderC; delete b.borderS;
+      App.modal.close();
+      App.state.persist();
+    });
+  }
+
+  function deleteBin(id) {
+    const b = binById(id);
+    if (!b) return;
+    if (!confirm('Supprimer le bac « ' + b.label + ' » ? Les éléments qu\u2019il contient retourneront dans la zone de mélange.')) return;
+    const t = tridata();
+    t.bins = t.bins.filter((x) => String(x.id) !== String(id));
+    Object.keys(t.correct).forEach((k) => {
+      if (String(t.correct[k]) === String(id)) delete t.correct[k];
+    });
+    App.state.persist();
+  }
+
+  function removeItem(id) {
+    const it = itemById(id);
+    if (!it) return;
+    if (!confirm('Retirer cet élément (« ' + labelOf(it) + ' ») de l\u2019exercice ?')) return;
+    const t = tridata();
+    t.items = t.items.filter((x) => String(x.id) !== String(id));
+    delete t.correct[String(id)];
+    App.state.persist();
+  }
+
+  /* ---- Création / édition d'un élément (mêmes types que l'association) ---- */
+  const KIND_MENU = [
+    ['text', 'Texte'],
+    ['image', 'Image'],
+    ['richtext', 'Texte enrichi (titre + contenu)'],
+    ['audio', 'Son'],
+    ['video', 'Vidéo'],
+    ['url', 'Page web']
+  ];
+
+  function chooseKind() {
+    App.modal.open({
+      title: 'Ajouter un élément à trier',
+      html: '<div class="tri-kind-menu">' +
+        KIND_MENU.map((kv) =>
+          '<button type="button" class="btn tri-kind-btn" data-tri-kind="' + kv[0] + '">' +
+          esc(kv[1]) + '</button>').join('') +
+        '</div>' +
+        '<p class="hint">Les images peuvent aussi être importées EN LOT ' +
+        '(bouton « 🖼 Importer des images (par lot) ») : un élément par fichier.</p>'
+    });
+    App.modal.root.querySelectorAll('[data-tri-kind]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        App.modal.close();
+        createItem(btn.getAttribute('data-tri-kind'));
+      });
+    });
+  }
+
+  function createItem(kind) {
+    openItemEditor(kind, null, (value) => {
+      tridata().items.push({ id: App.utils.uid('ti'), kind, data: value });
+      App.state.persist();
+    });
+  }
+
+  function editItem(id) {
+    const it = itemById(id);
+    if (!it) return;
+    openItemEditor(it.kind, it.data, (value) => {
+      it.data = value;
+      App.state.persist();
+    });
+  }
+
+  /* Éditeur de valeur : réutilise l'éditeur générique de l'espace prof
+     (mêmes champs, même éditeur enrichi, que l'activité d'associations). */
+  function openItemEditor(kind, value, onSave) {
+    const title = (kind === 'image') ? 'Nouvelle image' : 'Nouvel élément';
+    if (App.teacher && typeof App.teacher.openValueEditor === 'function') {
+      App.teacher.openValueEditor(kind, value, title, onSave);
+      return;
+    }
+    /* Repli (tests) : saisie simple pour le texte. */
+    if (kind === 'text') {
+      const v = prompt('Texte :', value || '');
+      if (v !== null && v.trim()) onSave(v);
+    }
+  }
+
+  /* ---- Import d'images EN LOT : un élément par fichier choisi ---- */
+  function importImages(input) {
+    const files = Array.from((input && input.files) || []);
+    if (!files.length) return;
+    let pending = files.length;
+    let done = 0;
+    /* On pousse toujours dans le tableau COURANT (la normalisation peut
+       recréer les tableaux entre deux fichiers importés). */
+    const pushItem = (data) => {
+      App.state.tri().items.push({ id: App.utils.uid('ti'), kind: 'image', data });
+      done++;
+    };
+    const finish = () => {
+      App.state.persist();
+      if (done) alert(done + ' image(s) importée(s) dans la zone de mélange.');
+    };
+    const baseName = (n) => String(n || '').replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
+    const fallbackDataUrl = (file, cb) => {
+      const fr = new FileReader();
+      fr.onload = () => { addOne(String(fr.result || '')); };
+      fr.onerror = () => { if (--pending === 0) finish(); };
+      fr.readAsDataURL(file);
+    };
+    const addOne = (src) => {
+      if (src) pushItem({ src, caption: '' });
+      if (--pending === 0) finish();
+    };
+    files.forEach((f) => {
+      if (App.media && App.media.available && typeof App.media.putFile === 'function') {
+        App.media.putFile(f).then((ref) => {
+          pushItem({ src: ref, caption: '' });
+          if (--pending === 0) finish();
+        }).catch(() => fallbackDataUrl(f));
+      } else {
+        fallbackDataUrl(f);
+      }
+    });
+  }
+
+  /* =========================================================
+     ESPACE ÉLÈVE
+     ========================================================= */
+  T.mountStudent = function (container) {
+    studentRoot = document.createElement('div');
+    studentRoot.id = 'tri-student';
+    studentRoot.className = 'tri-view';
+    studentRoot.hidden = true;
+    container.appendChild(studentRoot);
+    bindStudent(studentRoot);
+    bindDnd(studentRoot, { mode: 'student' });
+    return studentRoot;
+  };
+
+  function bindStudent(root) {
+    root.addEventListener('click', (e) => {
+      if (e.target.closest('#tri-save')) { onSaveTri(); return; }
+      if (e.target.closest('#tri-reset')) { placement = {}; T.reset(); return; }
+      const del = e.target.closest('[data-tri-del]');
+      if (del) return;   // pas de suppression côté élève (le bouton est masqué par CSS)
+      const itEl = e.target.closest('.tri-item[data-tri-item]');
+      if (itEl) { openItemReading(itEl.getAttribute('data-tri-item')); }
+    });
+  }
+
+  T.reset = function () {
+    placement = {};
+    /* Recommencer : le tableau sort du score cumulé jusqu'à ce qu'il soit
+       à nouveau complété. */
+    if (App.student && App.student.clearTableResult) {
+      App.student.clearTableResult(App.state.tableIndex ? App.state.tableIndex() : 0);
+    }
+    if (App.student && App.student.dismissEndScreen) App.student.dismissEndScreen();
+    if (App.student && App.student.syncNavButtons) App.student.syncNavButtons();
+    /* Ordre de présentation AU HASARD (demande du prof : l'élève découvre
+       les éléments mélangés dans la zone de mélange). */
+    mixOrder = App.utils.shuffle
+      ? App.utils.shuffle(itemsOf().map((it) => String(it.id)))
+      : itemsOf().map((it) => String(it.id));
+    renderStudent();
+  };
+
+  function renderStudent() {
+    if (!studentRoot || App.state.docType() !== 'tri') return;
+    const t = tridata();
+    const layout = t.layoutMix || 'top';
+    const ordered = mixOrder
+      .map((id) => itemById(id))
+      .filter(Boolean);
+    /* Les éléments créés après le mélange (import en cours de séance)
+       passent aussi par la zone de mélange. */
+    itemsOf().forEach((it) => {
+      if (mixOrder.indexOf(String(it.id)) === -1) ordered.push(it);
+    });
+    const inMix = ordered.filter((it) => !placement[String(it.id)]);
+    const mixHtml = inMix.map((it) => itemHtml(it, { noDelete: true })).join('');
+    const binsHtml = binsOf().map((b) => {
+      const inBin = ordered.filter((it) => String(placement[String(it.id)] || '') === String(b.id));
+      return binCardHtml(b, inBin.map((it) => itemHtml(it, { noDelete: true })).join(''),
+        'data-tri-drop="bin:' + esc(b.id) + '"', false);
+    }).join('');
+
+    studentRoot.innerHTML =
+      '<div class="student tri-student-view">' +
+      '<div class="student-toolbar">' +
+      '<div class="instructions">' +
+      (t.title ? '<strong class="tri-student-title">' + esc(t.title) + '</strong> ' : '') +
+      (t.subtitle ? App.utils.resolveMediaInHtml(t.subtitle) : '') +
+      '</div>' +
+      '<div class="tools">' +
+      '<button type="button" class="btn" id="tri-save"' +
+      (allPlaced() ? '' : ' disabled') + '>Enregistrer mes réponses</button>' +
+      '<button type="button" class="btn" id="tri-reset">Recommencer</button>' +
+      '</div></div>' +
+      '<div class="tri-workspace tri-student-workspace tri-layout-' + layout + '">' +
+      zoneHtml('tri-mix-student', 'data-tri-drop="mix"', 'À trier', mixHtml,
+        'Tout est classé : vous pouvez enregistrer vos réponses.', mixStyleCss()) +
+      '<div class="tri-bins" id="tri-bins-student">' + binsHtml + '</div>' +
+      '</div>' +
+      (itemsOf().length ? '' :
+        '<p class="empty-state">Aucun élément à trier pour le moment. Passez dans l\u2019espace prof pour préparer l\u2019exercice.</p>') +
+      '</div>';
+  }
+
+  const allPlaced = () => itemsOf().length > 0 &&
+    itemsOf().every((it) => placement[String(it.id)]);
+
+  function openItemReading(id) {
+    const it = itemById(id);
+    if (!it) return;
+    const ty = App.schema.Types[it.kind];
+    if (ty && typeof ty.open === 'function') ty.open(it.data);
+  }
+
+  function onSaveTri() {
+    if (!allPlaced()) return;
+    /* Séquence consolidée : le fichier de résultats est UNIQUE et cumule
+       TOUS les tableaux (associations ET tri) — même chemin de sauvegarde
+       que l'exercice d'associations (App.student.saveResults). */
+    if (App.student && App.student.saveResults) { App.student.saveResults(); return; }
+    const res = computeResults(placement);
+    const input = prompt('Ton nom (nom + prénom) :', '');
+    if (input === null) return;
+    const name = input.trim() || 'anonyme';
+    const payload = {
+      type: 'assoc3-result',
+      version: 2,
+      docType: 'tri',
+      savedAt: new Date().toISOString(),
+      student: { name },
+      score: { total: res.total, max: res.max },
+      /* Compatibilité avec le filtre du lecteur de résultats de l'atelier
+         (Array.isArray(data.answers)) : le détail du tri vit dans tri.answers. */
+      answers: [],
+      tri: {
+        title: tridata().title,
+        bins: binsOf().map((b) => ({ id: b.id, label: b.label })),
+        answers: res.answers
+      }
+    };
+    const safeName = name.replace(/[^a-z0-9_\-]/gi, '_').toLowerCase() || 'anonyme';
+    const stamp = payload.savedAt.replace(/[:.]/g, '-').slice(0, 19);
+    const filename = 'resultat_' + safeName + '_' + stamp + '.json';
+    App.utils.download(filename, JSON.stringify(payload, null, 2), 'application/json');
+    alert('Le téléchargement des réponses a été lancé.\n\nFichier : ' + filename);
+  }
+
+  /* =========================================================
+     GLISSER-DÉPOSER (pointer) — prof ET élève
+     Un élément se dépose dans un bac (ou revient en mélange) ;
+     côté prof cela DÉFINIT la réponse, côté élève cela RÉPOND.
+     Un clic simple (sans glissement) ouvre l'élément.
+     ========================================================= */
+  function bindDnd(root, opts) {
+    root.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      if (e.target.closest('button, a, input, select, [contenteditable]')) return;
+      const itemEl = e.target.closest('.tri-item[data-tri-item]');
+      if (!itemEl) return;
+      drag = {
+        id: itemEl.getAttribute('data-tri-item'),
+        itemEl,
+        opts,
+        started: false,
+        x0: e.clientX,
+        y0: e.clientY
+      };
+      e.preventDefault();
+    });
+  }
+
+  window.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    if (!drag.started) {
+      if (Math.abs(e.clientX - drag.x0) < DRAG_THRESHOLD &&
+          Math.abs(e.clientY - drag.y0) < DRAG_THRESHOLD) return;
+      startGhost(e);
+    }
+    moveGhost(e);
+    updateDropTarget(e.clientX, e.clientY);
+  });
+
+  window.addEventListener('pointerup', (e) => {
+    if (!drag) return;
+    const d = drag;
+    drag = null;
+    if (d.started) {
+      cleanupGhost(d);
+      const target = dropTarget;
+      setDropTarget(null);
+      if (target) dropItem(d.id, target, d.opts);
+      else if (typeof d.opts.afterDrag === 'function') d.opts.afterDrag();
+    } else if (typeof d.opts.onClick === 'function') {
+      d.opts.onClick(d.id);
+    }
+  });
+  window.addEventListener('pointercancel', () => {
+    if (drag && drag.started) cleanupGhost(drag);
+    setDropTarget(null);
+    drag = null;
+  });
+
+  function startGhost(e) {
+    const rect = drag.itemEl.getBoundingClientRect();
+    const ghost = drag.itemEl.cloneNode(true);
+    ghost.classList.add('tri-ghost');
+    ghost.style.width = rect.width + 'px';
+    ghost.style.height = rect.height + 'px';
+    ghost.style.left = '0';
+    ghost.style.top = '0';
+    document.body.appendChild(ghost);
+    drag.ghost = ghost;
+    drag.dx = e.clientX - rect.left;
+    drag.dy = e.clientY - rect.top;
+    drag.itemEl.classList.add('tri-dragging');
+    drag.started = true;
+  }
+
+  function moveGhost(e) {
+    if (!drag.ghost) return;
+    drag.ghost.style.transform =
+      'translate(' + (e.clientX - drag.dx) + 'px,' + (e.clientY - drag.dy) + 'px)';
+  }
+
+  function cleanupGhost(d) {
+    if (d.ghost && d.ghost.parentNode) d.ghost.parentNode.removeChild(d.ghost);
+    if (d.itemEl) d.itemEl.classList.remove('tri-dragging');
+  }
+
+  function zoneFromPoint(x, y) {
+    const stack = (document.elementsFromPoint ? document.elementsFromPoint(x, y) : []);
+    for (let i = 0; i < stack.length; i++) {
+      const z = stack[i].closest ? stack[i].closest('[data-tri-drop]') : null;
+      if (z) return z.getAttribute('data-tri-drop');
+    }
+    return null;
+  }
+
+  function setDropTarget(attr) {
+    if (dropTarget === attr) return;
+    document.querySelectorAll('.tri-drop-hover').forEach((el) => el.classList.remove('tri-drop-hover'));
+    dropTarget = attr;
+    if (!attr) return;
+    const sel = attr === 'mix' ? '[data-tri-drop="mix"]' : '[data-tri-drop="' + attr.replace(/"/g, '\\"') + '"]';
+    document.querySelectorAll(sel).forEach((el) => el.classList.add('tri-drop-hover'));
+  }
+
+  function updateDropTarget(x, y) {
+    setDropTarget(zoneFromPoint(x, y));
+  }
+
+  /* Dépôt : attr = 'mix' ou 'bin:<id>'.
+     - prof : définit la bonne réponse (réponse -> correct[item] = bin) ;
+     - élève : enregistre la réponse de la session (placement[item] = bin). */
+  function dropItem(id, attr, opts) {
+    const binId = (attr && attr.indexOf('bin:') === 0) ? attr.slice(4) : null;
+    if (opts && opts.mode === 'student') {
+      placement[String(id)] = binId || null;
+      renderStudent();
+      studentPlacementChanged(id, binId);
+    } else {
+      setExpected(id, binId);
+    }
+  }
+
+  /* ===== Consolidation du score (côté élève) =====
+     Chaque placement met à jour la contribution du tableau de TRI au
+     score cumulé de la séquence :
+     - un BON placement (l'élément est dans le bac attendu par le prof)
+       rapporte 1 point (barème du tri : 1 point par élément bien placé)
+       et déclenche la récompense visuelle choisie pour CE tableau (mode,
+       intensité, bulle de points) ;
+     - quand TOUS les éléments sont placés : le tableau est terminé — score
+       figé + écran de fin (cumul de toute la séquence, même chemin que
+       l'exercice d'associations) ;
+     - si l'élève reprend un élément (retour en mélange) : la ligne du
+       tableau sort du cumul et l'écran de fin s'efface. */
+  function studentPlacementChanged(id, binId) {
+    if (!App.student || !App.state.tableType) return;
+    const idx = App.state.tableIndex();
+    /* Récompense immédiate du bon placement (avant l'écran de fin). */
+    if (binId) {
+      const exp = expectedOf(id);
+      if (exp && String(binId) === String(exp)) {
+        const el = studentRoot &&
+          studentRoot.querySelector('.tri-item[data-tri-item="' + String(id).replace(/"/g, '\\"') + '"]');
+        if (el && App.student.placementReward) App.student.placementReward(el, 1);
+      }
+    }
+    if (allPlaced()) {
+      if (App.student.tableCompleted) App.student.tableCompleted();
+      return;
+    }
+    if (App.student.clearTableResult) App.student.clearTableResult(idx);
+    if (App.student.dismissEndScreen) App.student.dismissEndScreen();
+    /* Un élément repris ou déplacé peut rendre le tableau inachevé : le
+       bouton permanent « Tableau suivant » doit se re-griser. */
+    if (App.student.syncNavButtons) App.student.syncNavButtons();
+  }
+
+  /* Clic simple : prof = éditer l'élément ; élève = lire le contenu. */
+  function teacherClick(id) { editItem(id); }
+  function studentClick(id) { openItemReading(id); }
+
+  /* Brancher les comportements de clic dans bindDnd via opts.onClick. */
+  const _bindDnd = bindDnd;
+  bindDnd = function (root, opts) {
+    opts.onClick = opts.mode === 'student' ? studentClick : teacherClick;
+    opts.afterDrag = opts.mode === 'student'
+      ? () => renderStudent()
+      : () => renderTeacher();
+    _bindDnd(root, opts);
+  };
+
+  /* =========================================================
+     RÉACTION AUX CHANGEMENTS D'ÉTAT
+     ========================================================= */
+  T.syncViews = syncViews;
+
+  T.init = function () {
+    App.state.onChange(() => {
+      syncViews();
+      if (App.state.docType() !== 'tri') return;
+      /* Changements venant du prof (données) : la session élève repart
+         d'un mélange neuf ; les réponses déjà posées par l'élève dans la
+         séance sont conservées si les éléments existent toujours. */
+      const valid = {};
+      itemsOf().forEach((it) => { valid[String(it.id)] = true; });
+      Object.keys(placement).forEach((k) => { if (!valid[k]) delete placement[k]; });
+      if (mixOrder.length !== itemsOf().length) T.reset();
+      else renderStudent();
+    });
+    syncViews();
+  };
+
+  /* Résultats COURANTS du tableau de tri (côté élève) : utilisé par la
+     consolidation du score (js/student.js) — 1 point par élément bien
+     placé, comptés uniquement si le prof a défini un bac attendu. */
+  T.currentResults = function () { return computeResults(placement); };
+  /* Tout est posé ? (tableau de tri terminé — bouton « Tableau suivant ») */
+  T.allPlaced = allPlaced;
+
+  /* ---- Exposition pour les tests ---- */
+  T.__test = {
+    computeResults,
+    setExpected,
+    dropItem,
+    dropStudent: (id, attr) => dropItem(id, attr, { mode: 'student' }),
+    placement: () => placement,
+    setPlacement: (id, binId) => { placement[String(id)] = binId || null; },
+    renderTeacher,
+    renderStudent,
+    teacherRoot: () => teacherRoot,
+    studentRoot: () => studentRoot,
+    addBinDirect: (label) => { tridata().bins.push({ id: App.utils.uid('b'), label }); App.state.persist(); },
+    addItemDirect: (kind, data) => {
+      const it = { id: App.utils.uid('ti'), kind, data };
+      tridata().items.push(it);
+      App.state.persist();
+      return it;
+    }
+  };
+})();

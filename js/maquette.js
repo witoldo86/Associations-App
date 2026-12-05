@@ -1,0 +1,1475 @@
+/* js/maquette.js — éditeur visuel de la mise en page (espace prof)
+   Les modifications se font sur un BROUILLON, puis sont enregistrées
+   AUTOMATIQUEMENT une fraction de seconde après le dernier geste :
+   les espaces élève/prof suivent tout de suite, sans bouton « Valider ». */
+(function () {
+  /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
+     remplacés sont bien ceux qui sont chargés). */
+  (window.App = window.App || {}).__v = (window.App.__v || {});
+  window.App.__v.maquette = 120;
+  const App = (window.App = window.App || {});
+  const M = (App.maquette = {});
+  const T = App.theme;
+  const esc = App.utils.escapeHtml;
+
+  // Zones acceptées par type d'élément glissé (pools-order = réordonner dans les Réserves)
+  const ACCEPTS = {
+    module: ['columns', 'left', 'right', 'hidden', 'pools-order'],
+    pools: ['pools-top', 'pools-bottom', 'pools-left', 'pools-right'],
+    row: ['rows']
+  };
+  // Zones recevant un bouton « + » d'ajout de module
+  const ADD_ZONE = { columns: 'columns', 'pools-top': 'pools', 'pools-bottom': 'pools', 'pools-left': 'pools', 'pools-right': 'pools', left: 'left', right: 'right', hidden: 'hidden' };
+
+  const chipActions = (id, withColor, withContents) =>
+    '<span class="mq-acts">' +
+      '<button type="button" class="mq-act" data-mq-act="edit" data-act-id="' + esc(id) + '" title="Éditer ce module">✎</button>' +
+      (withContents
+        ? '<button type="button" class="mq-act" data-mq-act="contents" data-act-id="' + esc(id) + '" title="Éditer le contenu du panneau d\'information">📝</button>'
+        : '') +
+      '<button type="button" class="mq-act" data-mq-act="view" data-act-id="' + esc(id) + '" title="Visualiser les contenus">📄</button>' +
+      (withColor
+        ? '<button type="button" class="mq-act" data-mq-act="color" data-act-id="' + esc(id) + '" title="Couleur du bac (réserves)">🎨</button>'
+        : '') +
+      '<button type="button" class="mq-act danger" data-mq-act="del" data-act-id="' + esc(id) + '" title="Supprimer ce module">🗑</button>' +
+    '</span>';
+  const DRAG_THRESHOLD = 6;
+
+  let root = null;
+  let draft = null;
+  let drag = null;
+  let hoverZone = null;
+  let applyTimer = null;
+  let flashTimer = null;
+
+  const $ = (sel) => root.querySelector(sel);
+  const clone = (o) => JSON.parse(JSON.stringify(o));
+  const modLabel = (m) => m.label || m.id;
+  // Modules par ligne : 0 = tous sur une ligne (largeurs réglables), sinon 1 à 4
+  const gridN = (v) => { v = Math.floor(Number(v)); return v >= 1 && v <= 4 ? v : 0; };
+  const gridCols = (n, total) => (n ? Math.max(1, Math.min(n, total)) : 0);
+  // Largeurs manuelles indépendantes : plateau (span) et réserves (poolSpan)
+  const spanOf = (m) => Math.max(0.5, Number(m.span) || 1);
+  const poolSpanOf = (m) => Math.max(0.5, Number(m.poolSpan) || 1);
+  // Découpe une liste en rangées de n éléments (mode grille « N par ligne »)
+  const chunkOf = (arr, n) => {
+    const out = [];
+    for (let i = 0; i < arr.length; i += n) out.push(arr.slice(i, i + n));
+    return out;
+  };
+
+  /* =========================================================
+     BROUILLON
+     ========================================================= */
+  function fromState() {
+    const c = App.state.config();
+    return {
+      title: c.title || '',
+      subtitle: c.subtitle || '',
+      theme: T.resolve(c.theme),
+      poolsSide: ['bottom', 'left', 'right'].indexOf(c.layout && c.layout.poolsSide) !== -1 ? c.layout.poolsSide : 'top',
+      boardCols: gridN(c.layout && c.layout.boardCols),
+      poolsCols: gridN(c.layout && c.layout.poolsCols),
+      modules: clone(c.modules),
+      rowIds: App.state.rows().map((r) => String(r.id))
+    };
+  }
+
+  const getVal = (key) => (key.indexOf('theme.') === 0 ? draft.theme[key.slice(6)] : draft[key]);
+  function setVal(key, value) {
+    if (key.indexOf('theme.') === 0) draft.theme[key.slice(6)] = value;
+    else draft[key] = value;
+  }
+
+  /* =========================================================
+     MONTAGE
+     ========================================================= */
+  const options = (table) => Object.keys(table).map((k) =>
+    '<option value="' + k + '">' + esc(table[k].label) + '</option>').join('');
+
+  /* Les polices ne se choisissent plus ici : le titre et la consigne dans
+     leurs fenêtres d'édition (bouton ✎ de l'aperçu), les contenus dans chaque
+     éditeur de texte enrichi. Le texte simple utilise la police système. */
+  /* Styles de layout prêts à l'emploi (palettes) : le menu reflète les
+     couleurs courantes — si elles correspondent à une palette, celle-ci est
+     présélectionnée ; sinon « Personnalisé ». */
+  function paletteKeyOf() {
+    const t = (draft && draft.theme) || {};
+    return Object.keys(T.PALETTES).find((k) => {
+      const p = T.PALETTES[k];
+      return String(t.primary || '').toLowerCase() === p.primary &&
+             String(t.bg || '').toLowerCase() === p.bg &&
+             String(t.ink || '').toLowerCase() === p.ink;
+    }) || '';
+  }
+  function paletteOptions() {
+    const cur = paletteKeyOf();
+    let html = '<option value=""' + (cur ? '' : ' selected') + '>Personnalisé (réglage libre)</option>';
+    Object.keys(T.PALETTES).forEach((k) => {
+      html += '<option value="' + k + '"' + (cur === k ? ' selected' : '') + '>' +
+        esc(T.PALETTES[k].label) + '</option>';
+    });
+    return html;
+  }
+  function syncPalette() {
+    const sel = root.querySelector('#mq-palette');
+    if (sel) { const k = paletteKeyOf(); if (sel.value !== k) sel.value = k; }
+  }
+
+  function styleBarHtml() {
+    return `
+      <div class="mq-stylebar">
+        <span class="mq-stylebar-title">Style général</span>
+        <div class="field"><label for="mq-palette">Style de layout</label>
+          <select id="mq-palette">${paletteOptions()}</select></div>
+        <div class="inline inline-colors">
+          <div class="field field-auto"><label for="mq-primary">Principale</label>
+            <input id="mq-primary" type="color" data-mq="theme.primary"></div>
+          <div class="field field-auto"><label for="mq-bg">Fond</label>
+            <input id="mq-bg" type="color" data-mq="theme.bg"></div>
+          <div class="field field-auto"><label for="mq-ink">Texte</label>
+            <input id="mq-ink" type="color" data-mq="theme.ink"></div>
+        </div>
+        <div class="field"><label for="mq-scale">Taille du texte</label>
+          <select id="mq-scale" data-mq="theme.scale">${options(T.SCALES)}</select></div>
+        <div class="field"><label for="mq-radius">Coins</label>
+          <select id="mq-radius" data-mq="theme.radius">${options(T.RADII)}</select></div>
+      </div>`;
+  }
+
+  /* =========================================================
+     BARRE « SCORE & RÉCOMPENSES » — sous « Style général ».
+     Réglages PAR DÉFAUT pour tout l'exercice : calcul du score des
+     associations et des questions, récompenses visuelles (conditions et
+     forme), écran de fin. L'onglet « Questions » d'un module peut choisir
+     une récompense particulière (qRewards) qui prime pour ses questions.
+     Écriture directe dans la config (enregistrement automatique).
+     ========================================================= */
+  function rewardsPackOptions(cur) {
+    const packs = [
+      ['fireworks', 'Feux d\'artifice'],
+      ['confetti', 'Confettis — pluie colorée'],
+      ['stars', 'Étoiles'],
+      ['nature', 'Nature — fleurs et papillons'],
+      ['museum', 'Musée — poussière dorée']
+    ];
+    return packs.map(([k, lbl]) =>
+      '<option value="' + k + '"' + (cur === k ? ' selected' : '') + '>' + lbl + '</option>').join('');
+  }
+
+  /* Variantes TRI (tri = true) et QUIZZ (quizz = true) : le barème du tri
+     est FIXE (1 point par élément correctement classé dans son bac) et le
+     barème du quizz se règle QUESTION PAR QUESTION (bouton ✎ de chaque
+     question) — le menu de mode des associations ("ligne entière",
+     paires…) n'a pas de sens ici : il est remplacé par un libellé clair,
+     et le menu "Questions" (propre aux associations) disparaît. */
+  function scoreBarHtml(tri, quizz) {
+    const c = App.state.config();
+    const sc = c.scoring || {};
+    const l = c.layout || {};
+    const qMode = sc.questions || 'points';
+    const rMode = (l.rewards === 'on' || l.rewards === true) ? 'on'
+      : (l.rewards === 'progressive' ? 'progressive' : 'off');
+    const fx = ['fireworks','confetti','stars','nature','museum'].indexOf(l.rewardsFx) !== -1 ? l.rewardsFx : 'fireworks';
+    const boost = Math.max(0, Math.min(3, Number(l.rewardsBoost) || 0));
+    const boostLabels = ['Normale', 'Forte', 'Très forte', 'Énorme'];
+    const modeField = quizz
+      ? `<div class="field"><label>Quizz</label>
+          <span class="hint">Points fixés question par question (bouton ✎ de chaque question)</span></div>`
+      : tri
+      ? `<div class="field"><label>Classement</label>
+          <span class="hint">1 point par élément classé dans la bonne catégorie</span></div>`
+      : `<div class="field"><label for="mq-score-mode">Associations</label>
+          <select id="mq-score-mode">
+            <option value="all-or-nothing"${sc.mode==='all-or-nothing'?' selected':''}>Ligne entière juste = 1 point</option>
+            <option value="pairs"${sc.mode==='pairs'?' selected':''}>1 point par paire correcte (à partir de 2 étiquettes justes)</option>
+            <option value="weighted"${sc.mode==='weighted'?' selected':''}>Pondéré par module</option>
+          </select></div>`;
+    const questionsField = (tri || quizz) ? '' : `<div class="field"><label for="mq-score-questions">Questions</label>
+          <select id="mq-score-questions">
+            <option value="points"${qMode==='points'?' selected':''}>Barème du prof — points par question</option>
+            <option value="one"${qMode==='one'?' selected':''}>1 point par question juste</option>
+            <option value="off"${qMode==='off'?' selected':''}>Ne pas compter dans le score</option>
+          </select></div>`;
+    const rewardsOnLabel = quizz ? 'À chaque bonne réponse'
+      : tri ? 'À chaque élément bien classé' : 'À chaque ligne complétée';
+    const note = quizz
+      ? `<span class="hint mq-scorebar-note">Vaut pour CE quizz — le nombre de points de chaque question se règle DANS la question (bouton ✎ de la liste ci-dessous).</span>`
+      : tri
+      ? `<span class="hint mq-scorebar-note">Vaut pour CE tableau de tri — le barème du classement est fixe : 1 point par élément bien classé.</span>`
+      : `<span class="hint mq-scorebar-note">Vaut pour tout l'exercice — sauf récompense
+          particulière choisie dans l'onglet « Questions » d'un module.</span>`;
+    return `
+      <div class="mq-stylebar mq-scorebar" id="mq-scorebar">
+        <span class="mq-stylebar-title">Score &amp; récompenses</span>
+        ${modeField}
+        ${questionsField}
+        <div class="field"><label for="mq-rewards">Récompenses</label>
+          <select id="mq-rewards">
+            <option value="off"${rMode==='off'?' selected':''}>Aucune</option>
+            <option value="on"${rMode==='on'?' selected':''}>${rewardsOnLabel}</option>
+            <option value="progressive"${rMode==='progressive'?' selected':''}>Selon la réussite (intensité)</option>
+          </select></div>
+        <div class="field"><label for="mq-rewards-fx">Forme</label>
+          <select id="mq-rewards-fx">${rewardsPackOptions(fx)}</select></div>
+        <div class="field"><label for="mq-rewards-boost">Intensité</label>
+          <input type="range" id="mq-rewards-boost" min="0" max="3" step="1" value="${boost}">
+          <span class="hint" id="mq-rewards-boost-val">${boostLabels[boost]}</span></div>
+        <button type="button" class="btn small" id="mq-rewards-try"
+                title="Déclenche tout de suite ce pack pour le voir">Tester</button>
+        <div class="mq-score-line">
+        <label for="mq-rewards-bubbles">Bulle de points</label>
+        <select id="mq-rewards-bubbles" class="compact">
+          <option value="on"${l.rewardsBubbles ? ' selected' : ''}>Oui — +N pts</option>
+          <option value="off"${l.rewardsBubbles ? '' : ' selected'}>Non</option>
+        </select>
+        <input type="color" id="mq-bubble-color" value="${esc(l.rewardsBubbleColor || '#bae6fd')}" title="Couleur de la bulle">
+        <input type="color" id="mq-bubble-text" value="${esc(l.rewardsBubbleTextColor || '#075985')}" title="Couleur du texte dans la bulle">
+        <label class="hint" style="display:inline-flex;align-items:center;gap:.25rem;white-space:nowrap">
+          <input type="checkbox" id="mq-bubble-random"${l.rewardsBubbleRandom ? ' checked' : ''}> Aléatoires</label>
+        <span class="fx-bubble-demo" id="mq-bubble-demo" aria-hidden="true"
+              title="Aperçu de la bulle telle que réglée">+3 pts</span>
+      </div>
+      <div class="mq-score-line">
+        <label for="mq-rewards-end">Écran de fin</label>
+        <select id="mq-rewards-end" class="compact">
+          <option value="on"${l.rewardsEnd===false?'':' selected'}>Afficher</option>
+          <option value="off"${l.rewardsEnd===false?' selected':''}>Ne pas afficher</option>
+        </select>
+        <input id="mq-rewards-msg" type="text" value="${esc(l.rewardsMessage || '')}"
+               placeholder="Bravo, tu as tout trouvé !" title="Message de l'écran de fin">
+        <label for="mq-rewards-end-fx">Visuel</label>
+        <select id="mq-rewards-end-fx" class="compact" title="Type d'événement visuel à l'écran de fin">${rewardsPackOptions(l.rewardsEndFx || 'fireworks')}</select>
+      </div>
+      ${note}
+      </div>`;
+  }
+
+  function bindScoreBar(rootEl) {
+    const bar = (rootEl || root).querySelector('#mq-scorebar');
+    if (!bar) return;
+    const write = (fn) => {
+      const c2 = JSON.parse(JSON.stringify(App.state.config()));
+      c2.scoring = Object.assign({}, c2.scoring || {});
+      c2.layout = Object.assign({}, c2.layout || {});
+      fn(c2.scoring, c2.layout);
+      App.state.updateConfig(c2);
+    };
+    bar.addEventListener('change', (e) => {
+      const id = e.target.id;
+      if (id === 'mq-score-mode') write((sc) => { sc.mode = e.target.value; });
+      else if (id === 'mq-score-questions') write((sc) => { sc.questions = e.target.value; });
+      else if (id === 'mq-rewards') write((sc, l) => { l.rewards = e.target.value; });
+      else if (id === 'mq-rewards-fx') write((sc, l) => { l.rewardsFx = e.target.value; });
+      else if (id === 'mq-rewards-end') { write((sc, l) => { l.rewardsEnd = e.target.value === 'on'; }); updateEndState(rootEl); }
+      else if (id === 'mq-rewards-end-fx') write((sc, l) => { l.rewardsEndFx = e.target.value; });
+      else if (id === 'mq-rewards-boost') {
+        write((sc, l) => { l.rewardsBoost = Number(e.target.value) || 0; });
+        updateBoostLabel();
+      }
+      else if (id === 'mq-rewards-bubbles') write((sc, l) => { l.rewardsBubbles = e.target.value === 'on'; });
+      else if (id === 'mq-bubble-color') write((sc, l) => { l.rewardsBubbleColor = e.target.value; });
+      else if (id === 'mq-bubble-text') write((sc, l) => { l.rewardsBubbleTextColor = e.target.value; });
+      else if (id === 'mq-bubble-random') { write((sc, l) => { l.rewardsBubbleRandom = e.target.checked; }); updateBubbleDemo(rootEl); }
+    });
+    /* Curseur d'intensité : le libellé suit la poignée pendant le
+       glissement (sans écrire la config avant le relâchement). */
+    const updateBoostLabel = () => {
+      const inp = bar.querySelector('#mq-rewards-boost');
+      const lab = bar.querySelector('#mq-rewards-boost-val');
+      if (inp && lab) lab.textContent = ['Normale', 'Forte', 'Très forte', 'Énorme'][Math.max(0, Math.min(3, Number(inp.value) || 0))];
+    };
+    bar.addEventListener('input', (e) => {
+      if (e.target.id === 'mq-rewards-boost') { updateBoostLabel(); return; }
+      if (e.target.id === 'mq-bubble-color' || e.target.id === 'mq-bubble-text') { updateBubbleDemo(rootEl); return; }
+      if (e.target.id !== 'mq-rewards-msg') return;
+      write((sc, l) => { l.rewardsMessage = e.target.value; });
+    });
+    const tryBtn = bar.querySelector('#mq-rewards-try');
+    if (tryBtn) tryBtn.addEventListener('click', () => {
+      const sel = bar.querySelector('#mq-rewards-fx');
+      if (App.student && App.student.previewFx && sel) App.student.previewFx(sel.value);
+    });
+    /* Aperçu de la bulle + état (activé/grisé) de la ligne écran de fin. */
+    updateBubbleDemo(rootEl);
+    updateEndState(rootEl);
+  }
+
+  /* Aperçu en bout de ligne « Bulle de points » : une bulle ronde habillée
+     avec les réglages choisis (couleurs du prof, ou dégradé représentatif
+     quand « Aléatoires » est coché ; estompée si l'option est sur Non). */
+  function updateBubbleDemo(rootEl) {
+    const bar2 = (rootEl || root).querySelector('#mq-scorebar');
+    if (!bar2) return;
+    const demo = bar2.querySelector('#mq-bubble-demo');
+    if (!demo) return;
+    const rnd = bar2.querySelector('#mq-bubble-random');
+    const col = bar2.querySelector('#mq-bubble-color');
+    const txt = bar2.querySelector('#mq-bubble-text');
+    const on = bar2.querySelector('#mq-rewards-bubbles');
+    if (rnd && rnd.checked) {
+      demo.style.background = 'radial-gradient(circle at 30% 30%, hsla(200,85%,75%,.95), hsla(265,80%,68%,.9))';
+      demo.style.borderColor = 'hsla(220,80%,55%,.95)';
+    } else {
+      const c = (col && col.value) || '#bae6fd';
+      demo.style.background = c;
+      demo.style.borderColor = c;
+    }
+    demo.style.color = (txt && txt.value) || '#075985';
+    demo.style.opacity = (on && on.value === 'off') ? '.35' : '1';
+  }
+
+  /* Ligne « Écran de fin » : message et visuel grisés quand l'écran de fin
+     est désactivé (ils ne servent alors à rien). */
+  function updateEndState(rootEl) {
+    const bar2 = (rootEl || root).querySelector('#mq-scorebar');
+    if (!bar2) return;
+    const sel = bar2.querySelector('#mq-rewards-end');
+    if (!sel) return;
+    const off = sel.value === 'off';
+    ['mq-rewards-msg', 'mq-rewards-end-fx'].forEach((id) => {
+      const el = bar2.querySelector('#' + id);
+      if (el) el.disabled = off;
+    });
+  }
+
+  /* Rafraîchit la barre quand la config change ailleurs (import, fenêtre
+     de grille…) — sans écraser la saisie en cours. */
+  function syncScoreBar(rootEl) {
+    const c = App.state.config();
+    const sc = c.scoring || {};
+    const l = c.layout || {};
+    const bar2 = (rootEl || root).querySelector('#mq-scorebar');
+    const set = (id, v) => {
+      const el = bar2 && bar2.querySelector('#' + id);
+      if (el && el.value !== String(v) && document.activeElement !== el) el.value = String(v);
+    };
+    set('mq-score-mode', sc.mode || 'all-or-nothing');
+    set('mq-score-questions', sc.questions || 'points');
+    const rMode = (l.rewards === 'on' || l.rewards === true) ? 'on'
+      : (l.rewards === 'progressive' ? 'progressive' : 'off');
+    set('mq-rewards', rMode);
+    set('mq-rewards-fx', ['fireworks','confetti','stars','nature','museum'].indexOf(l.rewardsFx) !== -1 ? l.rewardsFx : 'fireworks');
+    set('mq-rewards-end', l.rewardsEnd === false ? 'off' : 'on');
+    set('mq-rewards-boost', Math.max(0, Math.min(3, Number(l.rewardsBoost) || 0)));
+    const boostLab = (rootEl || root).querySelector('#mq-rewards-boost-val');
+    if (boostLab) boostLab.textContent = ['Normale', 'Forte', 'Très forte', 'Énorme'][Math.max(0, Math.min(3, Number(l.rewardsBoost) || 0))];
+    set('mq-rewards-bubbles', l.rewardsBubbles ? 'on' : 'off');
+    set('mq-bubble-color', l.rewardsBubbleColor || '#bae6fd');
+    set('mq-bubble-text', l.rewardsBubbleTextColor || '#075985');
+    const bubbleRnd = (rootEl || root).querySelector('#mq-bubble-random');
+    if (bubbleRnd) bubbleRnd.checked = !!l.rewardsBubbleRandom;
+    const msg = (rootEl || root).querySelector('#mq-rewards-msg');
+    if (msg && document.activeElement !== msg) msg.value = l.rewardsMessage || '';
+    set('mq-rewards-end-fx', ['fireworks','confetti','stars','nature','museum'].indexOf(l.rewardsEndFx) !== -1 ? l.rewardsEndFx : 'fireworks');
+    updateBubbleDemo(rootEl);
+    updateEndState(rootEl);
+  }
+
+  M.mount = function (container) {
+    root = container;
+    root.innerHTML = `
+      <div class="panel-head">
+        <h2>Maquette de l'exercice</h2>
+        <div class="tools">
+          <button type="button" class="btn small" id="mq-questions-btn"
+                  title="Voir toutes les questions de l'exercice et les modules auxquels elles sont rattachées">❓ Questions</button>
+          <button type="button" class="btn small" id="mq-reset-style">Style par défaut</button>
+          <span id="mq-status" class="mq-status" role="status" aria-live="polite"></span>
+        </div>
+      </div>
+      <p class="hint">
+        Tout se pilote ici : glissez les modules pour les déplacer ou les réordonner,
+        ajoutez-en avec le bouton <strong>＋</strong> de chaque zone, éditez/visualisez/supprimez
+        avec <strong>✎ 📄 🗑</strong> au survol des blocs, modifiez le titre, la consigne
+        et les grilles avec les deux boutons <strong>⌗</strong> (un pour le plateau,
+        un pour les réserves), voyez toutes les questions avec <strong>❓ Questions</strong>,
+        et mélangez les lignes avec <strong>🔀</strong> (espace « Ordre des lignes »).
+        Enchaînez plusieurs tableaux d'exercices avec la barre <strong>Enchaînement</strong>
+        (le bouton <strong>⛓</strong> entre deux tableaux règle la transition). Les couleurs,
+        la taille du texte et les coins se règlent dans le cadre « Style général » ;
+        chaque police se choisit dans sa fenêtre d'édition (titre, consigne, contenus).
+        Chaque réglage est
+        <strong>enregistré automatiquement</strong> (indicateur en haut à droite) et aussitôt
+        visible dans les espaces élève et prof.
+      </p>
+      ${styleBarHtml()}
+      ${scoreBarHtml()}
+      <div class="mq-preview-col" id="mq-preview"></div>`;
+
+    /* Le bloc « Enchaînement » vit HORS de l'aperçu re-rendu : il est
+       épinglé au-dessus de la maquette et reste disponible sur TOUS les
+       tableaux (navigation d'une maquette à l'autre, y compris quand on
+       arrive sur un tableau autre que le premier). */
+    /* Tableau de bord de la séquence : de préférence #seq-bar (div de tête
+       dans le gabarit prof, VISIBLE quelle que soit la nature du tableau
+       courant — associations ou tri). Repli historique : #mq-tables-slot,
+       créé ici avant l'aperçu si le gabarit prof ne fournit pas #seq-bar. */
+    let tablesSlot = document.getElementById('seq-bar');
+    if (!tablesSlot) {
+      tablesSlot = document.createElement('div');
+      tablesSlot.className = 'mq-preview-col mq-tables-pinned';
+      tablesSlot.id = 'mq-tables-slot';
+      const previewCol = root.querySelector('#mq-preview');
+      if (previewCol && previewCol.parentNode) {
+        previewCol.parentNode.insertBefore(tablesSlot, previewCol);
+      }
+    }
+    /* Délégation des clics sur le tableau de bord : #seq-bar vit HORS de
+       root (frère du cadre .teacher), donc root.addEventListener('click')
+       ne le capte pas — on le branche explicitement, une seule fois. */
+    if (!root.contains(tablesSlot) && !tablesSlot.__seqBound) {
+      tablesSlot.__seqBound = true;
+      tablesSlot.addEventListener('click', onClick);
+    }
+
+    draft = fromState();
+    syncControls();
+    renderPreview();
+    setStatus('', false);
+
+    root.addEventListener('pointerdown', onPointerDown);
+    /* Perte de focus de la fenêtre (changement d'onglet/alt-tab) : terminer
+       tout geste en cours, sinon la maquette se gèle. */
+    window.addEventListener('blur', () => { if (rz) onResizeEnd(); if (drag) endDrag(); });
+    root.addEventListener('input', onFieldInput);
+    root.addEventListener('change', onFieldInput);
+    root.addEventListener('click', onClick);
+    root.addEventListener('dblclick', onDblClick);
+    const qBtn = root.querySelector('#mq-questions-btn');
+    if (qBtn) qBtn.addEventListener('click', () => {
+      if (App.teacher && App.teacher.openQuestionsOverview) App.teacher.openQuestionsOverview();
+    });
+    bindScoreBar();
+    syncScoreBar();
+
+    /* Style de layout : choisir une palette règle d'un coup principale,
+       fond et texte (réglables ensuite à la main). */
+    const pal = root.querySelector('#mq-palette');
+    if (pal) pal.addEventListener('change', () => {
+      const p = T.PALETTES[pal.value];
+      if (!p) return;
+      draft.theme = Object.assign({}, draft.theme, { primary: p.primary, bg: p.bg, ink: p.ink });
+      syncControls();
+      renderPreview();
+      scheduleApply();
+    });
+
+    App.state.onChange(() => {
+      /* Pendant un redimensionnement (ou un glisser effectif), on ne
+         reconstruit PAS le brouillon : les largeurs en cours d'ajustement
+         vivent dans les objets du brouillon, et une reconstruction ici les
+         ferait revenir aux anciennes valeurs (« les tailles se remettent
+         comme elles étaient »). Un enregistrement programmé peut très bien
+         aboutir en plein glissement : il commit l'état courant du brouillon,
+         et le commit final (au relâchement) réconcilie tout. */
+      if (rz || (drag && drag.dragging)) return;
+      if (applyTimer) { clearTimeout(applyTimer); applyTimer = null; }
+      draft = fromState();
+      syncControls();
+      syncPalette();
+      syncScoreBar();
+      renderPreview();
+      setStatus('', false);
+    });
+  };
+
+  function syncControls() {
+    root.querySelectorAll('[data-mq]').forEach((el) => {
+      const key = el.dataset.mq;
+      let v = getVal(key);
+      if (key === 'theme.titleColor') v = v || draft.theme.ink;
+      if (el.value !== v) el.value = v;
+    });
+  }
+
+  /* =========================================================
+     ENREGISTREMENT AUTOMATIQUE
+     ========================================================= */
+  function setStatus(text, busy) {
+    const el = root && root.querySelector('#mq-status');
+    if (!el) return;
+    el.textContent = text;
+    el.classList.toggle('is-busy', !!busy);
+  }
+
+  /* Programme l'application du brouillon après une courte pause :
+   pendant le rendu en direct (glisser, redimensionner) rien n'est
+   réécrit, c'est le dernier état qui fait foi. */
+  function scheduleApply() {
+    setStatus('Enregistrement…', true);
+    clearTimeout(applyTimer);
+    applyTimer = setTimeout(runApply, 600);
+  }
+
+  function runApply() {
+    applyTimer = null;
+    if (!applyDraft(true)) { setStatus('', false); return; }
+    setStatus('✓ Enregistré', false);
+    clearTimeout(flashTimer);
+    flashTimer = setTimeout(() => {
+      if (applyTimer == null) setStatus('', false);
+    }, 2500);
+  }
+
+  function onFieldInput(e) {
+    const el = e.target.closest('[data-mq]');
+    if (!el) return;
+    const key = el.dataset.mq;
+    setVal(key, (key === 'boardCols' || key === 'poolsCols') ? gridN(el.value) : el.value);
+    if (String(key).indexOf('theme.') === 0) syncPalette();
+    renderPreview();
+    scheduleApply();
+  }
+
+  /* Double-clic sur un bloc de module (plateau, tiroirs, masqués) ou sur un
+     bloc de réserve : ouvre la fenêtre d'édition à onglets du module. */
+  function onDblClick(e) {
+    const chip = e.target.closest('.mq-mini, .mq-chip-module');
+    if (!chip || !root.contains(chip)) return;
+    if (chip.dataset.dragKind !== 'module') return;
+    const id = chip.dataset.dragId;
+    if (!id || !App.teacher) return;
+    e.preventDefault();
+    e.stopPropagation();
+    App.teacher.editModule(id);
+  }
+
+  function onClick(e) {
+    /* Parcours vierge : choix de la première activité (crée le tableau et
+       fait sortir du mode vierge — addTable remet blank à false). */
+    const blankNew = e.target.closest('[data-blank-new]');
+    if (blankNew) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (applyTimer != null) runApply();
+      App.state.addTable(false, blankNew.dataset.blankNew);
+      return;
+    }
+    /* Barre « Enchaînement » : changer de tableau, régler une transition.
+       Le brouillon de la maquette est d'abord enregistré (sinon il serait
+       perdu en changeant de tableau). */
+    const tb = e.target.closest('[data-tb-act]');
+    if (tb) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (applyTimer != null) runApply();
+      const St = App.state;
+      const act = tb.dataset.tbAct;
+      const i = Number(tb.dataset.tbI) || 0;
+      if (act === 'switch') St.switchTable(i);
+      else if (act === 'test') {
+        /* ▶ Tester : le tableau demandé devient le tableau courant, puis on
+           passe dans la vue élève (comme un clic sur « Espace élève »). */
+        if (i !== St.tableIndex()) St.switchTable(i);
+        /* Si un écran de fin était resté affiché d'une session élève
+           précédente, le retirer : il recouvrirait la vue élève. */
+        if (App.student && App.student.dismissEndScreen) App.student.dismissEndScreen();
+        const stuBtn = document.querySelector('.mode-switch button[data-mode="student"]');
+        if (stuBtn) stuBtn.click();
+      }
+      else if (act === 'add') openSeqAddMenu(St);
+      else if (act === 'del') {
+        if (St.tableCount() > 1 &&
+            window.confirm('Supprimer le tableau \u00ab ' + St.tableTitle(i) + ' \u00bb et sa transition ?')) {
+          St.removeTable(i);
+        }
+      }
+      else if (act === 'chain' && App.teacher && App.teacher.openTransitionDialog) {
+        App.teacher.openTransitionDialog(i);
+      }
+      return;
+    }
+    /* Pilules de ligne : ouvrir l'éditeur de lignes sur l'onglet du module choisi */
+    const qp = e.target.closest('[data-qrow]');
+    if (qp) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (App.teacher && qp.dataset.qrow && qp.dataset.qmod) {
+        App.teacher.editRowModule(qp.dataset.qrow, qp.dataset.qmod);
+      }
+      return;
+    }
+    /* Gestion des modules pilotée depuis les blocs et étiquettes de la maquette */
+    const act = e.target.closest('[data-mq-act]');
+    if (act) {
+      e.preventDefault();
+      e.stopPropagation();
+      const id = act.dataset.actId;
+      const A = App.teacher;
+      if (!id || !A) return;
+      if (act.dataset.mqAct === 'edit') A.editModule(id);
+      else if (act.dataset.mqAct === 'contents') A.editInfoContents(id);
+      else if (act.dataset.mqAct === 'view') A.moduleContents(id);
+      else if (act.dataset.mqAct === 'color') openPoolColorDialog(id);
+      else if (act.dataset.mqAct === 'del') A.removeModule(id);
+      return;
+    }
+    const tog = e.target.closest('[data-drawer-toggle]');
+    if (tog) {
+      e.preventDefault();
+      e.stopPropagation();
+      const z = tog.dataset.drawerToggle;
+      if (z) { drawerOpen[z] = !drawerOpen[z]; renderPreview(); }
+      return;
+    }
+    const eq = e.target.closest('[data-mq-eq]');
+    if (eq) {
+      e.preventDefault();
+      e.stopPropagation();
+      draft.modules.forEach((m) => {
+        if (m.role !== 'associate') return;
+        if (eq.dataset.mqEq === 'pools') m.poolSpan = 1;
+        else m.span = 1;
+      });
+      renderPreview();
+      scheduleApply();
+      return;
+    }
+    const sh = e.target.closest('[data-mq-shuffle]');
+    if (sh) {
+      e.preventDefault();
+      e.stopPropagation();
+      draft.rowIds = App.utils.shuffle(draft.rowIds);
+      renderPreview();
+      scheduleApply();
+      return;
+    }
+    const dispoBtn = e.target.closest('[data-dispo]');
+    if (dispoBtn) {
+      e.preventDefault();
+      e.stopPropagation();
+      draft.poolsSide = dispoBtn.dataset.dispo;
+      renderPreview();
+      scheduleApply();
+      return;
+    }
+    const dlg = e.target.closest('[data-mq-dialog]');
+    if (dlg) {
+      e.preventDefault();
+      e.stopPropagation();
+      const k = dlg.dataset.mqDialog;
+      if (!App.teacher) return;
+      if (k === 'gridboard') App.teacher.openBoardGridDialog();
+      else if (k === 'gridpools') App.teacher.openReserveGridDialog();
+      else if (k === 'infopanel') App.teacher.openInfoPanelDialog(dlg.dataset.mqZone);
+      else App.teacher.openTextDialog(k);
+      return;
+    }
+    const addBtn = e.target.closest('[data-mq-add]');
+    if (addBtn) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (App.teacher) App.teacher.addModule(addBtn.dataset.mqAdd);
+      return;
+    }
+    const reset = e.target.closest('[data-mq-reset]');
+    if (reset) {
+      draft.theme[reset.dataset.mqReset] = '';
+      syncControls(); renderPreview(); scheduleApply();
+      return;
+    }
+    const btn = e.target.closest('button[id]');
+    if (!btn) return;
+    if (btn.id === 'mq-reset-style') {
+      draft.theme = T.resolve({});
+      syncControls(); syncPalette(); renderPreview(); scheduleApply();
+    }
+  }
+
+  /* Applique le brouillon aux données officielles ; renvoie false si
+     la disposition n'est pas applicable (mode silencieux : sans alerte). */
+  function applyDraft(silent) {
+    if (!draft.modules.some((m) => m.role === 'associate')) {
+      if (!silent) alert('Il faut au moins un module « à associer » dans le plateau.');
+      return false;
+    }
+    const c = clone(App.state.config());
+    c.title = draft.title.trim();
+    c.subtitle = draft.subtitle.trim();
+    c.theme = T.resolve(draft.theme);
+    c.layout = Object.assign({}, c.layout, {
+      poolsSide: draft.poolsSide, boardCols: draft.boardCols, poolsCols: draft.poolsCols
+    });
+    c.modules = clone(draft.modules);
+    // updateConfig déclenche onChange (le brouillon est reconstruit) :
+    // on garde donc l'ordre des lignes du brouillon AVANT l'appel.
+    const rowIds = draft.rowIds.slice();
+    App.state.updateConfig(c);
+    App.state.reorderRows(rowIds);
+    return true;
+  }
+
+  /* =========================================================
+     APERÇU
+     ========================================================= */
+  const kindLabel = (m) => {
+    const k = App.schema.kindInfo(m.kind);
+    return k ? k.label : m.kind;
+  };
+
+  const SPANS = [[0.75, 'Étroite'], [1, 'Normale'], [1.5, 'Large'], [2, 'Très large']];
+
+  const RESIZER = '<div class="mq-resizer" title=""></div>';
+
+  // Petits boutons d'édition placés dans l'aperçu (✎ textes, ⌗ grille, 🔀 lignes)
+  const editBtn = (kind, label) =>
+    '<button type="button" class="mq-edit" data-mq-dialog="' + kind + '" title="' + label + '">✎</button>';
+  const SHUFFLE_BTN = '<button type="button" class="mq-edit" data-mq-shuffle ' +
+    'title="Mélanger les lignes (ordre aléatoire)">🔀</button>';
+  /* Deux boutons ⌗ distincts : celui du plateau règle la disposition du
+     plateau, celui des réserves la présentation des réserves (bacs par
+     ligne, disposition et couleur de chaque bac). Les panneaux d'info ont
+     leurs propres boutons ⚙ (tiroirs « Infos »). */
+  const GRID_BOARD_BTN = '<button type="button" class="mq-edit" data-mq-dialog="gridboard" ' +
+    'title="Grille du plateau : modules par ligne">⌗</button>';
+  const GRID_POOLS_BTN = '<button type="button" class="mq-edit" data-mq-dialog="gridpools" ' +
+    'title="Présentation des réserves : bacs par ligne, disposition dans chaque bac, couleur">⌗</button>';
+  /* Boutons ⇔ : remettre une répartition homogène (toutes les largeurs
+     égales sur chaque ligne) — pour le plateau ou pour les bacs. */
+  const EQ_BOARD_BTN = '<button type="button" class="mq-edit" data-mq-eq="board" ' +
+    'title="Égaliser les largeurs du plateau (répartition homogène)">⇔</button>';
+  const EQ_POOLS_BTN = '<button type="button" class="mq-edit" data-mq-eq="pools" ' +
+    'title="Égaliser les bacs des réserves (répartition homogène)">⇔</button>';
+
+  /* Bloc d'un module du plateau ou d'une zone latérale/masquée.
+     Les boutons ✎ 📝 📄 🗑 apparaissent au survol PARTOUT (plateau, réserves,
+     tiroirs, modules masqués) : chaque module reste éditable, visualisable et
+     supprimable quel que soit son emplacement — le double-clic ouvre toujours
+     la fenêtre d'édition à onglets. */
+  /* Couleurs des cases du plateau (⌗ plateau) : fond et contour réglés
+     par colonne (fenêtre ⌗ → sélection d'une colonne), avec repli sur les
+     réglages globaux du plateau. Comme pour les bacs des réserves, la
+     maquette montre ce que verra l'élève. Sans aucun réglage (ni par
+     colonne ni global), on garde l'apparence standard des blocs. */
+  function slotChipStyle(m) {
+    const L = (App.state.config() && App.state.config().layout) || {};
+    const w = (m.slotBorderW != null) ? m.slotBorderW : (L.slotBorderW != null ? L.slotBorderW : null);
+    const c = m.slotBorderC || L.slotBorderC || '';
+    const bg = m.slotBg || L.slotBg || '';
+    if (w == null && !c && !bg) return '';
+    const parts = [];
+    if (bg) parts.push('background:' + esc(bg));
+    parts.push('border:' + Math.max(1, Number(w) || 1) + 'px dashed ' + esc(c || '#cbd5e1'));
+    return parts.join(';');
+  }
+
+  function moduleChip(m, showWidth) {
+    const span = Number(m.span) || 1;
+    const slotDecls = showWidth ? slotChipStyle(m) : '';
+    const decls = 'flex-grow:' + span + ';flex-basis:0;min-width:0' +
+      (slotDecls ? ';' + slotDecls : '');
+    const style = showWidth ? ' style="' + decls + '"' : '';
+    const badge = showWidth ? '' : '<span class="badge">' + esc(kindLabel(m)) + '</span>';
+    const lock = (m.unlockAfter && m.unlockAfter.length)
+      ? ' <span class="badge" title="Verrou pédagogique actif">🔒</span>' : '';
+    /* Questions posées dans la fenêtre de visualisation : le prof voit d'un
+       coup d'œil où il a placé des questions (❓). */
+    const qmark = (App.utils.qNormalize(m).length)
+      ? ' <span class="badge" title="Contient des questions">❓</span>' : '';
+    const actions = chipActions(m.id, false, m.role === 'informative');
+    return '<div class="mq-chip mq-chip-module' + (m.role === 'associate' ? ' is-assoc' : '') +
+      '" data-drag-kind="module" data-drag-id="' + esc(m.id) + '" title="' + esc(m.id) + '"' + style + '>' +
+      '<span class="mq-grip" aria-hidden="true">⣿</span>' +
+      '<span class="mq-name">' + esc(modLabel(m)) + '</span>' +
+      badge + lock + qmark +
+      actions + '</div>';
+  }
+
+  function zoneHtml(name, title, inner, cls, itemsAttr, labelExtra) {
+    const plus = ADD_ZONE[name]
+      ? '<button type="button" class="mq-add" data-mq-add="' + ADD_ZONE[name] + '" title="Ajouter un module">＋</button>' : '';
+    return '<div class="mq-zone ' + (cls || '') + '" data-zone="' + name + '">' +
+      '<div class="mq-zone-label">' + title + plus + (labelExtra || '') + '</div>' +
+      '<div class="mq-zone-items"' + (itemsAttr || '') + '>' + (inner || '<span class="mq-empty">Déposez ici</span>') + '</div>' +
+      '</div>';
+  }
+
+  /* Tiroirs repliables des panneaux gauche/droit : même structure de zone
+     (mq-zone mq-side + data-zone) pour le dépôt, mais le corps se replie.
+     État de session uniquement : fermés au chargement de la page. */
+  const drawerOpen = { left: false, right: false };
+
+  /* Organisation du panneau d'info : réglage PAR PANNEAU (infoColsLeft /
+     infoColsRight), avec repli sur l'ancien réglage global infoCols. */
+  function sideInfoCols(name) {
+    const l = (App.state.config() && App.state.config().layout) || {};
+    const v = name === 'right' ? l.infoColsRight : l.infoColsLeft;
+    const n = Number(v === undefined ? l.infoCols : v);
+    return (n === 2 || n === 3) ? n : 1;
+  }
+
+  function sideDrawerHtml(name, title) {
+    const mods = draft.modules.filter((m) => m.role === 'informative' && m.zone === name);
+    const open = !!drawerOpen[name];
+    /* Aspect du panneau (⚙ du tiroir « Infos ») : fond (avec transparence
+       possible) et contour — la maquette montre ce que verra l'élève. */
+    const lD = (App.state.config() && App.state.config().layout) || {};
+    const dKey = (k) => k + (name === 'right' ? 'Right' : 'Left');
+    const dDecls = [];
+    const dBg = lD[dKey('infoBg')];
+    if (dBg === 'none') dDecls.push('background:transparent');
+    else if (dBg) dDecls.push('background:' + esc(dBg));
+    if (lD[dKey('infoBorderW')] !== undefined) {
+      const dW = Math.max(0, Math.floor(Number(lD[dKey('infoBorderW')]) || 0));
+      if (dW >= 1) dDecls.push('border:' + dW + 'px solid ' + esc(lD[dKey('infoBorderC')] || '#e2e8f0'));
+      else dDecls.push('border:none');
+    }
+    const plus = ADD_ZONE[name]
+      ? '<button type="button" class="mq-add" data-mq-add="' + ADD_ZONE[name] + '" title="Ajouter un module">＋</button>' : '';
+    /* Bouton de présentation du panneau (organisation des modules d'info),
+       à gauche du bouton ＋ — ces options de pool ne figurent plus dans la
+       fenêtre d'édition d'un module seul. */
+    const gear = '<button type="button" class="mq-add mq-drawer-gear" data-mq-dialog="infopanel" data-mq-zone="' + name + '" title="Présentation de CE panneau : organisation de ses modules d\'info" aria-label="Présentation du panneau d\'information">\u2699</button>';
+    return '<div class="mq-zone mq-side mq-drawer ' + (open ? 'is-open' : 'is-closed') + '" data-zone="' + name + '">' +
+      '<div class="mq-drawer-head-row">' +
+        '<button type="button" class="mq-drawer-head" data-drawer-toggle="' + name + '" aria-expanded="' + open + '">' +
+          '<span class="mq-drawer-chevron" aria-hidden="true">' + (open ? '\u25bd' : '\u25b7') + '</span>' +
+          '<span class="mq-drawer-title">' + esc(title) + '</span>' +
+          '<span class="mq-drawer-count" title="Modules dans ce panneau">' + mods.length + '</span>' +
+        '</button>' + gear + plus +
+      '</div>' +
+      '<div class="mq-drawer-body" data-cols="' + sideInfoCols(name) + '"' +
+        (dDecls.length ? ' style="' + dDecls.join(';') + '"' : '') + (open ? '' : ' hidden') + '>' +
+        (mods.length ? mods.map(moduleChip).join('') : '<span class="mq-empty">Déposez ici</span>') +
+      '</div>' +
+      '</div>';
+  }
+
+  function rowChips() {
+    const rows = App.state.rows();
+    const byId = new Map(rows.map((r) => [String(r.id), r]));
+    const first = draft.modules.find((m) => m.role === 'associate');
+    const type = first && App.schema.Types[first.kind];
+    const mods = draft.modules.filter((m) => m.role === 'associate');
+    return draft.rowIds.map((id, i) => {
+      const r = byId.get(id);
+      let s = '';
+      if (r && type && r.cells[first.id] != null) s = String(type.summary(r.cells[first.id]) || '');
+      if (s.length > 22) s = s.slice(0, 22) + '…';
+      /* Pilules : accès direct aux questions de chaque élément de la ligne,
+         sans passer par la fenêtre 📄 « contenus en place ». */
+      let pills = '';
+      if (r) {
+        pills = '<span class="mq-qpills">' + mods.map((m) => {
+          if (r.cells[m.id] == null) return '';
+          const rowQ = (r.questions && Array.isArray(r.questions[m.id])) ? r.questions[m.id].length : 0;
+          const qCount = rowQ || App.utils.qNormalize(m).length;
+          const mark = qCount
+            ? '<span class="qpill-mark">❓' + qCount + '</span>'
+            : '<span class="qpill-mark qpill-empty">＋</span>';
+          return '<button type="button" class="mq-qpill" data-qrow="' + esc(id) + '" data-qmod="' + esc(m.id) + '"' +
+            ' title="Questions de « ' + esc(modLabel(m)) + ' » dans cette ligne">' +
+            '<span class="qpill-label">' + esc(modLabel(m)) + '</span>' + mark + '</button>';
+        }).join('') + '</span>';
+      }
+      return '<div class="mq-chip mq-chip-row" data-drag-kind="row" data-drag-id="' + esc(id) + '">' +
+        '<span class="mq-grip" aria-hidden="true">⠿</span>' + (i + 1) + ' · ' + esc(s || '(vide)') + pills + '</div>';
+    }).join('');
+  }
+
+  /* Couleur pastel d'un bac de réserves (choix dans un échantillon) */
+  const PASTELS = [
+    ['', 'Aucune (couleur par défaut)'],
+    ['#fde68a', 'Jaune pastel'],
+    ['#fbcfe8', 'Rose pastel'],
+    ['#bfdbfe', 'Bleu pastel'],
+    ['#bbf7d0', 'Vert pastel'],
+    ['#ddd6fe', 'Violet pastel'],
+    ['#fed7aa', 'Orange pastel'],
+    ['#99f6e4', 'Turquoise pastel'],
+    ['#e5e7eb', 'Gris clair']
+  ];
+
+  function openPoolColorDialog(id) {
+    const m = draft.modules.find((x) => x.id === id);
+    if (!m) return;
+    const cur = m.poolColor || '';
+    const sw = PASTELS.map(([v, l]) =>
+      '<button type="button" class="swatch' + (v === cur ? ' is-selected' : '') +
+      '" data-swatch="' + esc(v) + '" style="background:' + (v || '#fff') +
+      '" title="' + esc(l) + '" aria-label="' + esc(l) + '"></button>').join('');
+    App.modal.open({
+      title: 'Couleur du bac « ' + modLabel(m) + ' » (affiché dans les réserves)',
+      html: '<div class="swatch-list">' + sw + '</div>' +
+        '<p class="hint">La couleur teinte le fond du bac côté élève.</p>'
+    });
+    [...document.querySelectorAll('[data-swatch]')].forEach((btn) => {
+      btn.addEventListener('click', () => {
+        m.poolColor = btn.dataset.swatch || '';
+        if (!m.poolColor) delete m.poolColor;
+        App.modal.close();
+        renderPreview();
+        scheduleApply();
+      });
+    });
+  }
+
+  /* =========================================================
+     MENU « ＋ Tableau » : choix du TYPE du nouveau tableau
+     (Associations ou Tri). Le type est fixé à la création et ne se
+     change plus ensuite — d'où ce menu à chaque ajout.
+     ========================================================= */
+  function openSeqAddMenu(St) {
+    if (!App.modal || !App.modal.open) { St.addTable(true); return; }
+    App.modal.open({
+      title: 'Ajouter un tableau à la séquence — quel type d\'exercice ?',
+      html:
+        '<div class="seq-add-menu">' +
+        '<button type="button" class="seq-add-btn" data-seq-add="assoc">' +
+        '<strong>Associations</strong>' +
+        '<small>Réserve d\'étiquettes à déposer sur le plateau (l\'exercice historique de l\'application).</small>' +
+        '</button>' +
+        '<button type="button" class="seq-add-btn" data-seq-add="tri">' +
+        '<strong>Tri</strong>' +
+        '<small>Une collection d\'éléments à trier dans plusieurs bacs.</small>' +
+        '</button>' +
+        '<button type="button" class="seq-add-btn" data-seq-add="quizz">' +
+        '<strong>Quizz</strong>' +
+        '<small>Des questions (image, texte enrichi, page web, son, vidéo) et des réponses — QCM ou saisie libre.</small>' +
+        '</button>' +
+        '</div>' +
+        '<p class="hint">Le type d\'un tableau est fixé à sa création : il ne peut plus être modifié ensuite. ' +
+        'Le tableau est ajouté à la fin de la séquence.</p>'
+    });
+    [...document.querySelectorAll('[data-seq-add]')].forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const kind = btn.dataset.seqAdd;
+        App.modal.close();
+        if (kind === 'tri' || kind === 'quizz') {
+          St.addTable(false, kind);
+        } else {
+          const inherit = window.confirm(
+            'Nouveau tableau : quelle présentation ?\n\n' +
+            'OK — Reprendre la mise en forme du tableau actuel (thème, disposition des bacs et du plateau, contours, score, bacs, titre, consigne). Seules les lignes démarrent vides.\n\n' +
+            'Annuler — Partir d\'une page blanche (présentation par défaut).'
+          );
+          St.addTable(inherit, 'assoc');
+        }
+      });
+    });
+  }
+
+  /* =========================================================
+     BARRE « ENCHAÎNEMENT » — les tableaux de l'exercice. Le bouton ⛓
+     entre deux tableaux ouvre la fenêtre de transition (écrans entre les
+     deux, avec ou sans questions). ＋ Tableau : ajoute un tableau à la suite.
+     ========================================================= */
+  function tableBarHtml() {
+    const tables = App.state.tables();
+    const cur = App.state.tableIndex();
+    /* Parcours vierge : sans activité, « Tester » n'a pas de sens. */
+    const blankMode = !!(App.state.isBlank && App.state.isBlank());
+    const parts = [];
+    tables.forEach((t, i) => {
+      if (i) {
+        parts.push('<button type="button" class="mq-tb-chain" data-tb-act="chain" data-tb-i="' + (i - 1) + '"' +
+          ' title="Transition entre \u00ab ' + esc(App.state.tableTitle(i - 1)) + ' \u00bb et \u00ab ' + esc(App.state.tableTitle(i)) + ' \u00bb">⛓</button>');
+      }
+      /* Pastille typée : un tableau d'exercice de tri porte la mention
+         « Tri » (séquence pouvant mélanger les types de tableaux). */
+      const isTri = App.state.tableType ? App.state.tableType(i) === 'tri' : false;
+      const isQuizz = App.state.tableType ? App.state.tableType(i) === 'quizz' : false;
+      parts.push('<button type="button" class="mq-tb-pill' + (i === cur ? ' is-current' : '') + (isTri ? ' mq-tb-type-tri' : '') + '" data-tb-act="switch" data-tb-i="' + i + '"' +
+        ' title="Travailler sur ce tableau' + (isTri ? ' (exercice de tri)' : (isQuizz ? ' (quizz)' : '')) + '">' + esc(App.state.tableTitle(i)) +
+        (isTri ? ' <span class="mq-tb-tag">Tri</span>' : '') +
+        (isQuizz ? ' <span class="mq-tb-tag">Quizz</span>' : '') + '</button>');
+    });
+    parts.push('<button type="button" class="mq-tb-pill mq-tb-add" data-tb-act="add" title="Ajouter un tableau à la suite">＋ Tableau</button>');
+    if (tables.length > 1) {
+      parts.push('<button type="button" class="mq-tb-pill mq-tb-del" data-tb-act="del" data-tb-i="' + cur + '" title="Supprimer le tableau courant">🗑</button>');
+    }
+    /* Tester le tableau sélectionné : bascule vers la vue élève sur CE
+       tableau (le brouillon de la maquette est d'abord enregistré).
+       (Absent du parcours vierge : rien à tester tant qu'aucune activité
+       n'a été créée.) */
+    if (!blankMode) {
+      parts.push('<button type="button" class="mq-tb-pill mq-tb-test" data-tb-act="test" data-tb-i="' + cur + '"' +
+        ' title="Essayer « ' + esc(App.state.tableTitle(cur)) + ' » comme le verra l\'élève">▶ Tester</button>');
+    }
+    return '<div class="mq-tables"><span class="mq-tables-title">Enchaînement</span>' + parts.join('') + '</div>';
+  }
+
+  function renderPreview() {
+    /* =============================================================
+       PARCOURS VIERGE : après « Tout effacer », aucune activité n'existe
+       encore. La maquette affiche alors UNIQUEMENT un panneau de choix
+       d'activité — c'est ce choix qui fait apparaître la maquette de
+       l'exercice correspondant (le type est fixé à la création).
+       ============================================================== */
+    const blankMode = !!(App.state.isBlank && App.state.isBlank());
+    try { root.classList.toggle('mq-blank', blankMode); } catch (err) {}
+    if (blankMode) {
+      const pv = document.getElementById('mq-preview') || root.querySelector('#mq-preview');
+      if (pv) {
+        pv.innerHTML =
+          '<div class="mq-blank-panel">' +
+            '<p class="mq-blank-title">Nouveau parcours — choisissez la première activité</p>' +
+            '<p class="hint">La maquette de l\'exercice apparaîtra ici dès que l\'activité sera choisie. ' +
+            'Le type d\'une activité est fixé à sa création.</p>' +
+            '<div class="mq-blank-choices">' +
+              '<button type="button" class="mq-blank-btn" data-blank-new="assoc">' +
+                '<strong>🧩 Associations</strong>' +
+                '<small>Réserve d\'étiquettes à déposer sur le plateau (l\'exercice historique de l\'application).</small>' +
+              '</button>' +
+              '<button type="button" class="mq-blank-btn" data-blank-new="tri">' +
+                '<strong>🗂 Tri</strong>' +
+                '<small>Une collection d\'éléments à trier dans plusieurs bacs.</small>' +
+              '</button>' +
+              '<button type="button" class="mq-blank-btn" data-blank-new="quizz">' +
+                '<strong>❓ Quizz</strong>' +
+                '<small>Des questions (image, texte, page web, son, vidéo) et des réponses — QCM ou saisie libre.</small>' +
+              '</button>' +
+            '</div>' +
+          '</div>';
+      }
+    }
+    /* La barre « Enchaînement » est rendue EN DERNIER, dans un essai/attrapé
+       séparé (voir la fin de cette fonction) : même si la construction de
+       l'aperçu échoue n'importe où, la navigation entre tableaux reste
+       garantie. En mode vierge, le panneau de choix a DÉJÀ rempli #mq-preview
+       : on saute l'aperçu normal (qui l'écraserait) mais on rend quand même
+       la barre Enchaînement (＋ Tableau suffit sans activité). */
+    const tablesSlot = document.getElementById('seq-bar') || root.querySelector('#mq-tables-slot');
+    if (blankMode) { renderSeqBar(tablesSlot); return; }
+    try {
+    const t = T.resolve(draft.theme);
+    const applied = T.scaleValue(T.resolve(App.state.config().theme).scale);
+    const pv = T.scaleValue(t.scale) / applied;
+    const vars = T.vars(t);
+    const style = Object.keys(vars).map((k) => k + ':' + vars[k]).join(';') + ';--pv:' + pv;
+
+    const assoc = draft.modules.filter((m) => m.role === 'associate');
+    const LD = (App.state.config() && App.state.config().layout) || {};
+    const inZone = (z) => draft.modules.filter((m) => m.role === 'informative' && m.zone === z);
+
+    // Réserves : mini-grille montrant la disposition choisie.
+    // Comme pour le plateau : si la grille tient de toute façon sur une ligne,
+    // on garde les largeurs manuelles et des séparateurs de redimensionnement.
+    const pcDraft = gridCols(draft.poolsCols, assoc.length);
+    const pc = (pcDraft && pcDraft >= assoc.length) ? 0 : pcDraft;
+    const poolsOneLine = !pc;
+    const miniChip = (m, flex) => {
+      /* Contour du bac (⌗ réserves) : reflété dans la maquette comme chez
+         l'élève (largeur, type de trait, couleur), avec repli global. */
+      const bw = (m.poolBorderW != null) ? m.poolBorderW : (LD.poolBorderW != null ? LD.poolBorderW : null);
+      const bc = m.poolBorderC || LD.poolBorderC || '#2563eb';
+      const bs = m.poolBorderS || LD.poolBorderS || 'dashed';
+      const st = [
+        flex ? 'flex-grow:' + poolSpanOf(m) + ';flex-basis:0' : '',
+        m.poolColor ? 'background:' + esc(m.poolColor) : '',
+        (bw != null && Number(bw) >= 1) ? 'border:' + Number(bw) + 'px ' + esc(bs) + ' ' + esc(bc) : ''
+      ].filter(Boolean).join(';');
+      /* Nom du pool : centré, tronqué avec « … » si trop long
+         (text-overflow ne fonctionne pas directement sur un conteneur flex).
+         Plus de boutons sur les blocs des réserves : le double-clic ouvre
+         la fenêtre d'édition à onglets (couleur du bac → onglet Présentation). */
+      return '<span class="mq-mini" data-drag-kind="module" data-drag-id="' + esc(m.id) +
+        '" data-span-id="' + esc(m.id) + '"' +
+        (st ? ' style="' + st + '"' : '') +
+        ' title="' + esc(m.id) + ' — double-cliquez pour régler ce module"><span class="mq-mini-label" title="' + esc(modLabel(m)) + '">' +
+        esc(modLabel(m)) + '</span>' + chipActions(m.id, false, m.role === 'informative') + '</span>';
+    };
+    let poolsInner;
+    let poolsMiniAttr = '';
+    /* Réserves à gauche/droite du plateau : la colonne est étroite, on
+       montre donc les bacs EMPILÉS verticalement dans la maquette
+       (un bac par ligne), comme chez l'élève. */
+    const verticalPools = draft.poolsSide === 'left' || draft.poolsSide === 'right';
+    if (verticalPools) {
+      poolsInner = assoc.map((m) =>
+        '<div class="mq-mrow">' + miniChip(m, true) + '</div>').join('');
+    } else if (poolsOneLine) {
+      const n = assoc.length;
+      const fair = n > 1 ? 'calc((100% - ' + (9 * (n - 1)) + 'px)/' + n + ')' : '100%';
+      const poolParts = [];
+      assoc.forEach((m, i) => { if (i) poolParts.push('9px'); poolParts.push('minmax(min(190px,' + fair + '),' + poolSpanOf(m) + 'fr)'); });
+      poolsInner = assoc.map((m) => miniChip(m, false)).join(RESIZER);
+      poolsMiniAttr = ' style="grid-template-columns:' + poolParts.join(' ') + '"';
+    } else {
+      poolsInner = chunkOf(assoc, pc).map((g) =>
+        '<div class="mq-mrow">' + g.map((m) => miniChip(m, true)).join(RESIZER) + '</div>').join('');
+    }
+    const poolsChip = '<div class="mq-chip mq-chip-pools" data-drag-kind="pools" data-drag-id="pools">' +
+      '<span class="mq-grip" aria-hidden="true">⠿</span>' +
+      '<div class="mq-pools-body"><div class="mq-pools-title">Réserves</div>' +
+      '<div class="mq-mini-pools" data-zone="pools-order"' + poolsMiniAttr + '>' + poolsInner + '</div></div></div>';
+
+    // Plateau : rangées de N modules (poignées entre voisins de la même
+    // rangée), ou une seule ligne si N vaut 0 ou que la grille tient de toute
+    // façon sur une ligne — dans ce cas, largeurs manuelles et séparateurs.
+    const bcDraft = gridCols(draft.boardCols, assoc.length);
+    const bc = (bcDraft && bcDraft >= assoc.length) ? 0 : bcDraft;
+    // Grille N par ligne : rangées de N modules, poignées entre voisins de
+    // la même rangée (les largeurs span restent respectées dans chaque rangée).
+    const boardInner = bc
+      ? chunkOf(assoc, bc).map((g) =>
+          '<div class="mq-mrow">' + g.map((m) => moduleChip(m, true)).join(RESIZER) + '</div>').join('')
+      : assoc.map((m) => moduleChip(m, true)).join(RESIZER);
+    /* Cadre de la réserve (⌗ réserves) : fond et contour de l'ensemble
+       des bacs, affichés dans la maquette comme chez l'élève. */
+    const poolFrameDecls = [];
+    if (LD.reserveBg) poolFrameDecls.push('background:' + esc(LD.reserveBg));
+    if (Number(LD.reserveBorderW) >= 1)
+      poolFrameDecls.push('border:' + Number(LD.reserveBorderW) + 'px solid ' + esc(LD.reserveBorderC || '#94a3b8'));
+    const poolsZone = (name, side) => zoneHtml(name, 'Réserves',
+      draft.poolsSide === side ? poolsChip : '', 'mq-pools',
+      poolFrameDecls.length ? ' style="' + poolFrameDecls.join(';') + '"' : '',
+      GRID_POOLS_BTN + EQ_POOLS_BTN);
+
+    /* Panneaux d'information : position FIXE — ils vivent dans les marges
+       latérales (200 px), en pleine hauteur, chez le prof comme chez
+       l'élève. (Les anciens modes plateau/réserves ne servent plus.) */
+    const asideMode = 'both';
+    const leftZone = sideDrawerHtml('left', 'Infos');
+    const rightZone = sideDrawerHtml('right', 'Infos');
+    /* Cadre du plateau (⌗ plateau) : fond et contour de l'ensemble,
+       affichés dans la maquette comme chez l'élève. */
+    const frameDecls = [];
+    if (LD.boardBg) frameDecls.push('background:' + esc(LD.boardBg));
+    const fbw = (LD.boardBorderW != null) ? Number(LD.boardBorderW) : 0;
+    if (fbw >= 1) frameDecls.push('border:' + fbw + 'px solid ' + esc(LD.boardBorderC || '#94a3b8'));
+    const columnsZone = zoneHtml('columns', 'Plateau — colonnes à associer (dans l\'ordre)',
+      boardInner, 'mq-board', frameDecls.length ? ' style="' + frameDecls.join(';') + '"' : '',
+      GRID_BOARD_BTN + EQ_BOARD_BTN);
+    /* Quand les tiroirs n'entourent pas le plateau (mode « à côté des
+       réserves »), on aligne quand même le plateau sur la bande centrale
+       (classe utilisée par le CSS) pour que réserves et plateau aient la
+       même longueur. */
+    /* marqueur de mode pour le CSS (déroulé des tiroirs par-dessus) */
+    const screenCls = 'mq-screen' + (asideMode === 'both' ? ' mq-mode-both' : '');
+    const mainRow = '<div class="mq-main' + (asideMode === 'pools' ? ' mq-main-solo' : '') + '">' +
+      (asideMode === 'board' ? leftZone : '') + columnsZone +
+      (asideMode === 'board' ? rightZone : '') + '</div>';
+    const besideRow = '<div class="mq-beside-row">' +
+      leftZone +
+      (draft.poolsSide === 'top' ? poolsZone('pools-top', 'top') : poolsZone('pools-bottom', 'bottom')) +
+      rightZone + '</div>';
+    /* Réserves au-dessus / en dessous du plateau (zones empilées) ou
+       à gauche / à droite du plateau (rangée horizontale mq-hrow). */
+    const centerRow = () => (draft.poolsSide === 'left' || draft.poolsSide === 'right')
+      ? '<div class="mq-hrow">' +
+          (draft.poolsSide === 'left'
+            ? poolsZone('pools-left', 'left') + mainRow
+            : mainRow + poolsZone('pools-right', 'right')) +
+        '</div>'
+      : poolsZone('pools-top', 'top') + mainRow + poolsZone('pools-bottom', 'bottom');
+
+    /* Sélecteur de disposition réserves/plateau, sur la ligne du titre
+       (au centre) : 4 choix, appliqués à la maquette comme à l'élève. */
+    const dispoChoices = [['top', 'Au-dessus'], ['bottom', 'En dessous'], ['left', 'À gauche'], ['right', 'À droite']];
+    const dispo = '<div class="mq-dispo" role="group" aria-label="Position des réserves par rapport au plateau">' +
+      '<span class="mq-dispo-label">Réserves :</span>' +
+      dispoChoices.map((d) =>
+        '<button type="button" class="mq-dispo-btn' + (draft.poolsSide === d[0] ? ' is-current' : '') +
+        '" data-dispo="' + d[0] + '"' + (draft.poolsSide === d[0] ? ' aria-pressed="true"' : ' aria-pressed="false"') +
+        '>' + d[1] + '</button>').join('') +
+      '</div>';
+
+      $('#mq-preview').innerHTML =
+      '<div class="' + screenCls + '" style="' + esc(style) + '">' +
+        '<div class="mq-titleline">' +
+          '<div class="mq-title">' + esc(draft.title || 'Titre') +
+            editBtn('title', 'Modifier le titre (texte, taille, couleur, police)') + '</div>' +
+          dispo +
+        '</div>' +
+        '<div class="mq-subtitle">' + esc(App.utils.stripHtml(draft.subtitle)) +
+          editBtn('subtitle', 'Modifier la consigne (texte enrichi, taille, police)') + '</div>' +
+        (asideMode === 'both'
+          ? '<div class="mq-canvas">' + leftZone +
+              '<div class="mq-center">' + centerRow() +
+              '</div>' + rightZone + '</div>'
+          : asideMode === 'pools'
+            ? (draft.poolsSide === 'top'
+                ? besideRow + mainRow + poolsZone('pools-bottom', 'bottom')
+                : poolsZone('pools-top', 'top') + mainRow + besideRow)
+            : poolsZone('pools-top', 'top') + mainRow + poolsZone('pools-bottom', 'bottom')) +
+      '</div>' +
+      zoneHtml('hidden', 'Modules masqués (non affichés à l\'élève)', inZone('hidden').map(moduleChip).join(''), 'mq-hidden mq-cards') +
+      zoneHtml('rows', 'Ordre des lignes', rowChips(), 'mq-rows', '', SHUFFLE_BTN);
+    } catch (err) {
+      /* Un contenu inhabituel ne doit JAMAIS faire perdre la navigation :
+         le bloc « Enchaînement » vit hors de l'aperçu (il est déjà rendu
+         ci-dessus), donc même si l'aperçu échoue, on peut toujours changer
+         de tableau et revenir à l'espace prof. On affiche un aperçu dégradé
+         au lieu de laisser la maquette vide. */
+      console.error('[maquette] rendu de l\'aperçu impossible :', err);
+      $('#mq-preview').innerHTML =
+        '<div class="mq-preview-error">Aperçu indisponible pour ce tableau ' +
+        '(contenu inhabituel). La navigation entre tableaux et les réglages ' +
+        'restent disponibles ; essayez de recharger la page (Ctrl+F5).</div>';
+    }
+    /* Barre « Enchaînement » : rendue APRÈS l'aperçu et protégée à part.
+       C'est elle qui porte les pastilles de navigation entre tableaux —
+       sa disparition était la cause du blocage « impossible de revenir
+       au premier tableau ». */
+    renderSeqBar(tablesSlot);
+  }
+
+  /* Rendu protégé de la barre « Enchaînement » (aussi utilisé par le
+     parcours vierge, qui saute l'aperçu normal). */
+  function renderSeqBar(tablesSlot) {
+    if (!tablesSlot) return;
+    try {
+      tablesSlot.innerHTML = tableBarHtml();
+    } catch (err) {
+      console.error('[maquette] barre Enchaînement indisponible :', err);
+      tablesSlot.innerHTML =
+        '<div class="mq-tables"><span class="mq-tables-title">Enchaînement</span>' +
+        '<span class="mq-preview-error">indisponible — rechargez la page (Ctrl+F5)</span></div>';
+    }
+  }
+
+  /* =========================================================
+     GLISSER-DÉPOSER (souris et tactile)
+     ========================================================= */
+  function onPointerDown(e) {
+    /* Sécurité : un geste resté coincé (relâchement hors de la fenêtre,
+       changement d'onglet…) ne doit pas geler la maquette — on le termine
+       d'office avant d'examiner le nouveau geste. */
+    if (rz) onResizeEnd();
+    if (drag) endDrag();
+    if (e.target.closest('.mq-resizer')) {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      startResize(e);
+      return;
+    }
+    const chip = e.target.closest('.mq-chip, .mq-mini');
+    if (!chip || !root.contains(chip) || drag) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    drag = {
+      kind: chip.dataset.dragKind, id: chip.dataset.dragId, chip,
+      startX: e.clientX, startY: e.clientY, offX: 0, offY: 0,
+      dragging: false, ghost: null
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', endDrag);
+  }
+
+  function beginDrag(e) {
+    const rect = drag.chip.getBoundingClientRect();
+    const ghost = drag.chip.cloneNode(true);
+    ghost.classList.add('mq-ghost');
+    ghost.style.width = rect.width + 'px';
+    document.body.appendChild(ghost);
+    drag.ghost = ghost;
+    drag.offX = drag.startX - rect.left;
+    drag.offY = drag.startY - rect.top;
+    drag.dragging = true;
+    drag.chip.classList.add('dragging');
+  }
+
+  function zoneAt(x, y) {
+    const el = document.elementFromPoint(x, y);
+    const z = el && el.closest('.mq-zone, [data-zone]');
+    return z && root.contains(z) && ACCEPTS[drag.kind] && ACCEPTS[drag.kind].includes(z.dataset.zone) ? z : null;
+  }
+
+  function onMove(e) {
+    if (!drag) return;
+    if (!drag.dragging) {
+      if (Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) < DRAG_THRESHOLD) return;
+      beginDrag(e);
+    }
+    drag.ghost.style.transform =
+      'translate(' + (e.clientX - drag.offX) + 'px,' + (e.clientY - drag.offY) + 'px)';
+    const z = zoneAt(e.clientX, e.clientY);
+    if (z !== hoverZone) {
+      if (hoverZone) hoverZone.classList.remove('drop-hover');
+      hoverZone = z;
+      if (z) z.classList.add('drop-hover');
+    }
+  }
+
+  function onUp(e) {
+    const d = drag;
+    const zone = hoverZone;
+    endDrag();
+    if (!d || !d.dragging || !zone) return;
+    const sel = zone.dataset.zone === 'pools-order' ? '.mq-mini' : '.mq-chip';
+    drop(d, zone.dataset.zone, insertIndex(zone, d, e.clientX, e.clientY, sel));
+  }
+
+  let rz = null;
+
+  function startResize(e) {
+    const sep = e.target.closest('.mq-resizer');
+    if (!sep) return;
+    const left = sep.previousElementSibling;
+    const right = sep.nextElementSibling;
+    if (!left || !right || left.classList.contains('mq-resizer')) return;
+    const modulesOf = (el) => draft.modules.find((x) =>
+      x.id === (el.dataset.dragId || el.dataset.spanId));
+    const mods = [left, right].map(modulesOf);
+    if (mods.some((m) => !m)) return;
+    const isPools = !!sep.closest('.mq-mini-pools');
+    const wKey = isPools ? 'poolSpan' : 'span';
+    const widths = mods.map((m) => Math.max(0.5, Number(m[wKey]) || 1));
+    const lr = left.getBoundingClientRect();
+    const rr = right.getBoundingClientRect();
+    rz = {
+      chips: [left, right], mods, wKey,
+      sep,
+      spans: widths,
+      pxPerSpan: (lr.width + rr.width) / (widths[0] + widths[1]),
+      grid: (isPools && sep.parentNode.classList &&
+        sep.parentNode.classList.contains('mq-mini-pools')) ? sep.parentNode : null,
+      startX: e.clientX
+    };
+    window.addEventListener('pointermove', onResizeMove);
+    window.addEventListener('pointerup', onResizeEnd);
+    window.addEventListener('pointercancel', onResizeEnd);
+    e.preventDefault();
+  }
+
+  function onResizeMove(e) {
+    if (!rz) return;
+    const clampSpan = (v) => Math.min(3, Math.max(0.5, v));
+    const pair = rz.spans[0] + rz.spans[1];
+    let delta = (e.clientX - rz.startX) / rz.pxPerSpan;
+    let a = clampSpan(rz.spans[0] + delta);
+    a = Math.min(a, Math.max(0.5, pair - 0.5));
+    let b = clampSpan(pair - a);
+    /* Aimant « largeurs égales » : quand les deux voisins arrivent à
+       quelques pour-cent l'une de l'autre, on accroche exactement la même
+       taille et on signale l'égalité (poignée en vert + contour des blocs). */
+    const eps = Math.max(0.08, pair * 0.04);
+    const half = pair / 2;
+    rz.snap = (Math.abs(a - b) <= eps && half >= 0.5 && half <= 3);
+    if (rz.snap) { a = half; b = half; }
+    rz.mods[0][rz.wKey] = a;
+    rz.mods[1][rz.wKey] = b;
+    if (rz.chips[0]) rz.chips[0].style.flexGrow = a;
+    if (rz.chips[1]) rz.chips[1].style.flexGrow = b;
+    if (rz.grid) syncMiniTemplate(rz.grid);
+    if (rz.sep) {
+      rz.sep.classList.toggle('is-snap', !!rz.snap);
+      rz.sep.title = rz.snap ? 'Largeurs égales' : '';
+    }
+    rz.chips.forEach((c) => c && c.classList.toggle('mq-snap', !!rz.snap));
+  }
+
+  /* Reconstruit le gabarit de la mini-grille des réserves après un changement de largeur. */
+  function syncMiniTemplate(container) {
+    container.style.gridTemplateColumns = [...container.children].map((el) => {
+      if (el.classList.contains('mq-resizer')) return '9px';
+      const m = draft.modules.find((x) => x.id === el.dataset.spanId);
+      return 'minmax(0,' + poolSpanOf(m || {}) + 'fr)';
+    }).join(' ');
+  }
+
+  function onResizeEnd() {
+    window.removeEventListener('pointermove', onResizeMove);
+    window.removeEventListener('pointerup', onResizeEnd);
+    window.removeEventListener('pointercancel', onResizeEnd);
+    if (rz) {
+      if (rz.sep) { rz.sep.classList.remove('is-snap'); rz.sep.title = ''; }
+      (rz.chips || []).forEach((c) => c && c.classList.remove('mq-snap'));
+    }
+    rz = null;
+    scheduleApply();
+  }
+
+  function endDrag() {
+    window.removeEventListener('pointermove', onMove);
+    window.removeEventListener('pointerup', onUp);
+    window.removeEventListener('pointercancel', endDrag);
+    if (hoverZone) { hoverZone.classList.remove('drop-hover'); hoverZone = null; }
+    if (drag) {
+      drag.chip.classList.remove('dragging');
+      if (drag.ghost) drag.ghost.remove();
+    }
+    drag = null;
+  }
+
+  /** Position d'insertion parmi les éléments de la zone (hors élément glissé).
+      sel : sélecteur des éléments frères ('.mq-chip' ou '.mq-mini'). */
+  function insertIndex(zoneEl, d, x, y, sel) {
+    const chips = [...zoneEl.querySelectorAll(sel || '.mq-chip')].filter((c) => c !== d.chip);
+    for (let i = 0; i < chips.length; i++) {
+      const r = chips[i].getBoundingClientRect();
+      if (y < r.top || (y <= r.bottom && x < r.left + r.width / 2)) return i;
+    }
+    return chips.length;
+  }
+
+  function drop(d, zone, index) {
+    if (d.kind === 'pools') draft.poolsSide =
+      zone === 'pools-bottom' ? 'bottom' :
+      zone === 'pools-left' ? 'left' :
+      zone === 'pools-right' ? 'right' : 'top';
+    else if (d.kind === 'row') moveRow(d.id, index);
+    else if (zone === 'pools-order') moveInPools(d.id, index);
+    else if (d.kind === 'module') moveModule(d.id, zone, index);
+    renderPreview();
+    scheduleApply();
+  }
+
+  /* Réordonne les modules à associer depuis la mini-grille des Réserves.
+     Un module informatif déposé dans les Réserves devient « à associer ». */
+  function moveInPools(id, index) {
+    const m = draft.modules.find((x) => x.id === id);
+    if (!m) return;
+    if (m.role !== 'associate') {
+      m.role = 'associate';
+      delete m.zone;
+    }
+    const members = draft.modules.filter((x) => x.role === 'associate');
+    members.splice(members.indexOf(m), 1);
+    const at = members[Math.max(0, Math.min(index, members.length))];
+    draft.modules = draft.modules.filter((x) => x !== m);
+    if (!at) draft.modules.push(m);
+    else draft.modules.splice(draft.modules.indexOf(at), 0, m);
+  }
+
+  function moveRow(id, index) {
+    const ids = draft.rowIds.filter((x) => x !== id);
+    ids.splice(index, 0, id);
+    draft.rowIds = ids;
+  }
+
+  function moveModule(id, zone, index) {
+    const m = draft.modules.find((x) => x.id === id);
+    if (!m) return;
+    const toColumns = zone === 'columns';
+
+    if (m.role === 'associate' && !toColumns &&
+        draft.modules.filter((x) => x.role === 'associate').length === 1) {
+      alert('Il faut garder au moins un module « à associer » dans le plateau.');
+      return;
+    }
+    if (toColumns && m.role !== 'associate') {
+      const type = App.schema.Types[m.kind];
+      const empty = App.state.rows().filter((r) => !(r.cells[m.id] != null && type.validate(r.cells[m.id]))).length;
+      if (empty > 0 && !confirm('« ' + modLabel(m) + ' » est vide dans ' + empty +
+          ' ligne(s). Dans le plateau, chaque ligne doit avoir un contenu. Continuer ?')) return;
+    }
+
+    draft.modules = draft.modules.filter((x) => x !== m);
+    if (toColumns) { m.role = 'associate'; delete m.zone; }
+    else { m.role = 'informative'; m.zone = zone; }
+
+    const members = draft.modules.filter((x) =>
+      toColumns ? x.role === 'associate' : (x.role === 'informative' && x.zone === zone));
+    let at;
+    if (!members.length) at = draft.modules.length;
+    else if (index < members.length) at = draft.modules.indexOf(members[index]);
+    else at = draft.modules.indexOf(members[members.length - 1]) + 1;
+    draft.modules.splice(at, 0, m);
+  }
+
+  M.draft = () => draft;
+
+  /* Montage autonome de la barre « Score & récompenses » — tableau de bord
+     personnel d'un tableau de TRI (qui n'a pas de maquette) : rendu,
+     branchement et synchronisation sur le conteneur donné. Les réglages
+     sont lus/écrits dans la config du tableau COURANT (chaque tableau,
+     assoc ou tri, possède sa propre config). */
+  M.renderScoreBar = function (container, opts) {
+    if (!container) return;
+    container.innerHTML = scoreBarHtml(!!(opts && opts.tri), !!(opts && opts.quizz));
+    bindScoreBar(container);
+    syncScoreBar(container);
+  };
+})();
