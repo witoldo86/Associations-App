@@ -3,7 +3,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.student = 117;
+  window.App.__v.student = 118;
   const App = window.App;
   const S = (App.student = {});
   const esc = App.utils.escapeHtml;
@@ -117,6 +117,10 @@
       <p class="empty-state" id="s-empty" hidden>
         Aucune donnée pour le moment. Passez dans l'<strong>espace prof</strong>
         pour créer des associations.
+      </p>
+      <p class="empty-state" id="s-blank" hidden>
+        🕐 Ce parcours n'est pas encore prêt : l'enseignant prépare une
+        nouvelle activité. Revenez un peu plus tard.
       </p>
     </div>`;
     bind();
@@ -912,6 +916,19 @@
   }
 
   function render() {
+    /* Parcours vierge : aucune activité n'a encore été créée par le prof —
+       on affiche un écran d'attente plutôt qu'une maquette vide. */
+    const blankMode = !!(App.state.isBlank && App.state.isBlank());
+    const blankEl = $('#s-blank');
+    if (blankEl) blankEl.hidden = !blankMode;
+    if (blankMode) {
+      $('#s-empty').hidden = true;
+      $('#s-pools-zone').style.display = 'none';
+      $('#board').innerHTML = '';
+      completedPrev = null;
+      updateSaveButton();
+      return;
+    }
     const rows = App.state.rows();
     const mods = assocMods();
     const hasData = rows.length > 0;

@@ -6,7 +6,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.maquette = 117;
+  window.App.__v.maquette = 118;
   const App = (window.App = window.App || {});
   const M = (App.maquette = {});
   const T = App.theme;
@@ -529,6 +529,16 @@
   }
 
   function onClick(e) {
+    /* Parcours vierge : choix de la première activité (crée le tableau et
+       fait sortir du mode vierge — addTable remet blank à false). */
+    const blankNew = e.target.closest('[data-blank-new]');
+    if (blankNew) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (applyTimer != null) runApply();
+      App.state.addTable(false, blankNew.dataset.blankNew);
+      return;
+    }
     /* Barre « Enchaînement » : changer de tableau, régler une transition.
        Le brouillon de la maquette est d'abord enregistré (sinon il serait
        perdu en changeant de tableau). */
@@ -937,6 +947,8 @@
   function tableBarHtml() {
     const tables = App.state.tables();
     const cur = App.state.tableIndex();
+    /* Parcours vierge : sans activité, « Tester » n'a pas de sens. */
+    const blankMode = !!(App.state.isBlank && App.state.isBlank());
     const parts = [];
     tables.forEach((t, i) => {
       if (i) {
@@ -955,18 +967,58 @@
       parts.push('<button type="button" class="mq-tb-pill mq-tb-del" data-tb-act="del" data-tb-i="' + cur + '" title="Supprimer le tableau courant">🗑</button>');
     }
     /* Tester le tableau sélectionné : bascule vers la vue élève sur CE
-       tableau (le brouillon de la maquette est d'abord enregistré). */
-    parts.push('<button type="button" class="mq-tb-pill mq-tb-test" data-tb-act="test" data-tb-i="' + cur + '"' +
-      ' title="Essayer « ' + esc(App.state.tableTitle(cur)) + ' » comme le verra l\'élève">▶ Tester</button>');
+       tableau (le brouillon de la maquette est d'abord enregistré).
+       (Absent du parcours vierge : rien à tester tant qu'aucune activité
+       n'a été créée.) */
+    if (!blankMode) {
+      parts.push('<button type="button" class="mq-tb-pill mq-tb-test" data-tb-act="test" data-tb-i="' + cur + '"' +
+        ' title="Essayer « ' + esc(App.state.tableTitle(cur)) + ' » comme le verra l\'élève">▶ Tester</button>');
+    }
     return '<div class="mq-tables"><span class="mq-tables-title">Enchaînement</span>' + parts.join('') + '</div>';
   }
 
   function renderPreview() {
+    /* =============================================================
+       PARCOURS VIERGE : après « Tout effacer », aucune activité n'existe
+       encore. La maquette affiche alors UNIQUEMENT un panneau de choix
+       d'activité — c'est ce choix qui fait apparaître la maquette de
+       l'exercice correspondant (le type est fixé à la création).
+       ============================================================== */
+    const blankMode = !!(App.state.isBlank && App.state.isBlank());
+    try { root.classList.toggle('mq-blank', blankMode); } catch (err) {}
+    if (blankMode) {
+      const pv = document.getElementById('mq-preview') || root.querySelector('#mq-preview');
+      if (pv) {
+        pv.innerHTML =
+          '<div class="mq-blank-panel">' +
+            '<p class="mq-blank-title">Nouveau parcours — choisissez la première activité</p>' +
+            '<p class="hint">La maquette de l\'exercice apparaîtra ici dès que l\'activité sera choisie. ' +
+            'Le type d\'une activité est fixé à sa création.</p>' +
+            '<div class="mq-blank-choices">' +
+              '<button type="button" class="mq-blank-btn" data-blank-new="assoc">' +
+                '<strong>🧩 Associations</strong>' +
+                '<small>Réserve d\'étiquettes à déposer sur le plateau (l\'exercice historique de l\'application).</small>' +
+              '</button>' +
+              '<button type="button" class="mq-blank-btn" data-blank-new="tri">' +
+                '<strong>🗂 Tri</strong>' +
+                '<small>Une collection d\'éléments à trier dans plusieurs bacs.</small>' +
+              '</button>' +
+              '<button type="button" class="mq-blank-btn is-disabled" disabled title="Bientôt disponible">' +
+                '<strong>❓ Quizz</strong>' +
+                '<small>Bientôt disponible.</small>' +
+              '</button>' +
+            '</div>' +
+          '</div>';
+      }
+    }
     /* La barre « Enchaînement » est rendue EN DERNIER, dans un essai/attrapé
        séparé (voir la fin de cette fonction) : même si la construction de
        l'aperçu échoue n'importe où, la navigation entre tableaux reste
-       garantie. */
+       garantie. En mode vierge, le panneau de choix a DÉJÀ rempli #mq-preview
+       : on saute l'aperçu normal (qui l'écraserait) mais on rend quand même
+       la barre Enchaînement (＋ Tableau suffit sans activité). */
     const tablesSlot = document.getElementById('seq-bar') || root.querySelector('#mq-tables-slot');
+    if (blankMode) { renderSeqBar(tablesSlot); return; }
     try {
     const t = T.resolve(draft.theme);
     const applied = T.scaleValue(T.resolve(App.state.config().theme).scale);
@@ -1138,15 +1190,20 @@
        C'est elle qui porte les pastilles de navigation entre tableaux —
        sa disparition était la cause du blocage « impossible de revenir
        au premier tableau ». */
-    if (tablesSlot) {
-      try {
-        tablesSlot.innerHTML = tableBarHtml();
-      } catch (err) {
-        console.error('[maquette] barre Enchaînement indisponible :', err);
-        tablesSlot.innerHTML =
-          '<div class="mq-tables"><span class="mq-tables-title">Enchaînement</span>' +
-          '<span class="mq-preview-error">indisponible — rechargez la page (Ctrl+F5)</span></div>';
-      }
+    renderSeqBar(tablesSlot);
+  }
+
+  /* Rendu protégé de la barre « Enchaînement » (aussi utilisé par le
+     parcours vierge, qui saute l'aperçu normal). */
+  function renderSeqBar(tablesSlot) {
+    if (!tablesSlot) return;
+    try {
+      tablesSlot.innerHTML = tableBarHtml();
+    } catch (err) {
+      console.error('[maquette] barre Enchaînement indisponible :', err);
+      tablesSlot.innerHTML =
+        '<div class="mq-tables"><span class="mq-tables-title">Enchaînement</span>' +
+        '<span class="mq-preview-error">indisponible — rechargez la page (Ctrl+F5)</span></div>';
     }
   }
 

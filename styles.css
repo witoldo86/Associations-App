@@ -2408,3 +2408,28 @@ body.student-mode #s-pools-zone .pool-col.is-expanded .item-image img{
 
 #tri-scorebar { margin-top: .75rem; }
 #tri-scorebar .mq-scorebar { margin-bottom: 0; }
+
+/* ===== Parcours vierge : écran « nouveau parcours » =====
+   Après « Tout effacer », l'espace prof n'affiche que les réglages
+   généraux et l'enchaînement ; la maquette montre un panneau de choix
+   d'activité (associations / tri / quizz à venir). */
+.teacher-blank .teacher > section:not(#maquette-panel) { display: none; }
+.mq-blank #mq-scorebar { display: none; }
+.mq-blank .mq-scorebar-note { display: none; }
+.mq-blank-panel {
+  border: 1px dashed #cbd5e1; border-radius: 12px;
+  padding: 1.4rem 1.2rem; text-align: center;
+  background: rgba(148, 163, 184, .07);
+}
+.mq-blank-title { font-size: 1.08rem; font-weight: 600; margin: .1rem 0 .35rem; }
+.mq-blank-choices { display: flex; gap: .9rem; justify-content: center; flex-wrap: wrap; margin-top: 1rem; }
+.mq-blank-btn {
+  display: flex; flex-direction: column; gap: .3rem; align-items: center;
+  padding: 1rem 1.3rem; min-width: 220px; max-width: 280px;
+  border: 1px solid #cbd5e1; border-radius: 10px; background: #fff;
+  cursor: pointer; text-align: center;
+}
+.mq-blank-btn strong { font-size: 1rem; }
+.mq-blank-btn small { color: #64748b; }
+.mq-blank-btn:hover:not(:disabled) { border-color: #2563eb; box-shadow: 0 2px 10px rgba(37, 99, 235, .18); }
+.mq-blank-btn.is-disabled, .mq-blank-btn:disabled { opacity: .55; cursor: not-allowed; }

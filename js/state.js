@@ -3,7 +3,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.state = 117;
+  window.App.__v.state = 118;
   const App = window.App;
 
   App.state = {
@@ -330,8 +330,21 @@
        mélanger les types. MIROIRS : data.config / data.rows restent LE
        tableau courant, data.tri est l'objet tri du tableau tri courant
        (référence partagée) — tous les lecteurs existants restent inchangés. */
+    /* PARCOURS VIERGE : après « Tout effacer », le prof prépare un nouveau
+       parcours. Tant qu'aucune activité n'a été créée (d.blank), on NE doit
+       PAS recréer un tableau par défaut : l'espace prof n'affiche que les
+       réglages généraux et l'enchaînement, la maquette reste vide. */
+    isBlank() { return !!this.data.blank; },
     _ensureTables() {
       const d = this.data;
+      if (d.blank) {
+        if (!Array.isArray(d.tables)) d.tables = [];
+        d.tableIndex = 0;
+        if (!Array.isArray(d.transitions)) d.transitions = [];
+        d.docType = 'assoc';
+        if (!d.tri || typeof d.tri !== 'object') d.tri = App.schema.defaultTri();
+        return;
+      }
       if (!Array.isArray(d.tables) || !d.tables.length) {
         d.tables = [{ type: 'assoc', config: d.config, rows: d.rows }];
         d.tableIndex = 0;
@@ -439,8 +452,23 @@
           : App.schema.defaultConfig();
         nt = { type: 'assoc', config: conf, rows: [] };
       }
+      /* La création de la première activité fait sortir du parcours vierge. */
+      this.data.blank = false;
       this.data.tables.push(nt);
-      this.switchTable(this.data.tables.length - 1);
+      const idx = this.data.tables.length - 1;
+      if (idx === this.tableIndex()) {
+        /* Première activité d'un parcours vierge : switchTable verrait
+           l'index déjà courant et ne ferait rien — on charge le miroir à la
+           main pour que data.config / data.rows pointent sur le nouveau
+           tableau (sinon l'ancienne configuration traînerait en miroir). */
+        this.data.config = nt.config;
+        this.data.rows = nt.rows;
+        this._normalize();
+        this._touch();
+        this.persist();
+      } else {
+        this.switchTable(idx);
+      }
     },
     /* Ajoute à la FIN de l'enchaînement le contenu d'un import (JSON ou
        data.js) : soit un export complet (tables), soit un tableau isolé

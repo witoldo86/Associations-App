@@ -3,7 +3,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.teacher = 117;
+  window.App.__v.teacher = 118;
   const App = window.App;
   const T = (App.teacher = {});
   const esc = App.utils.escapeHtml;
@@ -3314,11 +3314,19 @@ function applyRteLineHeight(editor, lineHeightVal) {
 
   function onClearAll() {
     if (!confirm('Supprimer TOUTES les données ? Action irréversible.')) return;
-    const cfg = App.state.config();
+    /* « Tout effacer » = préparer un NOUVEAU PARCOURS : aucune activité n'est
+       créée (blank:true) — l'espace prof n'affiche que les réglages généraux
+       et l'enchaînement, la maquette reste vide jusqu'au choix de l'activité
+       (panneau de la maquette). La présentation repart d'une page blanche
+       (configuration par défaut), pas de l'exercice effacé. */
     if (App.media && typeof App.media.clear === 'function') {
       App.media.clear();
     }
-    App.state.replaceAll({ version: 2, config: cfg, rows: [] });
+    App.state.replaceAll({
+      version: 2, updated: Date.now(),
+      config: App.schema.defaultConfig(), rows: [],
+      tables: [], transitions: [], tableIndex: 0, blank: true
+    });
   }
 
   async function onResultsLoad(e) {
@@ -3533,6 +3541,10 @@ function applyRteLineHeight(editor, lineHeightVal) {
   }
 
   function renderAll() {
+    /* Parcours vierge : on ne garde visibles que la maquette (panneau de
+       choix d'activité) et l'enchaînement — les ateliers « Options de
+       l'exercice » et lignes n'ont pas de sens sans tableau. */
+    try { if (root) root.classList.toggle('teacher-blank', !!(App.state.isBlank && App.state.isBlank())); } catch (e) {}
     try { syncConfigForm(); } catch (e) { console.error('[teacher.syncConfigForm]', e); }
     try { renderRows(); } catch (e) { console.error('[teacher.renderRows]', e); }
   }

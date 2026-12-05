@@ -3,7 +3,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.app = 117;
+  window.App.__v.app = 118;
   const App = window.App;
   const TEACHER_CODE = '2468';
   let currentMode = 'student';
@@ -54,7 +54,7 @@
       const V = (window.App && window.App.__v) || {};
       const FILES = ['utils', 'theme', 'schema', 'media', 'storage', 'state',
         'modal', 'maquette', 'teacher', 'student', 'tri', 'app'];
-      const EXPECTED = 117;
+      const EXPECTED = 118;
       const problems = [];
       FILES.forEach((n) => {
         if (V[n] == null) problems.push(n + ' ?');
