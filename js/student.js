@@ -3,7 +3,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.student = 115;
+  window.App.__v.student = 116;
   const App = window.App;
   const S = (App.student = {});
   const esc = App.utils.escapeHtml;
@@ -875,6 +875,10 @@
     const size = Math.round(48 + Math.min(36, pts * 5));
     b.style.width = size + 'px';
     b.style.height = size + 'px';
+    /* Nombre bien centré DANS le cercle : police proportionnelle au rayon
+       (le texte ne touche plus les bords courbes) + hauteur de ligne 1 et
+       nowrap côté CSS pour éviter la dérive verticale/horizontale. */
+    b.style.fontSize = Math.max(11, Math.round(size * 0.21)) + 'px';
     b.style.left = Math.round(x) + 'px';
     b.style.top = Math.round(y) + 'px';
     b.style.setProperty('--fx-bx', Math.round(Math.random() * 44 - 22) + 'px');
