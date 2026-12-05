@@ -2246,7 +2246,10 @@ body.student-mode #s-pools-zone .pool-col.is-expanded .item-image img{
 /* Côté élève : pas de bouton de suppression, consigne lisible. */
 .tri-student-view .tri-item-del{ display:none !important; }
 .tri-student-title{ font-size:var(--title-size,1.05rem); }
-.tri-student-workspace{ flex-wrap:wrap; }
+/* Espace de travail centré dans la fenêtre (mélange + bacs ne sont plus
+   collés à gauche) ; les éléments du mélange sont centrés aussi. */
+.tri-student-workspace{ flex-wrap:wrap; max-width:1200px; width:100%; margin:0 auto; }
+.tri-student-view .tri-zone .tri-items{ justify-content:center; }
 .tri-student-workspace .tri-zone{ flex:1 1 260px; }
 .tri-student-workspace .tri-bins{ flex:2 1 320px; }
 
@@ -2265,6 +2268,18 @@ body.student-mode #s-pools-zone .pool-col.is-expanded .item-image img{
   grid-template-columns:repeat(var(--tri-cols,2),minmax(min(100%,220px),340px));
   justify-content:center;
 }
+
+/* ===== Apparence du tri (fond, contour, type de trait) =====
+   Barre générale de l'atelier + réglage par bac (bouton 🎨). */
+.tri-stylebar{ align-items:center; }
+.tri-style-field{ display:inline-flex; align-items:center; gap:.25rem; font-size:.78rem; color:#475569; }
+.tri-style-field input[type=number]{ width:3.2rem; }
+.tri-stylebar input[type=color],
+.tri-stylebar select{ height:1.7rem; padding:.05rem .25rem; border:1px solid #cbd5e1; border-radius:6px; background:#fff; }
+.tri-stylebar input[type=color]{ width:2rem; padding:0; }
+.tri-style-hint{ font-size:.75rem; color:#64748b; margin-left:.35rem; }
+.tri-style-grid{ display:grid; grid-template-columns:1fr auto auto auto; gap:.5rem; align-items:center; margin:.6rem 0; }
+.tri-style-check{ display:flex; align-items:center; gap:.35rem; font-size:.85rem; grid-column:1 / -1; }
 
 /* Badge de version (en-tête) : permet de vérifier d'un coup d'œil que les
    fichiers remplacés sont bien ceux qui sont chargés (cache, dossier…). */

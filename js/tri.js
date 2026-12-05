@@ -18,7 +18,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.tri = 110;
+  window.App.__v.tri = 111;
   const App = window.App;
   const esc = App.utils.escapeHtml;
 
@@ -99,21 +99,55 @@
       '</div>';
   }
 
-  function zoneHtml(id, dropAttr, title, inner, emptyHint) {
-    return '<div class="tri-zone tri-mix" id="' + id + '" ' + dropAttr + '>' +
+  function zoneHtml(id, dropAttr, title, inner, emptyHint, styleStr) {
+    return '<div class="tri-zone tri-mix" id="' + id + '" ' + dropAttr +
+      (styleStr ? ' style="' + esc(styleStr) + '"' : '') + '>' +
       '<h3 class="tri-zone-title">' + esc(title) + '</h3>' +
       '<div class="tri-items">' + inner + '</div>' +
       (inner ? '' : '<p class="hint tri-empty-hint">' + esc(emptyHint) + '</p>') +
       '</div>';
   }
 
+  /* ===== Apparence des zones (fond, contour, type de trait) =====
+     Réglage GÉNÉRAL (barre « Apparence » de l'atelier : mélange + tous les
+     bacs) et réglage PAR BAC (b.color/b.borderW/b.borderC/b.borderS, via la
+     modale du bac) — mêmes conventions que les réserves d'associations. */
+  function styleCss(o) {
+    if (!o) return '';
+    const parts = [];
+    if (o.bg) parts.push('background:' + o.bg);
+    const bw = (o.borderW != null) ? Number(o.borderW) : null;
+    if (bw != null && bw >= 1) {
+      parts.push('border:' + bw + 'px ' + (o.borderS || 'dashed') + ' ' + (o.borderC || '#cbd5e1'));
+    } else {
+      if (o.borderS) parts.push('border-style:' + o.borderS);
+      if (o.borderC) parts.push('border-color:' + o.borderC);
+    }
+    return parts.join(';');
+  }
+  function mixStyleCss() {
+    const t = tridata();
+    return styleCss({ bg: t.mixBg, borderW: t.mixBorderW, borderC: t.mixBorderC, borderS: t.mixBorderS });
+  }
+  function binStyleCss(b) {
+    const t = tridata();
+    return styleCss({
+      bg: (b && b.color) || t.binBg,
+      borderW: (b && b.borderW != null) ? b.borderW : t.binBorderW,
+      borderC: (b && b.borderC) || t.binBorderC,
+      borderS: (b && b.borderS) || t.binBorderS
+    });
+  }
+
   function binCardHtml(b, inner, dropAttr, withTools) {
-    return '<div class="tri-bin" data-tri-bin="' + esc(b.id) + '" ' + dropAttr + '>' +
+    const st = binStyleCss(b);
+    return '<div class="tri-bin" data-tri-bin="' + esc(b.id) + '" ' + dropAttr +
+      (st ? ' style="' + esc(st) + '"' : '') + '>' +
       '<div class="tri-bin-head">' +
       '<h4 class="tri-bin-label">' + esc(b.label) + '</h4>' +
       (withTools
         ? '<span class="tri-bin-acts">' +
-          '<button type="button" class="mq-act" data-tri-bin-edit="' + esc(b.id) + '" title="Renommer ce bac">✎</button>' +
+          '<button type="button" class="mq-act" data-tri-bin-edit="' + esc(b.id) + '" title="Nom, couleurs et contour de ce bac">🎨</button>' +
           '<button type="button" class="mq-act danger" data-tri-bin-del="' + esc(b.id) + '" title="Supprimer ce bac (les éléments retournent en mélange)">🗑</button>' +
           '</span>'
         : '') +
@@ -216,7 +250,7 @@
       const lay = e.target.closest('[data-tri-layout]');
       if (lay) { tridata().layoutMix = lay.getAttribute('data-tri-layout'); App.state.persist(); return; }
       const bEdit = e.target.closest('[data-tri-bin-edit]');
-      if (bEdit) { renameBin(bEdit.getAttribute('data-tri-bin-edit')); return; }
+      if (bEdit) { editBin(bEdit.getAttribute('data-tri-bin-edit')); return; }
       const bDel = e.target.closest('[data-tri-bin-del]');
       if (bDel) { deleteBin(bDel.getAttribute('data-tri-bin-del')); return; }
       const itEl = e.target.closest('.tri-item[data-tri-item]');
@@ -272,11 +306,26 @@
           '" data-tri-layout="' + d[0] + '"' + (layout === d[0] ? ' aria-pressed="true"' : ' aria-pressed="false"') +
           '>' + d[1] + '</button>').join('') +
       '</div>' +
+      '<div class="tri-dispo tri-stylebar" role="group" aria-label="Apparence des zones de mélange et des bacs de ce tableau de tri">' +
+      '<span class="tri-dispo-label">Apparence :</span>' +
+      '<span class="tri-dispo-label">Bacs</span>' +
+      '<label class="tri-style-field">fond <input type="color" data-tri-style="binBg" value="' + esc(t.binBg || '#ffffff') + '" title="Couleur de fond de tous les bacs"></label>' +
+      '<label class="tri-style-field">contour <input type="number" min="0" max="10" data-tri-style="binBorderW" value="' + (t.binBorderW != null ? esc(String(t.binBorderW)) : '') + '" placeholder="—" title="Épaisseur du contour des bacs (0 = contour par défaut)"></label>' +
+      '<input type="color" data-tri-style="binBorderC" value="' + esc(t.binBorderC || '#cbd5e1') + '" title="Couleur du contour des bacs">' +
+      '<select data-tri-style="binBorderS" title="Type de trait du contour des bacs">' + traitOptions(t.binBorderS) + '</select>' +
+      '<span class="tri-dispo-label">Mélange</span>' +
+      '<label class="tri-style-field">fond <input type="color" data-tri-style="mixBg" value="' + esc(t.mixBg || '#ffffff') + '" title="Couleur de fond de la zone de mélange"></label>' +
+      '<label class="tri-style-field">contour <input type="number" min="0" max="10" data-tri-style="mixBorderW" value="' + (t.mixBorderW != null ? esc(String(t.mixBorderW)) : '') + '" placeholder="—" title="Épaisseur du contour de la zone de mélange"></label>' +
+      '<input type="color" data-tri-style="mixBorderC" value="' + esc(t.mixBorderC || '#cbd5e1') + '" title="Couleur du contour de la zone de mélange">' +
+      '<select data-tri-style="mixBorderS" title="Type de trait du contour de la zone de mélange">' + traitOptions(t.mixBorderS) + '</select>' +
+      '<span class="tri-style-hint">Un réglage PAR BAC est possible : bouton 🎨 sur le bac.</span>' +
+      '</div>' +
       '<div id="tri-scorebar" aria-label="Score et récompenses de ce tableau de tri"></div>' +
       '</section>' +
       '<div class="tri-workspace tri-layout-' + layout + '">' +
       zoneHtml('tri-mix-teacher', 'data-tri-drop="mix"', 'Zone de mélange', mixHtml,
-        'Aucun élément en mélange : créez ou importez des éléments, ou faites-les revenir ici.') +
+        'Aucun élément en mélange : créez ou importez des éléments, ou faites-les revenir ici.',
+        mixStyleCss()) +
       '<div class="tri-bins" id="tri-bins-teacher">' + binsHtml +
       (binsOf().length ? '' : '<p class="hint tri-empty-hint">Aucun bac : cliquez sur « ＋ Ajouter un bac ».</p>') +
       '</div>' +
@@ -288,6 +337,9 @@
        LA CONFIG DE CE TABLEAU (chaque tableau a la sienne). */
     const sb = teacherRoot.querySelector('#tri-scorebar');
     if (sb && App.maquette && App.maquette.renderScoreBar) App.maquette.renderScoreBar(sb);
+    /* Barre « Apparence » : réglage général fond/contour/trait du mélange
+       et des bacs (la maquette reflète ce que verra l'élève). */
+    bindStyleBar(teacherRoot);
   }
 
   function editTitle() {
@@ -312,13 +364,81 @@
     App.state.persist();
   }
 
-  function renameBin(id) {
+  /* Types de trait du contour (mêmes libellés que les réserves d'associations). */
+  function traitOptions(cur) {
+    return [['', 'Pointillés (défaut)'], ['dashed', 'Pointillés'],
+            ['solid', 'Plein (trait continu)'], ['double', 'Double']]
+      .map((o) => '<option value="' + o[0] + '"' + ((cur || '') === o[0] ? ' selected' : '') +
+        '>' + esc(o[1]) + '</option>').join('');
+  }
+
+  /* Barre « Apparence » : réglage général (mélange + tous les bacs).
+     Écrite dans LES DONNÉES DE CE TABLEAU DE TRI. */
+  function bindStyleBar(root) {
+    root.querySelectorAll('[data-tri-style]').forEach((inp) => {
+      inp.addEventListener('change', () => {
+        const t = tridata();
+        const k = inp.getAttribute('data-tri-style');
+        if (k === 'binBorderW' || k === 'mixBorderW') {
+          const v = String(inp.value).trim();
+          if (v === '' || Number(v) <= 0) delete t[k]; else t[k] = Number(v);
+        } else if (k === 'binBorderS' || k === 'mixBorderS') {
+          if (!inp.value) delete t[k]; else t[k] = inp.value;
+        } else {
+          t[k] = inp.value;
+        }
+        App.state.persist();
+      });
+    });
+  }
+
+  /* Modale d'un bac : nom + fond + contour (largeur, couleur, type de
+     trait) propres à CE bac ; sans réglage propre, il suit le réglage
+     général de la barre « Apparence ». */
+  function editBin(id) {
     const b = binById(id);
     if (!b) return;
-    const label = prompt('Nom du bac :', b.label);
-    if (label === null) return;
-    if (label.trim()) b.label = label.trim();
-    App.state.persist();
+    App.modal.open({
+      title: 'Bac « ' + b.label + ' »',
+      html:
+        '<label class="module-fieldset"><span class="module-label">Nom du bac</span>' +
+        '<input id="tri-bin-name" value="' + esc(b.label) + '"></label>' +
+        '<div class="tri-style-grid">' +
+        '<label class="tri-style-check"><input type="checkbox" id="tri-bin-has-bg"' + (b.color ? ' checked' : '') + '> Fond personnalisé</label>' +
+        '<input type="color" id="tri-bin-color" value="' + esc(b.color || '#ffffff') + '">' +
+        '<label class="tri-style-check"><input type="checkbox" id="tri-bin-has-bd"' + ((b.borderW != null || b.borderC || b.borderS) ? ' checked' : '') + '> Contour personnalisé</label>' +
+        '<label class="tri-style-field">épaisseur <input type="number" min="1" max="10" id="tri-bin-bw" value="' + (b.borderW != null ? esc(String(b.borderW)) : '2') + '"></label>' +
+        '<input type="color" id="tri-bin-bc" value="' + esc(b.borderC || '#2563eb') + '">' +
+        '<select id="tri-bin-bs">' + traitOptions(b.borderS || 'dashed') + '</select>' +
+        '</div>' +
+        '<p class="hint">Sans réglage personnalisé, le bac suit la barre « Apparence » de l\'atelier (bacs).</p>' +
+        '<div class="form-actions" style="justify-content:flex-end">' +
+        '<button type="button" class="btn" id="tri-bin-reset">Suivre le réglage général</button>' +
+        '<button type="button" class="btn primary" id="tri-bin-save">Appliquer</button>' +
+        '</div>'
+    });
+    const q = (s) => App.modal.root.querySelector(s);
+    q('#tri-bin-save').addEventListener('click', () => {
+      const name = String(q('#tri-bin-name').value || '').trim();
+      if (name) b.label = name;
+      if (q('#tri-bin-has-bg').checked) b.color = q('#tri-bin-color').value;
+      else delete b.color;
+      if (q('#tri-bin-has-bd').checked) {
+        const bw = Number(q('#tri-bin-bw').value);
+        b.borderW = (bw >= 1) ? bw : 2;
+        b.borderC = q('#tri-bin-bc').value;
+        b.borderS = q('#tri-bin-bs').value || 'dashed';
+      } else {
+        delete b.borderW; delete b.borderC; delete b.borderS;
+      }
+      App.modal.close();
+      App.state.persist();
+    });
+    q('#tri-bin-reset').addEventListener('click', () => {
+      delete b.color; delete b.borderW; delete b.borderC; delete b.borderS;
+      App.modal.close();
+      App.state.persist();
+    });
   }
 
   function deleteBin(id) {
@@ -518,7 +638,7 @@
       '</div></div>' +
       '<div class="tri-workspace tri-student-workspace tri-layout-' + layout + '">' +
       zoneHtml('tri-mix-student', 'data-tri-drop="mix"', 'À trier', mixHtml,
-        'Tout est classé : vous pouvez enregistrer vos réponses.') +
+        'Tout est classé : vous pouvez enregistrer vos réponses.', mixStyleCss()) +
       '<div class="tri-bins" id="tri-bins-student">' + binsHtml + '</div>' +
       '</div>' +
       (itemsOf().length ? '' :

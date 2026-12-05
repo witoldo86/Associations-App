@@ -3,7 +3,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.state = 110;
+  window.App.__v.state = 111;
   const App = window.App;
 
   App.state = {
@@ -233,7 +233,18 @@
         ? tr.layoutMix : 'top';
       if (!Array.isArray(tr.bins)) tr.bins = [];
       tr.bins = tr.bins.filter((b) => b && typeof b === 'object')
-        .map((b) => ({ id: String(b.id || App.utils.uid('b')), label: String(b.label || 'Bac') }));
+        .map((b) => {
+          const nb = { id: String(b.id || App.utils.uid('b')), label: String(b.label || 'Bac') };
+          /* Apparence PAR BAC (bouton 🎨 de l'atelier tri) : fond, contour
+             (épaisseur, couleur, type de trait). Les bacs sans réglage
+             propre suivent le réglage général de la barre « Apparence ». */
+          const isCol = (v) => typeof v === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(v);
+          if (isCol(b.color)) nb.color = b.color;
+          if (b.borderW != null && Number(b.borderW) >= 1) nb.borderW = Number(b.borderW);
+          if (isCol(b.borderC)) nb.borderC = b.borderC;
+          if (['dashed', 'solid', 'double'].indexOf(b.borderS) !== -1) nb.borderS = b.borderS;
+          return nb;
+        });
       if (!Array.isArray(tr.items)) tr.items = [];
       tr.items = tr.items.filter((it) => it && it.kind && App.schema.kindExists(it.kind))
         .map((it) => {

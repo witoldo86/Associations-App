@@ -2,7 +2,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.modal = 110;
+  window.App.__v.modal = 111;
   const App = window.App;
 
   App.modal = {
