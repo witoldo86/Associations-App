@@ -1984,7 +1984,7 @@ body.student-mode #s-pools-zone .pool-col.is-expanded .item-image img{
   background:radial-gradient(circle at 32% 28%,rgba(255,255,255,.95),rgba(186,230,253,.5) 58%,rgba(125,211,252,.35));
   border:2px solid rgba(186,230,253,.95);
   box-shadow:0 0 18px rgba(125,211,252,.55),inset 0 0 14px rgba(255,255,255,.65);
-  animation:fx-bubble-rise 1.8s linear forwards;}
+  animation:fx-bubble-rise 1.1s linear forwards;}
 /* Montée FLUIDE : interpolation linéaire, la vitesse ne repasse pas par
    zéro aux points de passage (plus de saccades) ; seul l'éclatement
    final accélère (86 % → 100 %). */
@@ -2271,7 +2271,14 @@ body.student-mode #s-pools-zone .pool-col.is-expanded .item-image img{
 
 /* ===== Apparence du tri (fond, contour, type de trait) =====
    Barre générale de l'atelier + réglage par bac (bouton 🎨). */
-.tri-stylebar{ align-items:center; }
+/* Barre « Apparence » du tri : TIENT SUR UNE LIGNE (plus le pilule ovale
+   qui se repliait) — panneau rectangulaire, champs compacts, défilement
+   horizontal si la fenêtre est étroite. */
+.tri-stylebar{ align-items:center; flex-wrap:nowrap; width:auto; max-width:100%;
+  overflow-x:auto; border-radius:10px; padding:.3rem .5rem; gap:.4rem; }
+.tri-stylebar .tri-style-field{ white-space:nowrap; flex:0 0 auto; }
+.tri-stylebar .tri-dispo-label{ white-space:nowrap; padding:0 .2rem; }
+.tri-stylebar .tri-style-hint{ white-space:nowrap; flex:0 0 auto; }
 .tri-style-field{ display:inline-flex; align-items:center; gap:.25rem; font-size:.78rem; color:#475569; }
 .tri-style-field input[type=number]{ width:3.2rem; }
 .tri-stylebar input[type=color],

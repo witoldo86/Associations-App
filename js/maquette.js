@@ -6,7 +6,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.maquette = 111;
+  window.App.__v.maquette = 112;
   const App = (window.App = window.App || {});
   const M = (App.maquette = {});
   const T = App.theme;
@@ -197,7 +197,11 @@
           <select id="mq-rewards-bubbles">
             <option value="on"${l.rewardsBubbles ? ' selected' : ''}>Oui — +N pts dans une bulle</option>
             <option value="off"${l.rewardsBubbles ? '' : ' selected'}>Non</option>
-          </select></div>
+          </select>
+          <input type="color" id="mq-bubble-color" value="${esc(l.rewardsBubbleColor || '#bae6fd')}" title="Couleur de la bulle">
+          <input type="color" id="mq-bubble-text" value="${esc(l.rewardsBubbleTextColor || '#075985')}" title="Couleur du texte dans la bulle">
+          <label class="hint" style="display:inline-flex;align-items:center;gap:.25rem;white-space:nowrap">
+            <input type="checkbox" id="mq-bubble-random"${l.rewardsBubbleRandom ? ' checked' : ''}> Aléatoires</label></div>
         <div class="field"><label for="mq-rewards-end">Écran de fin</label>
           <select id="mq-rewards-end">
             <option value="on"${l.rewardsEnd===false?'':' selected'}>Afficher — score, étoiles, message</option>
@@ -235,6 +239,9 @@
         updateBoostLabel();
       }
       else if (id === 'mq-rewards-bubbles') write((sc, l) => { l.rewardsBubbles = e.target.value === 'on'; });
+      else if (id === 'mq-bubble-color') write((sc, l) => { l.rewardsBubbleColor = e.target.value; });
+      else if (id === 'mq-bubble-text') write((sc, l) => { l.rewardsBubbleTextColor = e.target.value; });
+      else if (id === 'mq-bubble-random') write((sc, l) => { l.rewardsBubbleRandom = e.target.checked; });
     });
     /* Curseur d'intensité : le libellé suit la poignée pendant le
        glissement (sans écrire la config avant le relâchement). */
@@ -277,6 +284,10 @@
     const boostLab = (rootEl || root).querySelector('#mq-rewards-boost-val');
     if (boostLab) boostLab.textContent = ['Normale', 'Forte', 'Très forte', 'Énorme'][Math.max(0, Math.min(3, Number(l.rewardsBoost) || 0))];
     set('mq-rewards-bubbles', l.rewardsBubbles ? 'on' : 'off');
+    set('mq-bubble-color', l.rewardsBubbleColor || '#bae6fd');
+    set('mq-bubble-text', l.rewardsBubbleTextColor || '#075985');
+    const bubbleRnd = (rootEl || root).querySelector('#mq-bubble-random');
+    if (bubbleRnd) bubbleRnd.checked = !!l.rewardsBubbleRandom;
     const msg = (rootEl || root).querySelector('#mq-rewards-msg');
     if (msg && document.activeElement !== msg) msg.value = l.rewardsMessage || '';
   }

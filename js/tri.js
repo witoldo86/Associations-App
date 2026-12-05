@@ -18,7 +18,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.tri = 111;
+  window.App.__v.tri = 112;
   const App = window.App;
   const esc = App.utils.escapeHtml;
 
@@ -318,7 +318,7 @@
       '<label class="tri-style-field">contour <input type="number" min="0" max="10" data-tri-style="mixBorderW" value="' + (t.mixBorderW != null ? esc(String(t.mixBorderW)) : '') + '" placeholder="—" title="Épaisseur du contour de la zone de mélange"></label>' +
       '<input type="color" data-tri-style="mixBorderC" value="' + esc(t.mixBorderC || '#cbd5e1') + '" title="Couleur du contour de la zone de mélange">' +
       '<select data-tri-style="mixBorderS" title="Type de trait du contour de la zone de mélange">' + traitOptions(t.mixBorderS) + '</select>' +
-      '<span class="tri-style-hint">Un réglage PAR BAC est possible : bouton 🎨 sur le bac.</span>' +
+      '<span class="tri-style-hint" title="Réglage fin, bac par bac : fond et contour propres">🎨 = réglage par bac</span>' +
       '</div>' +
       '<div id="tri-scorebar" aria-label="Score et récompenses de ce tableau de tri"></div>' +
       '</section>' +
@@ -364,10 +364,11 @@
     App.state.persist();
   }
 
-  /* Types de trait du contour (mêmes libellés que les réserves d'associations). */
+  /* Types de trait du contour : libellés COURTS pour que la barre
+     « Apparence » tienne sur une seule ligne. */
   function traitOptions(cur) {
-    return [['', 'Pointillés (défaut)'], ['dashed', 'Pointillés'],
-            ['solid', 'Plein (trait continu)'], ['double', 'Double']]
+    return [['', 'Défaut'], ['dashed', 'Pointillés'],
+            ['solid', 'Plein'], ['double', 'Double']]
       .map((o) => '<option value="' + o[0] + '"' + ((cur || '') === o[0] ? ' selected' : '') +
         '>' + esc(o[1]) + '</option>').join('');
   }

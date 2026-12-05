@@ -3,7 +3,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.student = 111;
+  window.App.__v.student = 112;
   const App = window.App;
   const S = (App.student = {});
   const esc = App.utils.escapeHtml;
@@ -660,6 +660,8 @@
           const ratio = max > 0 ? total / max : 0;
           if (ratio <= 0) power = 0;               // tout faux : pas de célébration
           else power = 0.6 + 0.9 * ratio;
+        } else if (mode === 'on' && !computeCurrentScore().total) {
+          power = 0;                               // aucun point : aucune récompense
         }
         if (power > 0) fxShow(window.innerWidth / 2, window.innerHeight / 2, power);
       }
@@ -671,12 +673,17 @@
   /* Récompense d'un BON placement (exercice de tri) : petite salve sur
      l'élément posé + bulle de points (« +1 pt ») si l'option est active.
      Les réglages (mode, intensité, bulle) sont ceux du tableau de tri. */
+  /* Récompense d'une action QUI RAPORTE DES POINTS : salve + bulle
+     proportionnelles aux points gagnés. Aucun point (action neutre ou
+     fausse, récompenses désactivées) → AUCUNE récompense visuelle. */
   S.placementReward = function (anchorEl, pts) {
+    if (rewardsMode() === 'off') return;
     const l = (cfg().layout) || {};
-    if (anchorEl && l.rewardsBubbles && typeof showScoreBubble === 'function') showScoreBubble(anchorEl, pts || 0);
+    const n = Math.max(1, Math.round(pts || 1));
+    if (anchorEl && l.rewardsBubbles && typeof showScoreBubble === 'function') showScoreBubble(anchorEl, n);
     if (!anchorEl || typeof anchorEl.getBoundingClientRect !== 'function') return;
     const rect = anchorEl.getBoundingClientRect();
-    fxShow(rect.left + rect.width / 2, rect.top + rect.height / 2, 0.5);
+    fxShow(rect.left + rect.width / 2, rect.top + rect.height / 2, Math.min(1.6, 0.5 + 0.25 * n));
   };
 
   /* Écran de fin (option prof) : quand toutes les lignes sont complétées —
@@ -850,36 +857,8 @@
     });
   }
 
-  /* Points gagnés par une ligne du plateau (même barème que le score) :
-     affichés dans la bulle de savon quand l'option est activée. */
-  function rowPoints(rowIndex) {
-    const mods = assocMods();
-    const c = cfg();
-    const mode = (c.scoring && c.scoring.mode) || 'all-or-nothing';
-    const weights = (c.scoring && c.scoring.weights) || {};
-    const weightOf = (m) => Number(weights[m.id]) || 1;
-    const scores = arrangementScores(rowIndex);
-    let bestRef = null; let bestCount = 0; let tie = false;
-    scores.forEach((s) => {
-      if (s.ok > bestCount) { bestRef = s; bestCount = s.ok; tie = false; }
-      else if (s.ok === bestCount && s.ok > 0) tie = true;
-    });
-    const bestOk = tie ? 0 : bestCount;
-    const need = Math.min(2, mods.length);
-    if (mode === 'pairs') return bestOk >= need ? bestOk : 0;
-    if (mode === 'weighted') {
-      return (tie || !bestRef || bestOk < need) ? 0 :
-        bestRef.matched.reduce((sum, id) => {
-          const m = mods.find((x) => x.id === id);
-          return sum + (m ? weightOf(m) : 1);
-        }, 0);
-    }
-    return (mods.length > 0 && bestOk === mods.length) ? 1 : 0;
-  }
-
-  /* Bulle de savon : elle émerge de la case, monte en vacillant, puis
-     éclate (petite gerbe) et disparaît — les points gagnés y sont
-     affichés (option « Bulle de points »). */
+  /* Bulle de savon « +N pts » : émerge de l'élément/la case qui vient de
+     rapporter des points (option du prof ; couleurs au choix ou aléatoires). */
   function showScoreBubble(anchorEl, pts) {
     const base = anchorEl && anchorEl.getBoundingClientRect ? anchorEl.getBoundingClientRect() : null;
     const x = (base && base.width) ? base.left + base.width / 2 : window.innerWidth / 2;
@@ -893,52 +872,26 @@
     b.style.left = Math.round(x) + 'px';
     b.style.top = Math.round(y) + 'px';
     b.style.setProperty('--fx-bx', Math.round(Math.random() * 44 - 22) + 'px');
+    /* Couleurs choisies par le prof (bulle + texte), ou ALÉATOIRES. */
+    const l = (cfg().layout) || {};
+    if (l.rewardsBubbleRandom) {
+      const h = Math.floor(Math.random() * 360);
+      b.style.background = 'radial-gradient(circle at 32% 28%, rgba(255,255,255,.95), hsla(' + h + ',85%,75%,.6) 58%, hsla(' + h + ',80%,62%,.5))';
+      b.style.borderColor = 'hsla(' + h + ',80%,55%,.95)';
+      b.style.boxShadow = '0 0 18px hsla(' + h + ',80%,60%,.55), inset 0 0 14px rgba(255,255,255,.65)';
+    } else {
+      if (l.rewardsBubbleColor) b.style.background = l.rewardsBubbleColor;
+      if (l.rewardsBubbleTextColor) b.style.color = l.rewardsBubbleTextColor;
+    }
     fxLayer().appendChild(b);
+    /* Bulles plus véloces : montée courte, éclatement rapide. */
     setTimeout(() => {
       if (fxEnabled()) {
         const r = b.getBoundingClientRect();
         fxShow(r.left + r.width / 2, r.top + r.height / 2, 0.45);
       }
       if (b.parentNode) b.parentNode.removeChild(b);
-    }, 1800);
-  }
-
-  function rowScoreRatio(rowIndex) {
-    const mods = assocMods();
-    if (!mods.length) return 0;
-    const scores = arrangementScores(rowIndex);
-    const best = scores.reduce((s, x) => Math.max(s, x.ok), 0);
-    return best / mods.length;
-  }
-
-  function celebrateRow(rowEl, rowIndex) {
-    const mode = rewardsMode();
-    if (mode === 'off') return;
-    let power = 0.85;                                  // « on » : intensité constante
-    if (mode === 'progressive') {
-      const ratio = rowScoreRatio(rowIndex);
-      if (ratio <= 0) return;                          // combinaison fausse : pas de feu d'artifice
-      power = 0.25 + 0.75 * ratio;                     // réussite partielle → salve modérée
-    }
-    const r = rowEl && rowEl.getBoundingClientRect ? rowEl.getBoundingClientRect() : null;
-    const x = (r && r.width) ? r.left + r.width / 2 : window.innerWidth / 2;
-    const y = (r && r.height) ? r.top + r.height / 2 : window.innerHeight / 3;
-    /* Aura lumineuse : la ligne complétée pulse brièvement (tous les packs). */
-    if (rowEl && rowEl.classList) {
-      rowEl.classList.remove('row-glow');
-      rowEl.classList.add('row-glow');
-      setTimeout(() => rowEl.classList.remove('row-glow'), 1500);
-    }
-    fxShow(x, y, power);
-    /* Bulle de points : en plus de la récompense visuelle, une bulle
-       émerge de la case venant d'être remplie et montre les points
-       gagnés par la ligne (option du prof). */
-    const pts = rowPoints(rowIndex);
-    if (cfg().layout && cfg().layout.rewardsBubbles && pts > 0) {
-      const anchor = (lastDropSlot && lastDropSlot.closest && lastDropSlot.closest('.row') === rowEl)
-        ? lastDropSlot : rowEl;
-      showScoreBubble(anchor, pts);
-    }
+    }, 1150);
   }
 
   function render() {
@@ -1051,11 +1004,10 @@
       if (mods.every((m) => occupantOf(m.id, r))) completedNow.push(r);
     }
     if (completedPrev !== null) {
-      const fresh = completedNow.filter((r) => completedPrev.indexOf(r) === -1);
-      if (fresh.length) {
-        const rowEl = $('#board').querySelector('.row[data-row="' + fresh[0] + '"]');
-        celebrateRow(rowEl, fresh[0]);
-      }
+      /* La récompense visuelle est désormais DÉCLENCHÉE PAR L'ACTION qui
+         rapporte des points (performDrop : comparaison avant/après) — pas
+         par la complétion d'une ligne. Une ligne complétée sans point ne
+         déclenche donc rien. */
       if (rows.length && completedNow.length === rows.length &&
           completedPrev.length < rows.length) {
         /* Le score du tableau est figé DÈS la complétion (pas seulement au
@@ -1869,12 +1821,21 @@ function cleanupDrag() {
     const occupant = occupantOf(moduleId, rowIndex);
     if (occupant === key) return;
 
+    /* Récompense PROPORTIONNELLE AUX POINTS GAGNÉS par cette action : on
+       compare le score avant/après le dépôt. Aucun point gagné (étiquette
+       seule sous le seuil, combinaison fausse…) → aucune récompense. */
+    const scoreBefore = (rewardsMode() !== 'off') ? computeCurrentScore().total : null;
+
     lastDropSlot = target;
     setPlacement(key, rowIndex);
     
     if (occupant) { 
     setPlacement(occupant, previousRow);  
     } 
+    if (scoreBefore != null) {
+      const gained = computeCurrentScore().total - scoreBefore;
+      if (gained > 0) placementReward(target, gained);
+    }
     refreshDropDisplay(moduleId, rowIndex, previousRow);
   }
 
