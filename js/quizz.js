@@ -25,7 +25,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.quizz = 119;
+  window.App.__v.quizz = 120;
   const App = window.App;
   const esc = App.utils.escapeHtml;
 
@@ -124,10 +124,14 @@
   function questionCard(q, i, n) {
     const ty = App.schema.Types[q.kind];
     const summary = (ty && typeof ty.summary === 'function') ? ty.summary(q.data) : '';
+    const pts = Math.max(1, Math.round(Number(q.points) || 1));
+    const ptsTxt = ' — ' + pts + ' pt' + (pts > 1 ? 's' : '');
     const mode = q.mode === 'free'
-      ? 'Saisie libre' + ((q.freeWords || '').trim() ? ' (mots attendus)' : ' (non notée)')
+      ? ((q.freeWords || '').trim()
+        ? 'Saisie libre (mots attendus)' + ptsTxt
+        : 'Saisie libre (non notée)')
       : 'QCM — ' + ((q.props || []).filter((p) => p.correct).length) + ' bonne(s) réponse(s) sur ' +
-        ((q.props || []).length) + ' propositions';
+        ((q.props || []).length) + ' propositions' + ptsTxt;
     return '<div class="quizz-qcard" data-qid="' + esc(q.id) + '">' +
       '<div class="quizz-qcard-head">' +
         '<span class="badge">' + esc((ty && ty.label) || q.kind) + '</span>' +
@@ -162,10 +166,10 @@
       'et propose une réponse : <strong>QCM</strong> (une ou plusieurs bonnes réponses, au choix du prof) ' +
       'ou <strong>saisie libre</strong> (avec mots attendus facultatifs pour la correction automatique). ' +
       'Tout est enregistré automatiquement.</p>' +
-      '<p class="hint tri-type-hint">💡 Ce tableau possède SON PROPRE tableau de bord : la barre ' +
-      '<strong>Score &amp; récompenses</strong> ci-dessous ne concerne QUE ce quizz — chaque tableau ' +
-      'de la séquence a ses réglages. Barème du quizz : 1 point par question juste (QCM exact, ou ' +
-      'saisie libre avec tous les mots attendus).</p>' +
+      '<p class="hint tri-type-hint">💡 Ce tableau possède SON PROPRE tableau de bord : la barre '
+      + '<strong>Score & récompenses</strong> ci-dessous ne concerne QUE ce quizz — chaque tableau '
+      + 'de la séquence a ses réglages. Barème : le nombre de points de chaque question se règle '
+      + 'dans la question (bouton ✎).</p>' +
       '<div id="quizz-scorebar" aria-label="Score et récompenses de ce quizz"></div>' +
       '<div class="tri-dispo" role="group" aria-label="Disposition des zones du quizz">' +
       '<span class="tri-dispo-label">Disposition :</span>' +
@@ -199,7 +203,7 @@
       '</div>';
 
     const sb = teacherRoot.querySelector('#quizz-scorebar');
-    if (sb && App.maquette && App.maquette.renderScoreBar) App.maquette.renderScoreBar(sb, {});
+    if (sb && App.maquette && App.maquette.renderScoreBar) App.maquette.renderScoreBar(sb, { quizz: true });
   }
 
   function onTeacherInput(e) {
@@ -301,7 +305,8 @@
         { id: App.utils.uid('p'), text: '', correct: true },
         { id: App.utils.uid('p'), text: '', correct: false }
       ],
-      freeWords: ''
+      freeWords: '',
+      points: 1
     };
     questionsOf().push(q);
     App.state.persist();
@@ -356,8 +361,12 @@
         '</fieldset>' +
         '<fieldset class="module-fieldset" id="quizz-free-block"><legend>Saisie libre</legend>' +
         '<div class="field"><label for="quizz-free-words">Mots attendus (facultatif — séparés par des virgules ; ' +
-        'tous présents dans la réponse = 1 point, sinon la réponse est enregistrée sans note automatique)</label>' +
+        'tous présents dans la réponse = question juste, sinon la réponse est enregistrée sans note automatique)</label>' +
         '<input id="quizz-free-words" type="text" value="' + esc(q.freeWords || '') + '"></div>' +
+        '</fieldset>' +
+        '<fieldset class="module-fieldset"><legend>Points</legend>' +
+        '<div class="field"><label for="quizz-q-points">Nombre de points pour une bonne réponse</label>' +
+        '<input id="quizz-q-points" type="number" min="1" step="1" value="' + esc(String(Number(q.points) || 1)) + '"></div>' +
         '</fieldset>' +
         '<div class="form-actions">' +
         '<button type="button" class="btn" data-close>Annuler</button>' +
@@ -376,6 +385,8 @@
     const collectAnswerSettings = () => {
       const mode = (document.querySelector('input[name="quizz-qmode"]:checked') || {}).value || 'qcm';
       q.mode = mode;
+      const ptsEl = document.getElementById('quizz-q-points');
+      q.points = Math.max(1, Math.round(Number(ptsEl && ptsEl.value) || 1));
       if (mode === 'qcm') {
         const props = [];
         document.querySelectorAll('#quizz-props .quizz-prop-row').forEach((row) => {
@@ -661,12 +672,15 @@
   }
   const wordsOf = (s) => String(s || '').split(/[,;]/).map((w) => normText(w)).filter(Boolean);
 
-  /* Score du quizz courant : 1 point par question notée juste
-     (QCM exact, ou saisie libre avec tous les mots attendus). */
+  /* Score du quizz courant : le nombre de points de chaque question est
+     fixé par le prof (champ « Points » de la question, défaut 1).
+     Question notée juste (QCM exact, ou saisie libre avec tous les mots
+     attendus) = les points de la question. */
   Q.currentResults = function () {
     const qs = questionsOf();
     const answers = qs.map((q) => {
       const r = responses[String(q.id)] || { props: [], text: '', validated: false, correct: null };
+      const pts = Math.max(1, Math.round(Number(q.points) || 1));
       const scored = q.mode === 'qcm' || !!(q.freeWords || '').trim();
       const ty = App.schema.Types[q.kind];
       const given = q.mode === 'free'
@@ -679,6 +693,7 @@
         id: q.id,
         label: ((ty && typeof ty.summary === 'function' && ty.summary(q.data)) || 'Question').slice(0, 80),
         mode: q.mode,
+        pts: pts,
         scored: !!scored,
         given: given,
         expected: q.mode === 'free'
@@ -688,8 +703,8 @@
         counted: !!(scored && r.validated && r.correct === true)
       };
     });
-    const max = answers.filter((a) => a.scored).length;
-    const total = answers.filter((a) => a.counted).length;
+    const max = answers.reduce((s, a) => s + (a.scored ? a.pts : 0), 0);
+    const total = answers.reduce((s, a) => s + (a.counted ? a.pts : 0), 0);
     return { answers: answers, total: total, max: max };
   };
 

@@ -6,7 +6,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.maquette = 119;
+  window.App.__v.maquette = 120;
   const App = (window.App = window.App || {});
   const M = (App.maquette = {});
   const T = App.theme;
@@ -157,12 +157,13 @@
       '<option value="' + k + '"' + (cur === k ? ' selected' : '') + '>' + lbl + '</option>').join('');
   }
 
-  /* Variante TRI (tri = true) : le barème du tri est FIXE (1 point par
-     élément correctement classé dans son bac) — le menu de mode des
-     associations ("ligne entière", paires…) n'a pas de sens ici : il est
-     remplacé par un libellé clair, et le menu "Questions" (propre aux
-     associations) disparaît. */
-  function scoreBarHtml(tri) {
+  /* Variantes TRI (tri = true) et QUIZZ (quizz = true) : le barème du tri
+     est FIXE (1 point par élément correctement classé dans son bac) et le
+     barème du quizz se règle QUESTION PAR QUESTION (bouton ✎ de chaque
+     question) — le menu de mode des associations ("ligne entière",
+     paires…) n'a pas de sens ici : il est remplacé par un libellé clair,
+     et le menu "Questions" (propre aux associations) disparaît. */
+  function scoreBarHtml(tri, quizz) {
     const c = App.state.config();
     const sc = c.scoring || {};
     const l = c.layout || {};
@@ -172,7 +173,10 @@
     const fx = ['fireworks','confetti','stars','nature','museum'].indexOf(l.rewardsFx) !== -1 ? l.rewardsFx : 'fireworks';
     const boost = Math.max(0, Math.min(3, Number(l.rewardsBoost) || 0));
     const boostLabels = ['Normale', 'Forte', 'Très forte', 'Énorme'];
-    const modeField = tri
+    const modeField = quizz
+      ? `<div class="field"><label>Quizz</label>
+          <span class="hint">Points fixés question par question (bouton ✎ de chaque question)</span></div>`
+      : tri
       ? `<div class="field"><label>Classement</label>
           <span class="hint">1 point par élément classé dans la bonne catégorie</span></div>`
       : `<div class="field"><label for="mq-score-mode">Associations</label>
@@ -181,14 +185,17 @@
             <option value="pairs"${sc.mode==='pairs'?' selected':''}>1 point par paire correcte (à partir de 2 étiquettes justes)</option>
             <option value="weighted"${sc.mode==='weighted'?' selected':''}>Pondéré par module</option>
           </select></div>`;
-    const questionsField = tri ? '' : `<div class="field"><label for="mq-score-questions">Questions</label>
+    const questionsField = (tri || quizz) ? '' : `<div class="field"><label for="mq-score-questions">Questions</label>
           <select id="mq-score-questions">
             <option value="points"${qMode==='points'?' selected':''}>Barème du prof — points par question</option>
             <option value="one"${qMode==='one'?' selected':''}>1 point par question juste</option>
             <option value="off"${qMode==='off'?' selected':''}>Ne pas compter dans le score</option>
           </select></div>`;
-    const rewardsOnLabel = tri ? 'À chaque élément bien classé' : 'À chaque ligne complétée';
-    const note = tri
+    const rewardsOnLabel = quizz ? 'À chaque bonne réponse'
+      : tri ? 'À chaque élément bien classé' : 'À chaque ligne complétée';
+    const note = quizz
+      ? `<span class="hint mq-scorebar-note">Vaut pour CE quizz — le nombre de points de chaque question se règle DANS la question (bouton ✎ de la liste ci-dessous).</span>`
+      : tri
       ? `<span class="hint mq-scorebar-note">Vaut pour CE tableau de tri — le barème du classement est fixe : 1 point par élément bien classé.</span>`
       : `<span class="hint mq-scorebar-note">Vaut pour tout l'exercice — sauf récompense
           particulière choisie dans l'onglet « Questions » d'un module.</span>`;
@@ -1461,7 +1468,7 @@
      assoc ou tri, possède sa propre config). */
   M.renderScoreBar = function (container, opts) {
     if (!container) return;
-    container.innerHTML = scoreBarHtml(!!(opts && opts.tri));
+    container.innerHTML = scoreBarHtml(!!(opts && opts.tri), !!(opts && opts.quizz));
     bindScoreBar(container);
     syncScoreBar(container);
   };

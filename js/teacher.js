@@ -3,7 +3,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.teacher = 119;
+  window.App.__v.teacher = 120;
   const App = window.App;
   const T = (App.teacher = {});
   const esc = App.utils.escapeHtml;
@@ -3422,7 +3422,7 @@ function applyRteLineHeight(editor, lineHeightVal) {
         if (tb.type === 'quizz') {
           const qzRows = (tb.quizzAnswers || []).map((a) =>
             '<tr class="' + (a.ok === true ? 'row-ok' : (a.scored && a.ok === false ? 'row-ko' : '')) + '">' +
-            '<td>' + esc(a.label || '—') + '</td>' +
+            '<td>' + esc(a.label || '—') + (a.pts ? ' (' + a.pts + ' pt' + (a.pts > 1 ? 's' : '') + ')' : '') + '</td>' +
             '<td>' + esc(a.given || '—') + '</td>' +
             '<td>' + esc(a.expected || '—') + '</td>' +
             '<td>' + (a.scored ? (a.ok === true ? '✓' : (a.ok === false ? '✗' : '—')) : '—') + '</td></tr>').join('');
@@ -3430,7 +3430,7 @@ function applyRteLineHeight(editor, lineHeightVal) {
             '<div class="result-head"><strong>' + esc(tb.title || ('Tableau ' + ((tb.index || 0) + 1))) + '</strong>' +
             '<span class="result-score">Score : ' + ((tb.score && tb.score.total != null) ? tb.score.total : '—') + ' / ' +
             ((tb.score && tb.score.max != null) ? tb.score.max : '—') + '</span></div>' +
-            '<p class="hint">Quizz — 1 point par question juste (QCM exact, ou mots attendus tous présents)</p>' +
+            '<p class="hint">Quizz — points par question (fixés par le prof — QCM exact, ou mots attendus tous présents)</p>' +
             '<table class="result-table"><thead><tr><th>Question</th><th>Réponse de l\'élève</th>' +
             '<th>Réponse attendue</th><th></th></tr></thead><tbody>' +
             (qzRows || '<tr><td colspan="4">—</td></tr>') +
