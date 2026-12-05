@@ -3,7 +3,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.student = 114;
+  window.App.__v.student = 115;
   const App = window.App;
   const S = (App.student = {});
   const esc = App.utils.escapeHtml;
@@ -734,6 +734,12 @@
     document.getElementById('fx-end-close').addEventListener('click', () => {
       if (el.parentNode) el.remove();
     });
+    /* Événement visuel de l'écran de fin : pack choisi par le prof
+       (réglage « Visuel » de la ligne Écran de fin — fireworks, confetti,
+       stars, nature, museum ; fireworks par défaut). */
+    const endFx = (c.layout && FX_PACKS[c.layout.rewardsEndFx]) ? c.layout.rewardsEndFx : 'fireworks';
+    fxShow(window.innerWidth / 2, window.innerHeight / 2, 1.4, endFx);
+    setTimeout(() => fxShow(window.innerWidth / 2, window.innerHeight / 2, 1.0, endFx), 350);
   }
   /* =========================================================
      ENCHAÎNEMENT DE TABLEAUX — écrans de transition entre deux tableaux.

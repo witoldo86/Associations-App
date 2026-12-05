@@ -6,7 +6,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.maquette = 114;
+  window.App.__v.maquette = 115;
   const App = (window.App = window.App || {});
   const M = (App.maquette = {});
   const T = App.theme;
@@ -208,26 +208,33 @@
         <div class="field"><label for="mq-rewards-boost">Intensité</label>
           <input type="range" id="mq-rewards-boost" min="0" max="3" step="1" value="${boost}">
           <span class="hint" id="mq-rewards-boost-val">${boostLabels[boost]}</span></div>
-        <div class="field"><label for="mq-rewards-bubbles">Bulle de points</label>
-          <select id="mq-rewards-bubbles">
-            <option value="on"${l.rewardsBubbles ? ' selected' : ''}>Oui — +N pts dans une bulle</option>
-            <option value="off"${l.rewardsBubbles ? '' : ' selected'}>Non</option>
-          </select>
-          <input type="color" id="mq-bubble-color" value="${esc(l.rewardsBubbleColor || '#bae6fd')}" title="Couleur de la bulle">
-          <input type="color" id="mq-bubble-text" value="${esc(l.rewardsBubbleTextColor || '#075985')}" title="Couleur du texte dans la bulle">
-          <label class="hint" style="display:inline-flex;align-items:center;gap:.25rem;white-space:nowrap">
-            <input type="checkbox" id="mq-bubble-random"${l.rewardsBubbleRandom ? ' checked' : ''}> Aléatoires</label></div>
-        <div class="field"><label for="mq-rewards-end">Écran de fin</label>
-          <select id="mq-rewards-end">
-            <option value="on"${l.rewardsEnd===false?'':' selected'}>Afficher — score, étoiles, message</option>
-            <option value="off"${l.rewardsEnd===false?' selected':''}>Ne pas afficher</option>
-          </select></div>
-        <div class="field"><label for="mq-rewards-msg">Message de fin</label>
-          <input id="mq-rewards-msg" type="text" value="${esc(l.rewardsMessage || '')}"
-                 placeholder="Bravo, tu as tout trouvé !"></div>
         <button type="button" class="btn small" id="mq-rewards-try"
                 title="Déclenche tout de suite ce pack pour le voir">Tester</button>
-        ${note}
+        <div class="mq-score-line">
+        <label for="mq-rewards-bubbles">Bulle de points</label>
+        <select id="mq-rewards-bubbles" class="compact">
+          <option value="on"${l.rewardsBubbles ? ' selected' : ''}>Oui — +N pts</option>
+          <option value="off"${l.rewardsBubbles ? '' : ' selected'}>Non</option>
+        </select>
+        <input type="color" id="mq-bubble-color" value="${esc(l.rewardsBubbleColor || '#bae6fd')}" title="Couleur de la bulle">
+        <input type="color" id="mq-bubble-text" value="${esc(l.rewardsBubbleTextColor || '#075985')}" title="Couleur du texte dans la bulle">
+        <label class="hint" style="display:inline-flex;align-items:center;gap:.25rem;white-space:nowrap">
+          <input type="checkbox" id="mq-bubble-random"${l.rewardsBubbleRandom ? ' checked' : ''}> Aléatoires</label>
+        <span class="fx-bubble-demo" id="mq-bubble-demo" aria-hidden="true"
+              title="Aperçu de la bulle telle que réglée">+3 pts</span>
+      </div>
+      <div class="mq-score-line">
+        <label for="mq-rewards-end">Écran de fin</label>
+        <select id="mq-rewards-end" class="compact">
+          <option value="on"${l.rewardsEnd===false?'':' selected'}>Afficher</option>
+          <option value="off"${l.rewardsEnd===false?' selected':''}>Ne pas afficher</option>
+        </select>
+        <input id="mq-rewards-msg" type="text" value="${esc(l.rewardsMessage || '')}"
+               placeholder="Bravo, tu as tout trouvé !" title="Message de l'écran de fin">
+        <label for="mq-rewards-end-fx">Visuel</label>
+        <select id="mq-rewards-end-fx" class="compact" title="Type d'événement visuel à l'écran de fin">${rewardsPackOptions(l.rewardsEndFx || 'fireworks')}</select>
+      </div>
+      ${note}
       </div>`;
   }
 
@@ -247,7 +254,8 @@
       else if (id === 'mq-score-questions') write((sc) => { sc.questions = e.target.value; });
       else if (id === 'mq-rewards') write((sc, l) => { l.rewards = e.target.value; });
       else if (id === 'mq-rewards-fx') write((sc, l) => { l.rewardsFx = e.target.value; });
-      else if (id === 'mq-rewards-end') write((sc, l) => { l.rewardsEnd = e.target.value === 'on'; });
+      else if (id === 'mq-rewards-end') { write((sc, l) => { l.rewardsEnd = e.target.value === 'on'; }); updateEndState(rootEl); }
+      else if (id === 'mq-rewards-end-fx') write((sc, l) => { l.rewardsEndFx = e.target.value; });
       else if (id === 'mq-rewards-boost') {
         write((sc, l) => { l.rewardsBoost = Number(e.target.value) || 0; });
         updateBoostLabel();
@@ -255,7 +263,7 @@
       else if (id === 'mq-rewards-bubbles') write((sc, l) => { l.rewardsBubbles = e.target.value === 'on'; });
       else if (id === 'mq-bubble-color') write((sc, l) => { l.rewardsBubbleColor = e.target.value; });
       else if (id === 'mq-bubble-text') write((sc, l) => { l.rewardsBubbleTextColor = e.target.value; });
-      else if (id === 'mq-bubble-random') write((sc, l) => { l.rewardsBubbleRandom = e.target.checked; });
+      else if (id === 'mq-bubble-random') { write((sc, l) => { l.rewardsBubbleRandom = e.target.checked; }); updateBubbleDemo(rootEl); }
     });
     /* Curseur d'intensité : le libellé suit la poignée pendant le
        glissement (sans écrire la config avant le relâchement). */
@@ -266,6 +274,7 @@
     };
     bar.addEventListener('input', (e) => {
       if (e.target.id === 'mq-rewards-boost') { updateBoostLabel(); return; }
+      if (e.target.id === 'mq-bubble-color' || e.target.id === 'mq-bubble-text') { updateBubbleDemo(rootEl); return; }
       if (e.target.id !== 'mq-rewards-msg') return;
       write((sc, l) => { l.rewardsMessage = e.target.value; });
     });
@@ -273,6 +282,47 @@
     if (tryBtn) tryBtn.addEventListener('click', () => {
       const sel = bar.querySelector('#mq-rewards-fx');
       if (App.student && App.student.previewFx && sel) App.student.previewFx(sel.value);
+    });
+    /* Aperçu de la bulle + état (activé/grisé) de la ligne écran de fin. */
+    updateBubbleDemo(rootEl);
+    updateEndState(rootEl);
+  }
+
+  /* Aperçu en bout de ligne « Bulle de points » : une bulle ronde habillée
+     avec les réglages choisis (couleurs du prof, ou dégradé représentatif
+     quand « Aléatoires » est coché ; estompée si l'option est sur Non). */
+  function updateBubbleDemo(rootEl) {
+    const bar2 = (rootEl || root).querySelector('#mq-scorebar');
+    if (!bar2) return;
+    const demo = bar2.querySelector('#mq-bubble-demo');
+    if (!demo) return;
+    const rnd = bar2.querySelector('#mq-bubble-random');
+    const col = bar2.querySelector('#mq-bubble-color');
+    const txt = bar2.querySelector('#mq-bubble-text');
+    const on = bar2.querySelector('#mq-rewards-bubbles');
+    if (rnd && rnd.checked) {
+      demo.style.background = 'radial-gradient(circle at 30% 30%, hsla(200,85%,75%,.95), hsla(265,80%,68%,.9))';
+      demo.style.borderColor = 'hsla(220,80%,55%,.95)';
+    } else {
+      const c = (col && col.value) || '#bae6fd';
+      demo.style.background = c;
+      demo.style.borderColor = c;
+    }
+    demo.style.color = (txt && txt.value) || '#075985';
+    demo.style.opacity = (on && on.value === 'off') ? '.35' : '1';
+  }
+
+  /* Ligne « Écran de fin » : message et visuel grisés quand l'écran de fin
+     est désactivé (ils ne servent alors à rien). */
+  function updateEndState(rootEl) {
+    const bar2 = (rootEl || root).querySelector('#mq-scorebar');
+    if (!bar2) return;
+    const sel = bar2.querySelector('#mq-rewards-end');
+    if (!sel) return;
+    const off = sel.value === 'off';
+    ['mq-rewards-msg', 'mq-rewards-end-fx'].forEach((id) => {
+      const el = bar2.querySelector('#' + id);
+      if (el) el.disabled = off;
     });
   }
 
@@ -304,6 +354,9 @@
     if (bubbleRnd) bubbleRnd.checked = !!l.rewardsBubbleRandom;
     const msg = (rootEl || root).querySelector('#mq-rewards-msg');
     if (msg && document.activeElement !== msg) msg.value = l.rewardsMessage || '';
+    set('mq-rewards-end-fx', ['fireworks','confetti','stars','nature','museum'].indexOf(l.rewardsEndFx) !== -1 ? l.rewardsEndFx : 'fireworks');
+    updateBubbleDemo(rootEl);
+    updateEndState(rootEl);
   }
 
   M.mount = function (container) {

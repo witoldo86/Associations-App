@@ -2284,9 +2284,12 @@ body.student-mode #s-pools-zone .pool-col.is-expanded .item-image img{
    posée directement sur la page (fond transparent, sans bordure) et les
    intitulés complets reviennent ; la barre se replie proprement en
    plusieurs lignes si la fenêtre est étroite. */
-.tri-stylebar{ align-items:center; flex-wrap:wrap; width:100%;
+/* Tous les réglages d'apparence sur UNE ligne : sélecteurs compacts
+   (le menu déroulant ne s'étire plus sur toute la fenêtre), défilement
+   horizontal seulement si la fenêtre est vraiment étroite. */
+.tri-stylebar{ align-items:center; flex-wrap:nowrap; width:100%;
   background:transparent; border:none; border-radius:0; padding:.15rem 0;
-  overflow-x:visible; gap:.4rem; }
+  overflow-x:auto; gap:.4rem; }
 .tri-stylebar .tri-style-field{ white-space:nowrap; flex:0 0 auto; }
 .tri-stylebar .tri-dispo-label{ white-space:nowrap; padding:0 .2rem; }
 .tri-stylebar .tri-style-hint{ white-space:nowrap; flex:0 0 auto; }
@@ -2294,8 +2297,24 @@ body.student-mode #s-pools-zone .pool-col.is-expanded .item-image img{
 .tri-style-field input[type=number]{ width:3.2rem; }
 .tri-stylebar input[type=color],
 .tri-stylebar select{ height:1.7rem; padding:.05rem .25rem; border:1px solid #cbd5e1; border-radius:6px; background:#fff; }
-.tri-stylebar input[type=color]{ width:2rem; padding:0; }
+.tri-stylebar select{ width:auto; flex:0 0 auto; min-width:0; }   /* annule .teacher select{width:100%} */
+.tri-stylebar input[type=color]{ width:2rem; padding:0; flex:0 0 auto; }
 .tri-style-hint{ font-size:.75rem; color:#64748b; margin-left:.35rem; }
+
+/* ===== Barre « Score & récompenses » : lignes dédiées =====
+   « Bulle de points » et « Écran de fin » ont chacune LEUR ligne, avec
+   l'aperçu de la bulle (habillée avec les réglages choisis) en bout de
+   ligne, et le choix du visuel de l'écran de fin. */
+.mq-score-line{ display:flex; align-items:center; gap:.45rem; flex-wrap:nowrap;
+  width:100%; margin-top:.3rem; border-top:1px dashed var(--line,#e2e8f0);
+  padding-top:.35rem; }
+.mq-score-line > label{ font-size:.8rem; color:#475569; white-space:nowrap; flex:0 0 auto; }
+.mq-score-line select.compact{ width:auto; flex:0 0 auto; min-width:0;
+  padding:.3rem .35rem; font-size:.82rem; }
+.mq-score-line input[type=text]{ flex:1 1 140px; min-width:90px; font-size:.85rem; }
+.fx-bubble-demo{ margin-left:auto; flex:0 0 auto; width:48px; height:48px;
+  border-radius:50%; display:inline-flex; align-items:center; justify-content:center;
+  font-size:.76rem; font-weight:700; border:2px solid; user-select:none; }
 .tri-style-grid{ display:grid; grid-template-columns:1fr auto auto auto; gap:.5rem; align-items:center; margin:.6rem 0; }
 .tri-style-check{ display:flex; align-items:center; gap:.35rem; font-size:.85rem; grid-column:1 / -1; }
 
@@ -2308,10 +2327,12 @@ body.student-mode #s-pools-zone .pool-col.is-expanded .item-image img{
 }
 
 /* ===== Exercice de TRI : disposition mélange ↔ bacs (choix du prof) ===== */
+/* Plus d'étiquette à bords arrondis : les barres Disposition et Apparence
+   sont posées à plat (le conteneur arrondi parasitait la lecture) — seuls
+   les boutons de choix gardent leur forme. */
 .tri-dispo{ display:flex; flex-wrap:wrap; align-items:center; gap:.2rem;
-  margin-top:.55rem; width:fit-content;
-  background:rgba(148,163,184,.14); border:1px solid rgba(148,163,184,.35);
-  border-radius:999px; padding:.15rem .3rem; }
+  margin-top:.55rem; width:100%;
+  background:transparent; border:none; border-radius:0; padding:.15rem 0; }
 .tri-dispo-label{ font-size:.78rem; color:#64748b; padding:0 .45rem; }
 .tri-dispo-btn{ border:1px solid transparent; background:transparent; color:#475569;
   font:inherit; font-size:.8rem; line-height:1; padding:.25rem .6rem; border-radius:999px;
