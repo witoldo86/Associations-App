@@ -14,7 +14,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.media = 126;
+  window.App.__v.media = 127;
   const App = (window.App = window.App || {});
   const DB_NAME = 'assoc3-media';
   const STORE = 'medias';

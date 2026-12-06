@@ -37,7 +37,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.puzzle = 126;
+  window.App.__v.puzzle = 127;
   const App = window.App;
   const esc = App.utils.escapeHtml;
 
@@ -158,15 +158,17 @@
     }
   }
   /* Contour de la pièce (r,c) dans son repère local (0,0 = coin haut
-     gauche de la pièce, sans le débord) — tracé horaire. */
+     gauche de la pièce, sans le débord) — tracé horaire.
+     Toutes les arêtes sont construites DIRECTEMENT en coordonnées locales :
+     edgeSegs ne dépend que de dx/dy (relatifs), seul l'origine compte. */
   function buildPath(ctx, g, edges, r, c) {
-    const ox = c * g.pw, oy = r * g.ph;
-    const top = edgeSegs(ox, oy, ox + g.pw, oy, edges.eh[r][c]);
-    const right = edgeSegs(ox + g.pw, oy, ox + g.pw, oy + g.ph, edges.ev[r][c + 1]);
-    const bottom = edgeSegs(ox, oy + g.ph, ox + g.pw, oy + g.ph, edges.eh[r + 1][c]);
-    const left = edgeSegs(ox, oy, ox, oy + g.ph, edges.ev[r][c]);
+    const pw = g.pw, ph = g.ph;
+    const top = edgeSegs(0, 0, pw, 0, edges.eh[r][c]);
+    const right = edgeSegs(pw, 0, pw, ph, edges.ev[r][c + 1]);
+    const bottom = edgeSegs(0, ph, pw, ph, edges.eh[r + 1][c]);
+    const left = edgeSegs(0, 0, 0, ph, edges.ev[r][c]);
     ctx.beginPath();
-    ctx.moveTo(top.ax - ox, top.ay - oy);
+    ctx.moveTo(0, 0);
     pathEdge(ctx, top, false);
     pathEdge(ctx, right, false);
     pathEdge(ctx, bottom, true);
@@ -878,6 +880,21 @@
       if (rot != null) p.rot = rot;
       return afterDrop(s, p);
     },
-    rotate: (i, dir) => rotatePiece(sessions[App.state.tableIndex()], i, dir)
+    rotate: (i, dir) => rotatePiece(sessions[App.state.tableIndex()], i, dir),
+    /* Borne du contour d'une pièce sans canvas : mock ctx qui collecte
+       tous les points tracés (moveTo/lineTo/bezierCurveTo). */
+    pathBounds: (g, edges, r, c) => {
+      const pts = [];
+      const mock = {
+        beginPath: () => {}, closePath: () => {},
+        moveTo: (x, y) => pts.push([x, y]),
+        lineTo: (x, y) => pts.push([x, y]),
+        bezierCurveTo: (a, b, cc, d, e, f) => { pts.push([a, b], [cc, d], [e, f]); }
+      };
+      buildPath(mock, g, edges, r, c);
+      const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+      return { minX: Math.min.apply(null, xs), maxX: Math.max.apply(null, xs),
+        minY: Math.min.apply(null, ys), maxY: Math.max.apply(null, ys) };
+    }
   };
 })();
