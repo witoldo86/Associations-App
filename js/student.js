@@ -3,7 +3,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.student = 124;
+  window.App.__v.student = 125;
   const App = window.App;
   const S = (App.student = {});
   const esc = App.utils.escapeHtml;
@@ -854,7 +854,14 @@
     const steps = (Array.isArray(d.transitions) && Array.isArray(d.transitions[boundary]))
       ? d.transitions[boundary] : [];
     const play = (i) => {
-      if (i >= steps.length) { App.state.switchTable(boundary + 1); return; }
+      if (i >= steps.length) {
+        /* Dernière étape : fermer la modale de transition, puis continuer
+           le parcours (tableau suivant). Aux étapes intermédiaires la modale
+           est simplement remplacée par la suivante. */
+        App.modal.close();
+        App.state.switchTable(boundary + 1);
+        return;
+      }
       showStepModal(steps[i], () => play(i + 1));
     };
     play(0);
