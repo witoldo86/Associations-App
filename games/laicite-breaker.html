@@ -7,7 +7,8 @@
 <style>
   *{ box-sizing:border-box; }
   html, body{
-    margin:0; padding:0; min-height:100vh;
+    margin:0; padding:0; height:100%;
+    overflow:hidden;
     background:#0a0f1e; color:#e8eefc;
     font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     display:flex; flex-direction:column;
@@ -16,15 +17,26 @@
   #hud{
     display:flex; gap:16px; flex-wrap:wrap;
     padding:10px 16px; font-size:14px; color:#9fb0d0;
-    width:100%; max-width:960px;
+    width:100%;
   }
   #hud b{ color:#fff; font-variant-numeric:tabular-nums; }
   #hud .fps b{ color:#8fb8ff; }
   #hud .fps b.warn{ color:#ff9b6b; }
   #hud .fps b.bad{ color:#ff6b6b; }
   #hud .chances b{ color:#ff8fa3; }
-  #stage{ position:relative; }
-  canvas{ display:block; }
+  /* Scène FLUIDE : le plateau s'agrandit pour remplir la fenêtre (ou la
+     modale hôte) en conservant son ratio 3:2 — la souris reste précise
+     (canvasX recalcule l'échelle via getBoundingClientRect). */
+  #stage{
+    position:relative;
+    flex:1 1 auto; width:100%; min-height:0;
+    display:flex; align-items:center; justify-content:center;
+  }
+  canvas{
+    display:block;
+    width:min(100%, calc((100vh - 58px) * 1.5));   /* 1.5 = ratio 960/640 */
+    height:auto;
+  }
   #overlay{
     position:absolute; inset:0;
     display:flex; flex-direction:column; align-items:center; justify-content:center;
