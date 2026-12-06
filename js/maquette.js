@@ -6,7 +6,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.maquette = 125;
+  window.App.__v.maquette = 126;
   const App = (window.App = window.App || {});
   const M = (App.maquette = {});
   const T = App.theme;
@@ -163,7 +163,7 @@
      question) — le menu de mode des associations ("ligne entière",
      paires…) n'a pas de sens ici : il est remplacé par un libellé clair,
      et le menu "Questions" (propre aux associations) disparaît. */
-  function scoreBarHtml(tri, quizz) {
+  function scoreBarHtml(tri, quizz, puzzle) {
     const c = App.state.config();
     const sc = c.scoring || {};
     const l = c.layout || {};
@@ -173,7 +173,10 @@
     const fx = ['fireworks','confetti','stars','nature','museum'].indexOf(l.rewardsFx) !== -1 ? l.rewardsFx : 'fireworks';
     const boost = Math.max(0, Math.min(3, Number(l.rewardsBoost) || 0));
     const boostLabels = ['Normale', 'Forte', 'Très forte', 'Énorme'];
-    const modeField = quizz
+    const modeField = puzzle
+      ? `<div class="field"><label>Puzzle</label>
+          <span class="hint">Points par pièce bien placée + bonus si assemblé à temps (réglages de l'atelier Puzzle ci-dessus)</span></div>`
+      : quizz
       ? `<div class="field"><label>Quizz</label>
           <span class="hint">Points fixés question par question (bouton ✎ de chaque question)</span></div>`
       : tri
@@ -185,15 +188,18 @@
             <option value="pairs"${sc.mode==='pairs'?' selected':''}>1 point par paire correcte (à partir de 2 étiquettes justes)</option>
             <option value="weighted"${sc.mode==='weighted'?' selected':''}>Pondéré par module</option>
           </select></div>`;
-    const questionsField = (tri || quizz) ? '' : `<div class="field"><label for="mq-score-questions">Questions</label>
+    const questionsField = (tri || quizz || puzzle) ? '' : `<div class="field"><label for="mq-score-questions">Questions</label>
           <select id="mq-score-questions">
             <option value="points"${qMode==='points'?' selected':''}>Barème du prof — points par question</option>
             <option value="one"${qMode==='one'?' selected':''}>1 point par question juste</option>
             <option value="off"${qMode==='off'?' selected':''}>Ne pas compter dans le score</option>
           </select></div>`;
-    const rewardsOnLabel = quizz ? 'À chaque bonne réponse'
+    const rewardsOnLabel = puzzle ? 'Aux pièces bien placées'
+      : quizz ? 'À chaque bonne réponse'
       : tri ? 'À chaque élément bien classé' : 'À chaque ligne complétée';
-    const note = quizz
+    const note = puzzle
+      ? `<span class="hint mq-scorebar-note">Vaut pour CE puzzle — les points par pièce et le bonus se règlent dans l'atelier Puzzle (champs « Points / pièce » et « Bonus »).</span>`
+      : quizz
       ? `<span class="hint mq-scorebar-note">Vaut pour CE quizz — le nombre de points de chaque question se règle DANS la question (bouton ✎ de la liste ci-dessous).</span>`
       : tri
       ? `<span class="hint mq-scorebar-note">Vaut pour CE tableau de tri — le barème du classement est fixe : 1 point par élément bien classé.</span>`
@@ -928,6 +934,10 @@
         '<strong>Quizz</strong>' +
         '<small>Des questions (image, texte enrichi, page web, son, vidéo) et des réponses — QCM ou saisie libre.</small>' +
         '</button>' +
+        '<button type="button" class="seq-add-btn" data-seq-add="puzzle">' +
+        '<strong>Puzzle</strong>' +
+        '<small>Une image découpée en pièces à reconstituer (chrono et points au choix).</small>' +
+        '</button>' +
         '</div>' +
         '<p class="hint">Le type d\'un tableau est fixé à sa création : il ne peut plus être modifié ensuite. ' +
         'Le tableau est ajouté à la fin de la séquence.</p>'
@@ -936,7 +946,7 @@
       btn.addEventListener('click', () => {
         const kind = btn.dataset.seqAdd;
         App.modal.close();
-        if (kind === 'tri' || kind === 'quizz') {
+        if (kind === 'tri' || kind === 'quizz' || kind === 'puzzle') {
           St.addTable(false, kind);
         } else {
           const inherit = window.confirm(
@@ -970,10 +980,12 @@
          « Tri » (séquence pouvant mélanger les types de tableaux). */
       const isTri = App.state.tableType ? App.state.tableType(i) === 'tri' : false;
       const isQuizz = App.state.tableType ? App.state.tableType(i) === 'quizz' : false;
+      const isPuzzle = App.state.tableType ? App.state.tableType(i) === 'puzzle' : false;
       parts.push('<button type="button" class="mq-tb-pill' + (i === cur ? ' is-current' : '') + (isTri ? ' mq-tb-type-tri' : '') + '" data-tb-act="switch" data-tb-i="' + i + '"' +
-        ' title="Travailler sur ce tableau' + (isTri ? ' (exercice de tri)' : (isQuizz ? ' (quizz)' : '')) + '">' + esc(App.state.tableTitle(i)) +
+        ' title="Travailler sur ce tableau' + (isTri ? ' (exercice de tri)' : (isQuizz ? ' (quizz)' : (isPuzzle ? ' (puzzle)' : ''))) + '">' + esc(App.state.tableTitle(i)) +
         (isTri ? ' <span class="mq-tb-tag">Tri</span>' : '') +
-        (isQuizz ? ' <span class="mq-tb-tag">Quizz</span>' : '') + '</button>');
+        (isQuizz ? ' <span class="mq-tb-tag">Quizz</span>' : '') +
+        (isPuzzle ? ' <span class="mq-tb-tag">Puzzle</span>' : '') + '</button>');
     });
     parts.push('<button type="button" class="mq-tb-pill mq-tb-add" data-tb-act="add" title="Ajouter un tableau à la suite">＋ Tableau</button>');
     if (tables.length > 1) {
@@ -1019,6 +1031,10 @@
               '<button type="button" class="mq-blank-btn" data-blank-new="quizz">' +
                 '<strong>❓ Quizz</strong>' +
                 '<small>Des questions (image, texte, page web, son, vidéo) et des réponses — QCM ou saisie libre.</small>' +
+              '</button>' +
+              '<button type="button" class="mq-blank-btn" data-blank-new="puzzle">' +
+                '<strong>🧩 Puzzle</strong>' +
+                '<small>Une image découpée en pièces à reconstituer (chrono et points au choix).</small>' +
               '</button>' +
             '</div>' +
           '</div>';
@@ -1468,7 +1484,7 @@
      assoc ou tri, possède sa propre config). */
   M.renderScoreBar = function (container, opts) {
     if (!container) return;
-    container.innerHTML = scoreBarHtml(!!(opts && opts.tri), !!(opts && opts.quizz));
+    container.innerHTML = scoreBarHtml(!!(opts && opts.tri), !!(opts && opts.quizz), !!(opts && opts.puzzle));
     bindScoreBar(container);
     syncScoreBar(container);
   };

@@ -3,7 +3,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.teacher = 125;
+  window.App.__v.teacher = 126;
   const App = window.App;
   const T = (App.teacher = {});
   const esc = App.utils.escapeHtml;
@@ -993,6 +993,11 @@
        tant que le tableau courant n'est pas un quizz). */
     if (App.quizz && App.quizz.mountTeacher) {
       App.quizz.mountTeacher(root);
+    }
+    /* Quatrième type d'exercice (PUZZLE) : vue d'atelier dédiée (masquée
+       tant que le tableau courant n'est pas un puzzle). */
+    if (App.puzzle && App.puzzle.mountTeacher) {
+      App.puzzle.mountTeacher(root);
     }
   };
 
@@ -3440,6 +3445,24 @@ function applyRteLineHeight(editor, lineHeightVal) {
             '<table class="result-table"><thead><tr><th>Question</th><th>Réponse de l\'élève</th>' +
             '<th>Réponse attendue</th><th></th></tr></thead><tbody>' +
             (qzRows || '<tr><td colspan="4">—</td></tr>') +
+            '</tbody></table></div>';
+        }
+        /* Tableau PUZZLE de la séquence : pièces bien placées + bonus. */
+        if (tb.type === 'puzzle') {
+          const pzRows = (tb.puzzleAnswers || []).map((a) =>
+            '<tr class="' + (a.ok === true ? 'row-ok' : (a.scored && a.ok === false ? 'row-ko' : '')) + '">' +
+            '<td>' + esc(a.label || '—') + '</td>' +
+            '<td>' + esc(a.given || '—') + '</td>' +
+            '<td>' + esc(a.expected || '—') + '</td>' +
+            '<td>' + esc(a.pts || '0') + ' pt</td></tr>').join('');
+          return '<div class="result-table-block">' +
+            '<div class="result-head"><strong>' + esc(tb.title || ('Tableau ' + ((tb.index || 0) + 1))) + '</strong>' +
+            '<span class="result-score">Score : ' + ((tb.score && tb.score.total != null) ? tb.score.total : '—') + ' / ' +
+            ((tb.score && tb.score.max != null) ? tb.score.max : '—') + '</span></div>' +
+            '<p class="hint">Puzzle — points par pièce bien placée + bonus si assemblé à temps (barème du prof)</p>' +
+            '<table class="result-table"><thead><tr><th>Détail</th><th>Résultat de l\'élève</th>' +
+            '<th>Attendu</th><th>Points</th></tr></thead><tbody>' +
+            (pzRows || '<tr><td colspan="4">—</td></tr>') +
             '</tbody></table></div>';
         }
         const tmods = tb.modules || [];

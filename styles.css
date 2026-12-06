@@ -2500,3 +2500,39 @@ body.student-mode #s-pools-zone .pool-col.is-expanded .item-image img{
 .q-mark{ font-weight:600; }
 .q-mark.ok{ color:#16a34a; }
 .q-mark.ko{ color:#dc2626; }
+
+/* =========================================================
+   ACTIVITÉ PUZZLE (4ᵉ type de tableau) — atelier prof + vue élève.
+   ========================================================= */
+.puzzle-view[hidden]{ display:none; }
+#view-teacher.puzzle-active > .teacher{ display:none; }
+#view-student.puzzle-active > .student{ display:none; }
+.puzzle-view{ flex:1 1 0; min-width:0; min-height:0; display:flex; flex-direction:column; }
+.puzzle-view > .student{ flex:1 1 0; width:100%; min-height:0; }
+.puzzle-student-inner{ display:flex; flex-direction:column; height:100%; }
+
+/* Image courante de l'atelier + chrono */
+.pz-thumb{ height:44px; width:auto; vertical-align:middle; border-radius:6px; margin-right:.4rem; border:1px solid #cbd5e1; }
+.pz-chrono{ display:inline-block; margin-left:.75rem; font-weight:700; font-variant-numeric:tabular-nums; color:#1d4ed8; }
+.pz-chrono.pz-low{ color:#dc2626; }
+.pz-state{ margin-left:.75rem; font-weight:700; }
+.pz-state.pz-ok{ color:#15803d; }
+.pz-state.pz-ko{ color:#dc2626; }
+
+/* Espace de travail : repère virtuel mis à l'échelle d'un bloc */
+.pz-scale-wrap{ flex:1 1 auto; min-height:0; overflow:hidden; display:flex; align-items:flex-start; justify-content:center; }
+.pz-workspace{ position:relative; transform-origin:top left; flex:0 0 auto; }
+.pz-zone{ position:absolute; border-radius:10px; overflow:hidden; }
+.pz-zone-label{ position:absolute; left:50%; bottom:6px; transform:translateX(-50%);
+  font-size:.72rem; color:#64748b; white-space:nowrap; pointer-events:none; }
+.pz-tray{ left:10px; top:10px; }
+.pz-ghost{ position:absolute; inset:0; opacity:.22; pointer-events:none; }
+
+/* Pièces (canvases positionnés par leur centre) */
+.pz-piece{ position:absolute; cursor:grab; touch-action:none; outline:none; }
+.pz-piece:focus-visible{ filter:drop-shadow(0 0 4px #2563eb); }
+.pz-piece.pz-locked{ cursor:default; }
+
+/* Fenêtre d'introduction (modèle entier) */
+.pz-intro{ display:flex; justify-content:center; }
+.pz-intro-img{ max-width:100%; max-height:60vh; border-radius:8px; border:1px solid #cbd5e1; }

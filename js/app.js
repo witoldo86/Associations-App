@@ -3,7 +3,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.app = 125;
+  window.App.__v.app = 126;
   const App = window.App;
   const TEACHER_CODE = '2468';
   let currentMode = 'student';
@@ -53,8 +53,8 @@
       const badge = document.getElementById('app-version');
       const V = (window.App && window.App.__v) || {};
       const FILES = ['utils', 'theme', 'schema', 'media', 'storage', 'state',
-        'modal', 'maquette', 'teacher', 'student', 'tri', 'quizz', 'app'];
-      const EXPECTED = 125;
+        'modal', 'maquette', 'teacher', 'student', 'tri', 'quizz', 'puzzle', 'app'];
+      const EXPECTED = 126;
       const problems = [];
       FILES.forEach((n) => {
         if (V[n] == null) problems.push(n + ' ?');
@@ -112,6 +112,14 @@
         App.quizz.init();
       }
     } catch (e) { console.error('[quizz.mount]', e); }
+    /* Vue élève de l'ACTIVITÉ PUZZLE + synchronisation des vues selon le
+       type du tableau courant (associations / tri / quizz / puzzle). */
+    try {
+      if (App.puzzle) {
+        App.puzzle.mountStudent(document.getElementById('view-student'));
+        App.puzzle.init();
+      }
+    } catch (e) { console.error('[puzzle.mount]', e); }
 
     // 3) Notifier les vues que l'état est prêt
     try { App.state.emit(); } catch (e) { console.error('[state.emit]', e); }

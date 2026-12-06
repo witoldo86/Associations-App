@@ -3,7 +3,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.student = 125;
+  window.App.__v.student = 126;
   const App = window.App;
   const S = (App.student = {});
   const esc = App.utils.escapeHtml;
@@ -1014,9 +1014,10 @@
        associations reste vide et masquée. */
     const blankMode = !!(App.state.isBlank && App.state.isBlank());
     const quizzMode = !!(App.state.docType && App.state.docType() === 'quizz');
+    const puzzleMode = !!(App.state.docType && App.state.docType() === 'puzzle');
     const blankEl = $('#s-blank');
     if (blankEl) blankEl.hidden = !blankMode;
-    if (blankMode || quizzMode) {
+    if (blankMode || quizzMode || puzzleMode) {
       $('#s-empty').hidden = true;
       $('#s-pools-zone').style.display = 'none';
       $('#board').innerHTML = '';
@@ -2279,6 +2280,12 @@ function refreshDropDisplay(moduleId, rowIndex, previousRow) {
       const r = (App.quizz && App.quizz.currentResults) ? App.quizz.currentResults() : { answers: [], total: 0, max: 0 };
       return { answers: [], questionItems: [], total: r.total || 0, max: r.max || 0, quizz: true, quizzRes: r };
     }
+    /* Tableau PUZZLE : points par pièce bien placée + bonus si assemblé
+       à temps (barème fixé par le prof dans l'atelier Puzzle). */
+    if (App.state.tableType && App.state.tableType(App.state.tableIndex()) === 'puzzle') {
+      const r = (App.puzzle && App.puzzle.currentResults) ? App.puzzle.currentResults() : { answers: [], total: 0, max: 0 };
+      return { answers: [], questionItems: [], total: r.total || 0, max: r.max || 0, puzzle: true, puzzleRes: r };
+    }
     return computeAnswers();
   }
 
@@ -2311,6 +2318,19 @@ function refreshDropDisplay(moduleId, rowIndex, previousRow) {
         title: (App.state.tableTitle ? App.state.tableTitle(idx) : ('Tableau ' + (idx + 1))),
         score: { total: res.total, max: res.max },
         quizzAnswers: res.answers || []
+      });
+      return;
+    }
+    /* Tableau PUZZLE : pièces bien placées + bonus (détail résumé). */
+    if (App.state.tableType && App.state.tableType(idx) === 'puzzle') {
+      const res = (App.puzzle && App.puzzle.currentResults) ? App.puzzle.currentResults() : { answers: [], total: 0, max: 0 };
+      tableResults = tableResults.filter((t) => t.index !== idx);
+      tableResults.push({
+        index: idx,
+        type: 'puzzle',
+        title: (App.state.tableTitle ? App.state.tableTitle(idx) : ('Tableau ' + (idx + 1))),
+        score: { total: res.total, max: res.max },
+        puzzleAnswers: res.answers || []
       });
       return;
     }
@@ -2347,6 +2367,7 @@ function refreshDropDisplay(moduleId, rowIndex, previousRow) {
     const type = App.state.tableType ? App.state.tableType(idx) : 'assoc';
     if (type === 'tri') return !!(App.tri && App.tri.allPlaced && App.tri.allPlaced());
     if (type === 'quizz') return !!(App.quizz && App.quizz.allAnswered && App.quizz.allAnswered());
+    if (type === 'puzzle') return !!(App.puzzle && App.puzzle.isFinished && App.puzzle.isFinished());
     const rows = App.state.rows ? App.state.rows() : [];
     const mods = assocMods();
     return rows.length > 0 && mods.length > 0 &&
@@ -2551,12 +2572,12 @@ function refreshDropDisplay(moduleId, rowIndex, previousRow) {
   }
 
   function onSave() {
-    /* Le garde-fou du bouton ne concerne QUE la vue associations : depuis
-       le tri (sauvegarde consolidée), le bouton « Enregistrer mes réponses »
-       du tri a déjà vérifié que tout est placé. */
-    const isTri = App.state.tableType && App.state.tableType(App.state.tableIndex()) === 'tri';
+    /* Le garde-fou du bouton ne concerne QUE la vue associations : dans les
+       autres exercices (tri, quizz, puzzle), le bouton « Enregistrer mes
+       réponses » propre à l'activité a déjà vérifié que c'est terminé. */
+    const tType = (App.state.tableType && App.state.tableType(App.state.tableIndex())) || 'assoc';
     const saveBtn = $('#s-save');
-    if (!isTri && saveBtn && saveBtn.disabled) return;
+    if (tType === 'assoc' && saveBtn && saveBtn.disabled) return;
     const snap = computeCurrentScore();
     const answers = snap.answers || [];
     const questionItems = snap.questionItems || [];
@@ -2604,6 +2625,14 @@ function refreshDropDisplay(moduleId, rowIndex, previousRow) {
       payload.quizz = {
         title: (App.state.data.quizz && App.state.data.quizz.title) || '',
         answers: snap.quizzRes.answers || []
+      };
+    }
+    /* Tableau PUZZLE courant : pièces bien placées + bonus. */
+    if (snap.puzzle && snap.puzzleRes) {
+      payload.docType = 'puzzle';
+      payload.puzzle = {
+        title: (App.state.data.puzzle && App.state.data.puzzle.title) || '',
+        answers: snap.puzzleRes.answers || []
       };
     }
 

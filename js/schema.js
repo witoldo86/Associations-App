@@ -3,7 +3,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.schema = 125;
+  window.App.__v.schema = 126;
   const App = (window.App = window.App || {});
   const esc = App.utils.escapeHtml;
 
@@ -445,6 +445,27 @@
           ansBg: '', ansBorderW: 1, ansBorderC: '#cbd5e1', ansBorderS: ''
         },
         questions: []
+      };
+    },
+
+    defaultPuzzle() {
+      return {
+        title: 'Puzzle',
+        subtitle: 'Reconstituez l\u2019image : glissez les pi\u00e8ces, molette ou fl\u00e8ches \u2190 \u2192 pour les tourner.',
+        theme: null,
+        img: '',
+        imgCaption: '',
+        cut: 'jigsaw',            // 'grid' (carr\u00e9s) | 'jigsaw' (pi\u00e8ces \u00e0 languettes)
+        cols: 4,
+        rows: 4,
+        minutes: 0,               // 0 = pas de chrono
+        ptsPerPiece: 1,           // points par pi\u00e8ce bien plac\u00e9e
+        bonus: 2,                 // bonus si tout est assembl\u00e9 \u00e0 temps
+        allowPreview: true,       // bouton \u00ab Revoir le mod\u00e8le \u00bb pour l\u2019\u00e9l\u00e8ve
+        layout: {
+          piecesBg: '', piecesBorderW: 1, piecesBorderC: '#cbd5e1', piecesBorderS: '',
+          boardBg: '', boardBorderW: 2, boardBorderC: '#94a3b8', boardBorderS: ''
+        }
       };
     },
 

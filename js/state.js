@@ -3,7 +3,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.state = 125;
+  window.App.__v.state = 126;
   const App = window.App;
 
   App.state = {
@@ -266,7 +266,7 @@
       });
     },
 
-    docType() { this._ensureTables(); return ['tri', 'quizz'].indexOf(this.data.docType) !== -1 ? this.data.docType : 'assoc'; },
+    docType() { this._ensureTables(); return ['tri', 'quizz', 'puzzle'].indexOf(this.data.docType) !== -1 ? this.data.docType : 'assoc'; },
     /* Navigation entre types : aller au premier tableau du type demandé.
        S'il n'existe pas et qu'on demande le tri, le créer — équivalent au
        choix « Tri » du menu « ＋ Tableau ». (Le type d'un tableau EXISTANT
@@ -286,6 +286,7 @@
       const d = this.data;
       if (this.docType() === 'tri') return (d.tri && d.tri.theme) || {};
       if (this.docType() === 'quizz') return (d.quizz && d.quizz.theme) || {};
+      if (this.docType() === 'puzzle') return (d.puzzle && d.puzzle.theme) || {};
       return (d.config && d.config.theme) || {};
     },
     /* Titre affiché dans la barre supérieure de l'application. */
@@ -293,6 +294,7 @@
       const d = this.data;
       if (this.docType() === 'tri') return (d.tri && d.tri.title) || '';
       if (this.docType() === 'quizz') return (d.quizz && d.quizz.title) || '';
+      if (this.docType() === 'puzzle') return (d.puzzle && d.puzzle.title) || '';
       return (d.config && d.config.title) || '';
     },
 
@@ -364,12 +366,15 @@
          garantit l'unicité). */
       d.tables.forEach((t) => {
         if (!t || typeof t !== 'object') return;
-        if (t.type !== 'tri' && t.type !== 'assoc' && t.type !== 'quizz') t.type = 'assoc';
+        if (t.type !== 'tri' && t.type !== 'assoc' && t.type !== 'quizz' && t.type !== 'puzzle') t.type = 'assoc';
         if (t.type === 'tri' && (!t.tri || typeof t.tri !== 'object')) {
           t.tri = App.schema.defaultTri();
         }
         if (t.type === 'quizz' && (!t.quizz || typeof t.quizz !== 'object')) {
           t.quizz = App.schema.defaultQuizz();
+        }
+        if (t.type === 'puzzle' && (!t.puzzle || typeof t.puzzle !== 'object')) {
+          t.puzzle = App.schema.defaultPuzzle();
         }
         if (!t.config) t.config = App.schema.defaultConfig();
         if (!Array.isArray(t.rows)) t.rows = [];
@@ -393,10 +398,15 @@
          (référence partagée, zéro copie). */
       if (cur && cur.type === 'quizz') d.quizz = cur.quizz;
       else if (!d.quizz || typeof d.quizz !== 'object') d.quizz = App.schema.defaultQuizz();
+      /* Miroir du puzzle : d.puzzle = l'objet puzzle du tableau puzzle courant
+         (référence partagée, zéro copie). */
+      if (cur && cur.type === 'puzzle') d.puzzle = cur.puzzle;
+      else if (!d.puzzle || typeof d.puzzle !== 'object') d.puzzle = App.schema.defaultPuzzle();
       /* data.docType devient un simple miroir du type du tableau courant
          (compatibilité avec les lecteurs existants). */
       d.docType = (cur && cur.type === 'quizz') ? 'quizz'
-        : ((cur && cur.type === 'tri') ? 'tri' : 'assoc');
+        : ((cur && cur.type === 'puzzle') ? 'puzzle'
+        : ((cur && cur.type === 'tri') ? 'tri' : 'assoc'));
     },
     /* Le tableau courant est reflété dans data.tables (même référence). */
     _syncCurrent() {
@@ -413,11 +423,13 @@
     tables()     { this._ensureTables(); return this.data.tables; },
     tableIndex() { this._ensureTables(); return Math.max(0, Math.min(Math.floor(Number(this.data.tableIndex)) || 0, this.data.tables.length - 1)); },
     tableCount() { return this.tables().length; },
-    /* Type d'un tableau (fixé à sa création : 'assoc', 'tri' ou 'quizz'). */
+    /* Type d'un tableau (fixé à sa création : 'assoc', 'tri', 'quizz'
+       ou 'puzzle'). */
     tableType(i) {
       const t = this.tables()[i];
       if (t && t.type === 'tri') return 'tri';
       if (t && t.type === 'quizz') return 'quizz';
+      if (t && t.type === 'puzzle') return 'puzzle';
       return 'assoc';
     },
     tableTitle(i) {
@@ -431,6 +443,11 @@
       if (t && t.type === 'quizz') {
         const qt = (t.quizz && t.quizz.title) ? String(t.quizz.title).trim() : '';
         if (qt) return qt;
+      }
+      /* Un tableau PUZZLE affiche le titre de son atelier puzzle. */
+      if (t && t.type === 'puzzle') {
+        const pt = (t.puzzle && t.puzzle.title) ? String(t.puzzle.title).trim() : '';
+        if (pt) return pt;
       }
       return (t && t.config && t.config.title && String(t.config.title).trim()) || ('Tableau ' + (i + 1));
     },
@@ -465,6 +482,8 @@
         nt = { type: 'tri', tri: App.schema.defaultTri(), config: App.schema.defaultConfig(), rows: [] };
       } else if (type === 'quizz') {
         nt = { type: 'quizz', quizz: App.schema.defaultQuizz(), config: App.schema.defaultConfig(), rows: [] };
+      } else if (type === 'puzzle') {
+        nt = { type: 'puzzle', puzzle: App.schema.defaultPuzzle(), config: App.schema.defaultConfig(), rows: [] };
       } else {
         const conf = (inherit !== false)
           ? JSON.parse(JSON.stringify(this.data.config || {}))
