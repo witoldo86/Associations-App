@@ -37,7 +37,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.puzzle = 127;
+  window.App.__v.puzzle = 128;
   const App = window.App;
   const esc = App.utils.escapeHtml;
 
@@ -365,7 +365,7 @@
     if (App.student && App.student.dismissEndScreen) App.student.dismissEndScreen();
     if (App.student && App.student.syncNavButtons) App.student.syncNavButtons();
     renderStudent();
-    maybeIntro();   // nouvelle partie : repartir par la fenêtre du modèle
+    if (studentModeOn()) maybeIntro();   // nouvelle partie : fenêtre du modèle (vue élève seulement)
   };
 
   /* =========================================================
@@ -438,8 +438,16 @@
     if (teacherRoot) { teacherRoot.hidden = !isPz; if (isPz) renderTeacher(); }
     if (studentRoot) {
       studentRoot.hidden = !isPz;
-      if (isPz) { renderStudent(); maybeIntro(); }
+      if (isPz) { renderStudent(); if (studentModeOn()) maybeIntro(); }
     }
+  }
+
+  /* Vue élève réellement à l'écran ? (mode « élève » actif — sinon on est
+     dans l'espace prof : ne JAMAIS ouvrir la fenêtre du modèle par-dessus
+     l'atelier, même quand un réglage du prof recrée la partie.) */
+  function studentModeOn() {
+    return !!(document.body && document.body.classList &&
+      document.body.classList.contains('student-mode'));
   }
 
   function maybeIntro() {
@@ -468,6 +476,16 @@
       if (App.state.docType() !== 'puzzle') return;
       syncNav();
     });
+    /* Passage en mode « élève » : si le tableau courant est un puzzle non
+       démarré, afficher la fenêtre du modèle (elle ne s'ouvre jamais tant
+       que le prof est dans son espace). */
+    if (typeof MutationObserver !== 'undefined') {
+      new MutationObserver(() => {
+        if (!studentModeOn() || !studentRoot || studentRoot.hidden) return;
+        if (App.state.docType() !== 'puzzle') return;
+        maybeIntro();
+      }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+    }
     /* Chrono : une seule horloge pour toutes les sessions. */
     if (!timerIv) {
       timerIv = setInterval(() => {
