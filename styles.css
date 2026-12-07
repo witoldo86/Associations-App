@@ -1932,6 +1932,14 @@ body.student-mode #s-pools-zone .pool-col.is-expanded .item-image img{
   padding:.22rem .8rem; font-size:.82rem; cursor:pointer; color:#334155;
 }
 .mq-tb-pill:hover{ background:#eef2f7; }
+/* Réordonner les tableaux par glisser : les pastilles se saisissent, la
+   pastille déplacée s'estompe, et un liseré (gauche ou droit) montre le
+   créneau d'insertion au survol. Ambre : lisible sur fond clair comme sur
+   la pastille bleue du tableau courant. */
+.mq-tb-pill[data-tb-act="switch"]{ cursor:grab; touch-action:none; }
+.mq-tb-pill.tb-dragging{ opacity:.45; }
+.mq-tb-pill.tb-drop-before{ box-shadow:inset 3px 0 0 0 #f59e0b; }
+.mq-tb-pill.tb-drop-after{ box-shadow:inset -3px 0 0 0 #f59e0b; }
 .mq-tb-pill.is-current{ background:#2563eb; border-color:#2563eb; color:#fff; font-weight:600; }
 .mq-tb-pill.mq-tb-add{ border-style:dashed; color:#2563eb; }
 .mq-tb-pill.mq-tb-del:hover{ background:#fee2e2; border-color:#fca5a5; color:#b91c1c; }

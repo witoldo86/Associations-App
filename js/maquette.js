@@ -6,7 +6,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.maquette = 129;
+  window.App.__v.maquette = 130;
   const App = (window.App = window.App || {});
   const M = (App.maquette = {});
   const T = App.theme;
@@ -446,6 +446,9 @@
     if (!root.contains(tablesSlot) && !tablesSlot.__seqBound) {
       tablesSlot.__seqBound = true;
       tablesSlot.addEventListener('click', onClick);
+      /* Le glisser des pastilles (réordonner les tableaux) : #seq-bar est
+         hors de root, le pointerdown doit donc y être branché aussi. */
+      tablesSlot.addEventListener('pointerdown', onPointerDown);
     }
 
     draft = fromState();
@@ -456,7 +459,7 @@
     root.addEventListener('pointerdown', onPointerDown);
     /* Perte de focus de la fenêtre (changement d'onglet/alt-tab) : terminer
        tout geste en cours, sinon la maquette se gèle. */
-    window.addEventListener('blur', () => { if (rz) onResizeEnd(); if (drag) endDrag(); });
+    window.addEventListener('blur', () => { if (rz) onResizeEnd(); if (drag) endDrag(); if (tbDrag) endTbDrag(); });
     root.addEventListener('input', onFieldInput);
     root.addEventListener('change', onFieldInput);
     root.addEventListener('click', onClick);
@@ -582,6 +585,9 @@
       const St = App.state;
       const act = tb.dataset.tbAct;
       const i = Number(tb.dataset.tbI) || 0;
+      /* Après une réorganisation par glisser (relâchement sur la même
+         pastille), le clic résiduel ne doit pas changer de tableau. */
+      if (act === 'switch' && tbSuppressClick) { tbSuppressClick = false; return; }
       if (act === 'switch') St.switchTable(i);
       else if (act === 'test') {
         /* ▶ Tester : le tableau demandé devient le tableau courant, puis on
@@ -1001,7 +1007,7 @@
       const isQuizz = App.state.tableType ? App.state.tableType(i) === 'quizz' : false;
       const isPuzzle = App.state.tableType ? App.state.tableType(i) === 'puzzle' : false;
       parts.push('<button type="button" class="mq-tb-pill' + (i === cur ? ' is-current' : '') + (isTri ? ' mq-tb-type-tri' : '') + '" data-tb-act="switch" data-tb-i="' + i + '"' +
-        ' title="Travailler sur ce tableau' + (isTri ? ' (exercice de tri)' : (isQuizz ? ' (quizz)' : (isPuzzle ? ' (puzzle)' : ''))) + '">' + esc(App.state.tableTitle(i)) +
+        ' title="Travailler sur ce tableau — ou glisser la pastille pour réordonner la séquence' + (isTri ? ' (exercice de tri)' : (isQuizz ? ' (quizz)' : (isPuzzle ? ' (puzzle)' : ''))) + '">' + esc(App.state.tableTitle(i)) +
         (isTri ? ' <span class="mq-tb-tag">Tri</span>' : '') +
         (isQuizz ? ' <span class="mq-tb-tag">Quizz</span>' : '') +
         (isPuzzle ? ' <span class="mq-tb-tag">Puzzle</span>' : '') + '</button>');
@@ -1264,6 +1270,16 @@
        d'office avant d'examiner le nouveau geste. */
     if (rz) onResizeEnd();
     if (drag) endDrag();
+    if (tbDrag) endTbDrag();
+    /* Pastilles de la barre « Enchaînement » : glisser une pastille
+       réordonne les tableaux de la séquence (voir startTbDrag). Un simple
+       clic (en dessous du seuil) reste un clic : bascule vers le tableau. */
+    const tbPill = e.target.closest('.mq-tb-pill[data-tb-act="switch"]');
+    if (tbPill) {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      startTbDrag(e, tbPill);
+      return;
+    }
     if (e.target.closest('.mq-resizer')) {
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       startResize(e);
@@ -1416,6 +1432,102 @@
       if (drag.ghost) drag.ghost.remove();
     }
     drag = null;
+  }
+
+  /* =========================================================
+     RÉORDONNER LES TABLEAUX (barre « Enchaînement »)
+     Glisser une pastille de tableau la déplace dans la séquence :
+     même mécanique que les modules (seuil, fantôme, pointer events —
+     souris ET tactile). Un repère vertical montre le créneau d'insertion
+     (avant ou après la pastille survolée) ; au relâchement, App.state
+     .moveTableTo déplace le tableau et sa transition, puis l'émission
+     d'état re-rend la barre. Un clic sans déplacement reste un clic.
+     ========================================================= */
+  let tbDrag = null;
+  let tbSuppressClick = false;
+
+  function startTbDrag(e, pill) {
+    tbSuppressClick = false;
+    const rect = pill.getBoundingClientRect();
+    tbDrag = {
+      pill,
+      from: Number(pill.dataset.tbI) || 0,
+      startX: e.clientX, startY: e.clientY,
+      offX: e.clientX - rect.left, offY: e.clientY - rect.top,
+      dragging: false, ghost: null, hover: null
+    };
+    window.addEventListener('pointermove', onTbMove);
+    window.addEventListener('pointerup', onTbUp);
+    window.addEventListener('pointercancel', endTbDrag);
+  }
+
+  function beginTbDrag() {
+    const rect = tbDrag.pill.getBoundingClientRect();
+    const ghost = tbDrag.pill.cloneNode(true);
+    ghost.classList.add('mq-ghost');
+    ghost.style.width = rect.width + 'px';
+    document.body.appendChild(ghost);
+    tbDrag.ghost = ghost;
+    tbDrag.dragging = true;
+    tbDrag.pill.classList.add('tb-dragging');
+  }
+
+  function onTbMove(e) {
+    if (!tbDrag) return;
+    if (!tbDrag.dragging) {
+      if (Math.hypot(e.clientX - tbDrag.startX, e.clientY - tbDrag.startY) < DRAG_THRESHOLD) return;
+      beginTbDrag();
+    }
+    tbDrag.ghost.style.transform =
+      'translate(' + (e.clientX - tbDrag.offX) + 'px,' + (e.clientY - tbDrag.offY) + 'px)';
+    /* Repère d'insertion : la moitié gauche de la pastille survolée insère
+       AVANT elle, la moitié droite APRÈS elle. */
+    const el = document.elementFromPoint(e.clientX, e.clientY);
+    const pill = el && el.closest('.mq-tb-pill[data-tb-act="switch"]');
+    const hover = (pill && pill !== tbDrag.pill) ? pill : null;
+    if (hover !== tbDrag.hover) {
+      if (tbDrag.hover) tbDrag.hover.classList.remove('tb-drop-before', 'tb-drop-after');
+      tbDrag.hover = hover;
+    }
+    if (tbDrag.hover) {
+      const r = tbDrag.hover.getBoundingClientRect();
+      const before = (e.clientX - r.left) < r.width / 2;
+      tbDrag.hover.classList.toggle('tb-drop-before', before);
+      tbDrag.hover.classList.toggle('tb-drop-after', !before);
+    }
+  }
+
+  function onTbUp() {
+    const d = tbDrag;
+    const hover = d && d.hover;
+    const before = hover ? hover.classList.contains('tb-drop-before') : false;
+    endTbDrag();
+    if (!d || !d.dragging || !hover) return;   // simple clic → laisser passer
+    const St = App.state;
+    const n = St.tableCount();
+    const from = d.from;
+    const hi = Number(hover.dataset.tbI) || 0;
+    /* Créneau d'insertion dans l'ordre D'ORIGINE, ramené à une position
+       FINALE après retrait du tableau déplacé (p > from → p - 1). */
+    let p = before ? hi : hi + 1;
+    const to = p <= from ? p : p - 1;
+    if (to === from || to < 0 || to >= n) return;
+    if (applyTimer != null) runApply();
+    /* Le clic qui suit le relâchement ne doit pas basculer de tableau. */
+    tbSuppressClick = true;
+    St.moveTableTo(from, to);
+  }
+
+  function endTbDrag() {
+    window.removeEventListener('pointermove', onTbMove);
+    window.removeEventListener('pointerup', onTbUp);
+    window.removeEventListener('pointercancel', endTbDrag);
+    if (tbDrag) {
+      if (tbDrag.hover) tbDrag.hover.classList.remove('tb-drop-before', 'tb-drop-after');
+      tbDrag.pill.classList.remove('tb-dragging');
+      if (tbDrag.ghost) tbDrag.ghost.remove();
+    }
+    tbDrag = null;
   }
 
   /** Position d'insertion parmi les éléments de la zone (hors élément glissé).

@@ -3,7 +3,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.state = 129;
+  window.App.__v.state = 130;
   const App = window.App;
 
   App.state = {
@@ -588,6 +588,38 @@
          _syncCurrent écraserait le mauvais élément). */
       if (this.data.tableIndex === a) this.data.tableIndex = b;
       else if (this.data.tableIndex === b) this.data.tableIndex = a;
+      this._touch();
+      this.persist();
+    },
+    /* Réordonner librement : le tableau d'indice `from` est déplacé à la
+       position FINALE `to` (après retrait de sa position d'origine).
+       Même sémantique que l'échange de voisins (moveTable) étendue à une
+       distance quelconque : chaque tableau emporte la transition qui le
+       SUIT (les écrans entre lui et le tableau suivant), et le tableau
+       courant suit son déplacement (sinon le miroir _syncCurrent
+       écraserait le mauvais élément). */
+    moveTableTo(from, to) {
+      this._ensureTables();
+      this._syncCurrent();
+      const n = this.data.tables.length;
+      const f = Math.floor(Number(from));
+      const t = Math.floor(Number(to));
+      if (!(f >= 0) || f >= n || !(t >= 0) || t >= n || f === t) return;
+      const d = this.data;
+      /* Paires (tableau, transition qui le suit) — le dernier tableau n'en
+         a pas (null). Réordonner les paires reconstruit tables ET
+         transitions dans le bon ordre. */
+      const items = d.tables.map((tbl, k) =>
+        ({ t: tbl, tr: k < n - 1 ? (d.transitions[k] || []) : null }));
+      const moved = items.splice(f, 1)[0];
+      items.splice(t, 0, moved);
+      d.tables = items.map((x) => x.t);
+      d.transitions = items.slice(0, n - 1).map((x) => x.tr || []);
+      /* Le tableau courant suit son déplacement ; les autres indices
+         glissent d'un cran quand ils sont traversés. */
+      if (d.tableIndex === f) d.tableIndex = t;
+      else if (f < t && d.tableIndex > f && d.tableIndex <= t) d.tableIndex -= 1;
+      else if (t < f && d.tableIndex >= t && d.tableIndex < f) d.tableIndex += 1;
       this._touch();
       this.persist();
     },
