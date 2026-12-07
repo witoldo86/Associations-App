@@ -25,7 +25,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.quizz = 130;
+  window.App.__v.quizz = 131;
   const App = window.App;
   const esc = App.utils.escapeHtml;
 
@@ -103,6 +103,7 @@
     container.appendChild(teacherRoot);
     teacherRoot.addEventListener('click', onTeacherClick);
     teacherRoot.addEventListener('input', onTeacherInput);
+    teacherRoot.addEventListener('pointerdown', onTeacherPointerDown);
     return teacherRoot;
   };
 
@@ -113,7 +114,30 @@
         '>' + esc(o[1]) + '</option>').join('');
   }
 
-  function questionCard(q, i, n) {
+  /* Miniature du contenu d'une question (liste condensée) : l'image du
+     contenu quand il y en a une, sinon un pictogramme du type. */
+  function thumbHtml(q) {
+    const v = q.data || {};
+    const icon = (emo, label) =>
+      '<span class="quizz-thumb quizz-thumb-icon" title="' + esc(label) + '">' + emo + '</span>';
+    const img = (src) => '<img class="quizz-thumb" src="' + esc(src) + '" alt="" draggable="false">';
+    switch (q.kind) {
+      case 'image': return v.src ? img(msrc(v.src)) : icon('🖼', 'Image');
+      case 'audio': return icon('🎵', 'Son');
+      case 'video': return icon('🎬', 'Vidéo');
+      case 'url':   return icon('🌐', 'Page web');
+      default: {
+        const m = /<img[^>]*src="([^"]+)"/.exec(v.html || '');
+        if (m) { try { return img(msrc(m[1])); } catch (err) {} }
+        return icon('📝', 'Texte');
+      }
+    }
+  }
+
+  /* Ligne condensée (façon lignes d'éléments associés) : poignée de
+     glisser + miniature + résumé + badges (type, réponse, points) +
+     outils. La réordonnancement se fait AU GLISSER (boutons ↑/↓ retirés). */
+  function questionRow(q) {
     const ty = App.schema.Types[q.kind];
     const summary = (ty && typeof ty.summary === 'function') ? ty.summary(q.data) : '';
     const pts = Math.max(1, Math.round(Number(q.points) || 1));
@@ -124,19 +148,18 @@
         : 'Saisie libre (non notée)')
       : 'QCM — ' + ((q.props || []).filter((p) => p.correct).length) + ' bonne(s) réponse(s) sur ' +
         ((q.props || []).length) + ' propositions' + ptsTxt;
-    return '<div class="quizz-qcard" data-qid="' + esc(q.id) + '">' +
-      '<div class="quizz-qcard-head">' +
+    return '<div class="quizz-qrow" data-qid="' + esc(q.id) + '">' +
+      '<span class="quizz-qdrag" title="Glisser pour réordonner">⠿</span>' +
+      thumbHtml(q) +
+      '<span class="quizz-qrow-main">' +
+        '<span class="quizz-qrow-title">' + esc(String(summary || '(contenu à compléter)').slice(0, 90)) + '</span>' +
         '<span class="badge">' + esc((ty && ty.label) || q.kind) + '</span>' +
-        '<span class="quizz-qsummary">' + esc(String(summary || '(contenu à compléter)').slice(0, 80)) + '</span>' +
         '<span class="badge quizz-mode-badge">' + esc(mode) + '</span>' +
-        '<span class="tools quizz-qtools">' +
-          (i > 0 ? '<button type="button" class="btn small" data-qz-move="up" data-qid="' + esc(q.id) + '" title="Monter">↑</button>' : '') +
-          (i < n - 1 ? '<button type="button" class="btn small" data-qz-move="down" data-qid="' + esc(q.id) + '" title="Descendre">↓</button>' : '') +
-          '<button type="button" class="btn small" data-qz-edit="' + esc(q.id) + '" title="Modifier la question (contenu et réponse)">✎</button>' +
-          '<button type="button" class="btn small" data-qz-del="' + esc(q.id) + '" title="Supprimer la question">🗑</button>' +
-        '</span>' +
-      '</div>' +
-      '<div class="quizz-qcard-body">' + promptHtml(q, 'teacher') + '</div>' +
+      '</span>' +
+      '<span class="tools quizz-qtools">' +
+        '<button type="button" class="btn small" data-qz-edit="' + esc(q.id) + '" title="Modifier la question (contenu et réponse)">✎</button>' +
+        '<button type="button" class="btn small" data-qz-del="' + esc(q.id) + '" title="Supprimer la question">🗑</button>' +
+      '</span>' +
       '</div>';
   }
 
@@ -181,7 +204,7 @@
       '<select data-quizz-style="ansBorderS" title="Type de trait du contour de la zone réponse">' + traitOptions(L.ansBorderS) + '</select>' +
       '</div>' +
       '<div class="quizz-qlist">' +
-      (qs.map((qq, i) => questionCard(qq, i, qs.length)).join('') ||
+      (qs.map((qq) => questionRow(qq)).join('') ||
         '<p class="hint tri-empty-hint">Aucune question : cliquez sur « ＋ Question ».</p>') +
       '</div>' +
       '</section>' +
@@ -216,20 +239,99 @@
     }
   }
 
+  /* =========================================================
+     RÉORDONNER LES QUESTIONS PAR GLISSER (liste du prof)
+     La poignée ⠿ de chaque ligne saisit la ligne (pointer events — souris
+     ET tactile) ; un liseré ambre au-dessus/en-dessous de la ligne
+     survolée montre le créneau d'insertion. Au relâchement, la question
+     est déplacée dans la liste puis tout est enregistré.
+     ========================================================= */
+  let qDrag = null;
+
+  function onTeacherPointerDown(e) {
+    const handle = e.target.closest('.quizz-qdrag');
+    if (!handle || !teacherRoot.contains(handle)) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (qDrag) endQDrag();
+    const row = handle.closest('.quizz-qrow');
+    if (!row) return;
+    const rect = row.getBoundingClientRect();
+    qDrag = {
+      row, id: row.dataset.qid,
+      startX: e.clientX, startY: e.clientY,
+      offX: e.clientX - rect.left, offY: e.clientY - rect.top,
+      dragging: false, ghost: null, hover: null
+    };
+    window.addEventListener('pointermove', onQDragMove);
+    window.addEventListener('pointerup', onQDragUp);
+    window.addEventListener('pointercancel', endQDrag);
+    e.preventDefault();   // pas de sélection de texte pendant le glisser
+  }
+
+  function onQDragMove(e) {
+    if (!qDrag) return;
+    if (!qDrag.dragging) {
+      if (Math.hypot(e.clientX - qDrag.startX, e.clientY - qDrag.startY) < 6) return;
+      const rect = qDrag.row.getBoundingClientRect();
+      const ghost = qDrag.row.cloneNode(true);
+      ghost.classList.add('mq-ghost');
+      ghost.style.width = rect.width + 'px';
+      document.body.appendChild(ghost);
+      qDrag.ghost = ghost;
+      qDrag.dragging = true;
+      qDrag.row.classList.add('qz-dragging');
+    }
+    qDrag.ghost.style.transform =
+      'translate(' + (e.clientX - qDrag.offX) + 'px,' + (e.clientY - qDrag.offY) + 'px)';
+    const el = document.elementFromPoint(e.clientX, e.clientY);
+    const hit = el && el.closest('.quizz-qrow');
+    const hover = (hit && hit !== qDrag.row) ? hit : null;
+    if (hover !== qDrag.hover) {
+      if (qDrag.hover) qDrag.hover.classList.remove('qz-drop-before', 'qz-drop-after');
+      qDrag.hover = hover;
+    }
+    if (!qDrag.hover) return;
+    const r = qDrag.hover.getBoundingClientRect();
+    const before = (e.clientY - r.top) < r.height / 2;
+    qDrag.hover.classList.toggle('qz-drop-before', before);
+    qDrag.hover.classList.toggle('qz-drop-after', !before);
+  }
+
+  function onQDragUp() {
+    const d = qDrag;
+    const hover = d && d.hover;
+    const before = hover ? hover.classList.contains('qz-drop-before') : false;
+    endQDrag();
+    if (!d || !d.dragging || !hover) return;   // simple clic → laisser passer
+    const qs = questionsOf();
+    const from = qs.findIndex((x) => String(x.id) === String(d.id));
+    const hi = qs.findIndex((x) => String(x.id) === String(hover.dataset.qid));
+    if (from < 0 || hi < 0) return;
+    /* Créneau d'insertion (ordre d'origine → position finale, comme pour
+       les tableaux de l'Enchaînement). */
+    let p = before ? hi : hi + 1;
+    const to = p <= from ? p : p - 1;
+    if (to === from || to < 0 || to >= qs.length) return;
+    const moved = qs.splice(from, 1)[0];
+    qs.splice(to, 0, moved);
+    App.state.persist();   // emit → re-rendu de la liste
+  }
+
+  function endQDrag() {
+    window.removeEventListener('pointermove', onQDragMove);
+    window.removeEventListener('pointerup', onQDragUp);
+    window.removeEventListener('pointercancel', endQDrag);
+    if (qDrag) {
+      if (qDrag.hover) qDrag.hover.classList.remove('qz-drop-before', 'qz-drop-after');
+      qDrag.row.classList.remove('qz-dragging');
+      if (qDrag.ghost) qDrag.ghost.remove();
+    }
+    qDrag = null;
+  }
+
   function onTeacherClick(e) {
     if (e.target.closest('#quizz-title-edit')) { editTitle(); return; }
     if (e.target.closest('#quizz-add-question')) { addQuestion(); return; }
-    const moveBtn = e.target.closest('[data-qz-move]');
-    if (moveBtn) {
-      const qs = questionsOf();
-      const i = qs.findIndex((x) => String(x.id) === String(moveBtn.dataset.qid));
-      if (i < 0) return;
-      const j = moveBtn.dataset.qzMove === 'up' ? i - 1 : i + 1;
-      if (j < 0 || j >= qs.length) return;
-      const tmp = qs[i]; qs[i] = qs[j]; qs[j] = tmp;
-      App.state.persist();
-      return;
-    }
     const editBtn = e.target.closest('[data-qz-edit]');
     if (editBtn) { const q = questionById(editBtn.dataset.qzEdit); if (q) openQuestionEditor(q); return; }
     const delBtn = e.target.closest('[data-qz-del]');
@@ -298,6 +400,8 @@
     App.modal.open({
       title: 'Composer la question',
       html: '<form id="quizz-qform" novalidate onsubmit="return false">' +
+        '<div class="quizz-qedit-grid">' +
+        '<div class="quizz-qedit-form">' +
         /* Contenu : l'éditeur générique des modules (texte enrichi avec
            images, sons, vidéos, pages web — ou l'éditeur du type existant). */
         (App.teacher && typeof App.teacher.valueFieldsetHtml === 'function'
@@ -323,10 +427,55 @@
         '<div class="form-actions">' +
         '<button type="button" class="btn" data-close>Annuler</button>' +
         '<button type="button" class="btn primary" id="quizz-qsave">Enregistrer</button>' +
-        '</div></form>'
+        '</div>' +
+        '</div>' +
+        '<aside class="quizz-qedit-preview" aria-label="Aperçu de la question">' +
+        '<h4 class="quizz-qedit-preview-title">Aperçu — vu par l\'élève</h4>' +
+        '<div id="qz-preview"></div>' +
+        '</aside>' +
+        '</div>' +
+        '</form>'
     });
     const form = document.getElementById('quizz-qform');
     if (form && App.teacher && typeof App.teacher.valueBind === 'function') App.teacher.valueBind(form);
+    /* APERÇU EN DIRECT (panneau de droite) : le contenu collecté dans
+       l'éditeur est rendu tel que l'élève le verra (image affichée,
+       lecteur son/vidéo, page web…). Rafraîchi à l'ouverture, pendant la
+       saisie (input/change/clic) et via un observateur de mutations (les
+       insertions de l'éditeur enrichi ne déclenchent pas toujours
+       d'événement input). Les mutations QUE DE l'aperçu sont ignorées
+       (sinon la boucle aperçu → mutation → aperçu ne s'arrêterait plus). */
+    const renderQzPreview = () => {
+      const pv = document.getElementById('qz-preview');
+      if (!pv) return;
+      let data = q.data;
+      try {
+        if (App.teacher && typeof App.teacher.valueCollect === 'function') {
+          const built = App.schema.buildPayload(kind, App.teacher.valueCollect(kind, idKey));
+          if (built) data = built;
+        }
+      } catch (err) {}
+      try { pv.innerHTML = promptHtml({ kind, data: data || {} }, 'teacher'); } catch (err) {}
+    };
+    let qzPrevTimer = null;
+    const scheduleQzPreview = () => {
+      if (qzPrevTimer) clearTimeout(qzPrevTimer);
+      qzPrevTimer = setTimeout(() => { qzPrevTimer = null; renderQzPreview(); }, 150);
+    };
+    if (form) {
+      ['input', 'change', 'click'].forEach((ev) => form.addEventListener(ev, scheduleQzPreview));
+      const pv0 = document.getElementById('qz-preview');
+      if (pv0 && typeof MutationObserver === 'function') {
+        new MutationObserver((muts) => {
+          for (const m of muts) {
+            const tgt = m.target;
+            if (tgt === pv0 || (pv0.contains && pv0.contains(tgt))) continue;
+            scheduleQzPreview(); return;
+          }
+        }).observe(form, { subtree: true, childList: true, characterData: true });
+      }
+      renderQzPreview();
+    }
     const syncBlocks = () => {
       const mode = (document.querySelector('input[name="quizz-qmode"]:checked') || {}).value || 'qcm';
       const b1 = document.getElementById('quizz-qcm-block');

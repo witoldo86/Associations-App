@@ -3,7 +3,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.state = 130;
+  window.App.__v.state = 131;
   const App = window.App;
 
   App.state = {
@@ -569,35 +569,20 @@
       this._touch();
       this.persist();
     },
-    /* Déplacer un tableau : l'échange de deux tableaux voisins préserve les
-       transitions (chaque étape suit toujours SON tableau) — on permute
-       simplement les deux frontières extérieures. */
+    /* Déplacer un tableau (voisin, via moveTableTo). Les transitions ne
+       sont PAS attachées aux tableaux : elles restent à leur CRÉNEAU
+       (entre deux positions voisines de la séquence) et ne bougent pas
+       quand un tableau passe devant elles. */
     moveTable(i, dir) {
-      this._ensureTables();
-      this._syncCurrent();
-      const n = this.data.tables.length;
       const a = Math.floor(Number(i)) || 0;
-      const b = a + (Number(dir) < 0 ? -1 : 1);
-      if (a < 0 || a >= n || b < 0 || b >= n || Math.abs(b - a) !== 1) return;
-      const tr = this.data.transitions;
-      const lo = Math.min(a, b), hi = lo + 1;
-      if (tr[lo] && tr[hi]) { const tmp = tr[lo]; tr[lo] = tr[hi]; tr[hi] = tmp; }
-      const ts = this.data.tables;
-      const tmpT = ts[a]; ts[a] = ts[b]; ts[b] = tmpT;
-      /* Le tableau courant suit son déplacement (sinon le miroir
-         _syncCurrent écraserait le mauvais élément). */
-      if (this.data.tableIndex === a) this.data.tableIndex = b;
-      else if (this.data.tableIndex === b) this.data.tableIndex = a;
-      this._touch();
-      this.persist();
+      this.moveTableTo(a, a + (Number(dir) < 0 ? -1 : 1));
     },
     /* Réordonner librement : le tableau d'indice `from` est déplacé à la
        position FINALE `to` (après retrait de sa position d'origine).
-       Même sémantique que l'échange de voisins (moveTable) étendue à une
-       distance quelconque : chaque tableau emporte la transition qui le
-       SUIT (les écrans entre lui et le tableau suivant), et le tableau
-       courant suit son déplacement (sinon le miroir _syncCurrent
-       écraserait le mauvais élément). */
+       Les transitions restent attachées à leur CRÉNEAU (le créneau k vit
+       entre la k+1ᵉ et la k+2ᵉ position de la séquence) : elles ne suivent
+       pas le tableau déplacé. Le tableau courant suit son déplacement
+       (sinon le miroir _syncCurrent écraserait le mauvais élément). */
     moveTableTo(from, to) {
       this._ensureTables();
       this._syncCurrent();
@@ -606,20 +591,30 @@
       const t = Math.floor(Number(to));
       if (!(f >= 0) || f >= n || !(t >= 0) || t >= n || f === t) return;
       const d = this.data;
-      /* Paires (tableau, transition qui le suit) — le dernier tableau n'en
-         a pas (null). Réordonner les paires reconstruit tables ET
-         transitions dans le bon ordre. */
-      const items = d.tables.map((tbl, k) =>
-        ({ t: tbl, tr: k < n - 1 ? (d.transitions[k] || []) : null }));
-      const moved = items.splice(f, 1)[0];
-      items.splice(t, 0, moved);
-      d.tables = items.map((x) => x.t);
-      d.transitions = items.slice(0, n - 1).map((x) => x.tr || []);
+      const moved = d.tables.splice(f, 1)[0];
+      d.tables.splice(t, 0, moved);
+      /* Transitions : inchangées (attachées aux créneaux, pas aux
+         tableaux) — la longueur (n - 1) reste la même. */
       /* Le tableau courant suit son déplacement ; les autres indices
          glissent d'un cran quand ils sont traversés. */
       if (d.tableIndex === f) d.tableIndex = t;
       else if (f < t && d.tableIndex > f && d.tableIndex <= t) d.tableIndex -= 1;
       else if (t < f && d.tableIndex >= t && d.tableIndex < f) d.tableIndex += 1;
+      this._touch();
+      this.persist();
+    },
+    /* Échanger deux transitions : la transition du créneau b1 prend la
+       place de celle du créneau b2 et réciproquement (glisser-déposer
+       d'une pastille de transition vers un autre créneau). */
+    swapTransitions(b1, b2) {
+      this._ensureTables();
+      this._syncCurrent();
+      const m = this.data.transitions.length;
+      const a = Math.floor(Number(b1));
+      const b = Math.floor(Number(b2));
+      if (!(a >= 0) || a >= m || !(b >= 0) || b >= m || a === b) return;
+      const tr = this.data.transitions;
+      const tmp = tr[a]; tr[a] = tr[b]; tr[b] = tmp;
       this._touch();
       this.persist();
     },

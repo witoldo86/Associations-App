@@ -1944,10 +1944,17 @@ body.student-mode #s-pools-zone .pool-col.is-expanded .item-image img{
 .mq-tb-pill.mq-tb-add{ border-style:dashed; color:#2563eb; }
 .mq-tb-pill.mq-tb-del:hover{ background:#fee2e2; border-color:#fca5a5; color:#b91c1c; }
 .mq-tb-chain{
-  border:none; background:transparent; cursor:pointer; font-size:1rem;
-  padding:.15rem .35rem; border-radius:8px; opacity:.75;
+  /* Pastille de TRANSITION : violette et de forme différente (rectangle
+     arrondi, pas une pilule) pour la distinguer des pastilles de tableaux.
+     Saisissable : la déposer sur une autre pastille ⛓ échange les deux
+     transitions. */
+  border:1px solid #7c3aed; background:#7c3aed; color:#fff; cursor:grab;
+  font-size:.9rem; line-height:1; padding:.22rem .5rem; border-radius:8px;
+  opacity:1; touch-action:none;
 }
-.mq-tb-chain:hover{ opacity:1; background:#eef2f7; }
+.mq-tb-chain:hover{ opacity:1; background:#6d28d9; }
+.mq-tb-chain.tr-dragging{ opacity:.45; }
+.mq-tb-chain.tr-drop-hover{ box-shadow:0 0 0 2px #f59e0b; }
 /* Prof — liste des étapes d'une transition. */
 .tr-step{
   display:flex; align-items:center; gap:.5rem; padding:.4rem .55rem;
@@ -2468,6 +2475,43 @@ body.student-mode #s-pools-zone .pool-col.is-expanded .item-image img{
 .quizz-qcard-head{ display:flex; align-items:center; gap:.5rem; flex-wrap:nowrap; overflow-x:auto; }
 .quizz-qsummary{ flex:1 1 auto; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:#334155; }
 .quizz-mode-badge{ flex:0 0 auto; }
+/* Liste condensée des questions (façon lignes d'éléments associés) :
+   poignée de glisser + miniature + résumé + badges + outils. */
+.quizz-qrow{
+  display:flex; align-items:center; gap:.6rem; padding:.4rem .5rem;
+  border:1px solid #e2e8f0; border-radius:10px; background:#fff;
+}
+.quizz-qrow:hover{ background:#f8fafc; }
+.quizz-qrow.qz-dragging{ opacity:.45; }
+.quizz-qrow.qz-drop-before{ box-shadow:inset 0 3px 0 0 #f59e0b; }
+.quizz-qrow.qz-drop-after{ box-shadow:inset 0 -3px 0 0 #f59e0b; }
+.quizz-qdrag{
+  cursor:grab; color:#64748b; font-size:1.05rem; line-height:1;
+  padding:.1rem .25rem; border-radius:6px; touch-action:none; user-select:none;
+}
+.quizz-qdrag:hover{ background:#eef2f7; color:#334155; }
+.quizz-thumb{
+  width:44px; height:44px; object-fit:cover; border-radius:8px;
+  border:1px solid #e2e8f0; background:#f8fafc; flex:0 0 auto;
+}
+.quizz-thumb-icon{ display:flex; align-items:center; justify-content:center; font-size:1.25rem; }
+.quizz-qrow-main{ flex:1 1 auto; min-width:0; display:flex; align-items:center; gap:.5rem; overflow:hidden; }
+.quizz-qrow-title{ min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:#334155; }
+/* Modale de composition : éditeur à gauche, aperçu (vu par l'élève) à droite. */
+.quizz-qedit-grid{
+  display:grid; grid-template-columns:minmax(0,1.15fr) minmax(230px,.85fr);
+  gap:1rem; align-items:start;
+}
+.quizz-qedit-preview{
+  border:1px solid #e2e8f0; border-radius:10px; background:#f8fafc;
+  padding:.5rem .7rem; max-height:60vh; overflow:auto; position:sticky; top:0;
+}
+.quizz-qedit-preview-title{ margin:0 0 .4rem; font-size:.8rem; color:#64748b; text-transform:uppercase; letter-spacing:.04em; }
+#qz-preview .q-rich img{ max-width:100%; height:auto; }
+@media (max-width:800px){
+  .quizz-qedit-grid{ grid-template-columns:1fr; }
+  .quizz-qedit-preview{ position:static; }
+}
 .quizz-qtools{ display:flex; gap:.25rem; flex:0 0 auto; }
 .quizz-qcard-body{ margin-top:.5rem; border-top:1px dashed #e2e8f0; padding-top:.5rem; max-height:220px; overflow:auto; }
 .quizz-prop-row{ display:flex; align-items:center; gap:.5rem; margin-bottom:.35rem; }
