@@ -6,7 +6,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.maquette = 128;
+  window.App.__v.maquette = 129;
   const App = (window.App = window.App || {});
   const M = (App.maquette = {});
   const T = App.theme;
@@ -205,9 +205,17 @@
       ? `<span class="hint mq-scorebar-note">Vaut pour CE tableau de tri — le barème du classement est fixe : 1 point par élément bien classé.</span>`
       : `<span class="hint mq-scorebar-note">Vaut pour tout l'exercice — sauf récompense
           particulière choisie dans l'onglet « Questions » d'un module.</span>`;
+    /* Tiroir : la barre Score se replie/déplie (état gardé d'un
+       re-rendu à l'autre, toutes activités confondues). */
     return `
       <div class="mq-stylebar mq-scorebar" id="mq-scorebar">
-        <span class="mq-stylebar-title">Score &amp; récompenses</span>
+        <div class="mq-scorebar-head">
+          <span class="mq-stylebar-title">Score &amp; récompenses</span>
+          <button type="button" class="btn small" id="mq-scorebar-toggle"
+                  aria-expanded="${scorebarOpen ? 'true' : 'false'}"
+                  title="Ouvrir ou fermer la barre Score">${scorebarOpen ? '▾ Replier' : '▸ Déplier'}</button>
+        </div>
+        <div class="mq-scorebar-body"${scorebarOpen ? '' : ' hidden'}>
         ${modeField}
         ${questionsField}
         <div class="field"><label for="mq-rewards">Récompenses</label>
@@ -248,12 +256,23 @@
         <select id="mq-rewards-end-fx" class="compact" title="Type d'événement visuel à l'écran de fin">${rewardsPackOptions(l.rewardsEndFx || 'fireworks')}</select>
       </div>
       ${note}
+      </div>
       </div>`;
   }
+
+  let scorebarOpen = true;
 
   function bindScoreBar(rootEl) {
     const bar = (rootEl || root).querySelector('#mq-scorebar');
     if (!bar) return;
+    const toggleBtn = bar.querySelector('#mq-scorebar-toggle');
+    if (toggleBtn) toggleBtn.addEventListener('click', () => {
+      scorebarOpen = !scorebarOpen;
+      const body = bar.querySelector('.mq-scorebar-body');
+      if (body) body.hidden = !scorebarOpen;
+      toggleBtn.textContent = scorebarOpen ? '▾ Replier' : '▸ Déplier';
+      toggleBtn.setAttribute('aria-expanded', scorebarOpen ? 'true' : 'false');
+    });
     const write = (fn) => {
       const c2 = JSON.parse(JSON.stringify(App.state.config()));
       c2.scoring = Object.assign({}, c2.scoring || {});

@@ -25,7 +25,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.quizz = 128;
+  window.App.__v.quizz = 129;
   const App = window.App;
   const esc = App.utils.escapeHtml;
 
@@ -106,14 +106,6 @@
     return teacherRoot;
   };
 
-  const QKINDS = [
-    ['richtext', 'Texte enrichi'],
-    ['image', 'Image'],
-    ['audio', 'Son'],
-    ['video', 'Vidéo'],
-    ['url', 'Page web']
-  ];
-
   function traitOptions(cur) {
     return [['', 'Pointillés (défaut)'], ['dashed', 'Pointillés'],
             ['solid', 'Plein (trait continu)'], ['double', 'Double']]
@@ -160,25 +152,18 @@
       '<h2>Quizz</h2>' +
       '<div class="inline tri-head-tools">' +
       '<button type="button" class="btn" id="quizz-title-edit">✎ Titre &amp; consigne</button>' +
-      '<button type="button" class="btn primary" id="quizz-add-question">＋ Question</button>' +
       '</div>' +
-      '<p class="hint">Chaque question montre un contenu (texte enrichi, image, son, vidéo ou page web) ' +
-      'et propose une réponse : <strong>QCM</strong> (une ou plusieurs bonnes réponses, au choix du prof) ' +
-      'ou <strong>saisie libre</strong> (avec mots attendus facultatifs pour la correction automatique). ' +
-      'Tout est enregistré automatiquement.</p>' +
+      '<p class="hint">Cliquez sur <strong>＋ Question</strong> (sous la barre Score) : une SEULE fenêtre permet de ' +
+      'composer la question — texte enrichi avec images, sons, vidéos et pages web — et de régler la réponse : ' +
+      '<strong>QCM</strong> (une ou plusieurs bonnes réponses) ou <strong>saisie libre</strong> ' +
+      '(mots attendus facultatifs), ainsi que les points. Tout est enregistré automatiquement.</p>' +
       '<p class="hint tri-type-hint">💡 Ce tableau possède SON PROPRE tableau de bord : la barre '
       + '<strong>Score & récompenses</strong> ci-dessous ne concerne QUE ce quizz — chaque tableau '
       + 'de la séquence a ses réglages. Barème : le nombre de points de chaque question se règle '
       + 'dans la question (bouton ✎).</p>' +
       '<div id="quizz-scorebar" aria-label="Score et récompenses de ce quizz"></div>' +
-      '<div class="tri-dispo" role="group" aria-label="Disposition des zones du quizz">' +
-      '<span class="tri-dispo-label">Disposition :</span>' +
-      '<span class="tri-dispo-label">Question</span>' +
-      [['top', 'Au-dessus'], ['bottom', 'En dessous'], ['left', 'À gauche'], ['right', 'À droite']]
-        .map((d) =>
-          '<button type="button" class="tri-dispo-btn' + ((L.quizSide || 'top') === d[0] ? ' is-current' : '') +
-          '" data-quizz-layout="' + d[0] + '"' + ((L.quizSide || 'top') === d[0] ? ' aria-pressed="true"' : ' aria-pressed="false"') +
-          '>' + d[1] + '</button>').join('') +
+      '<div class="inline tri-head-tools quizz-add-row">' +
+      '<button type="button" class="btn primary" id="quizz-add-question">＋ Question</button>' +
       '</div>' +
       '<div class="tri-dispo tri-stylebar" role="group" aria-label="Allure des zones question et réponse">' +
       '<span class="tri-dispo-label">Apparence :</span>' +
@@ -233,13 +218,7 @@
 
   function onTeacherClick(e) {
     if (e.target.closest('#quizz-title-edit')) { editTitle(); return; }
-    if (e.target.closest('#quizz-add-question')) { chooseKind(); return; }
-    const layBtn = e.target.closest('[data-quizz-layout]');
-    if (layBtn) {
-      layout().quizSide = layBtn.dataset.quizzLayout;
-      App.state.persist();
-      return;
-    }
+    if (e.target.closest('#quizz-add-question')) { addQuestion(); return; }
     const moveBtn = e.target.closest('[data-qz-move]');
     if (moveBtn) {
       const qs = questionsOf();
@@ -252,7 +231,7 @@
       return;
     }
     const editBtn = e.target.closest('[data-qz-edit]');
-    if (editBtn) { const q = questionById(editBtn.dataset.qzEdit); if (q) editQuestion(q); return; }
+    if (editBtn) { const q = questionById(editBtn.dataset.qzEdit); if (q) openQuestionEditor(q); return; }
     const delBtn = e.target.closest('[data-qz-del]');
     if (delBtn) {
       const q = questionById(delBtn.dataset.qzDel);
@@ -276,30 +255,18 @@
     App.state.persist();
   }
 
-  function chooseKind() {
-    App.modal.open({
-      title: 'Nouvelle question — contenu de la zone question',
-      html: '<div class="tri-kind-menu">' +
-        QKINDS.map((kv) =>
-          '<button type="button" class="btn tri-kind-btn" data-quizz-kind="' + kv[0] + '">' +
-          esc(kv[1]) + '</button>').join('') +
-        '</div>' +
-        '<p class="hint">Après le contenu, vous choisirez le type de réponse ' +
-        '(QCM ou saisie libre) et, pour un QCM, les propositions et la ou les bonnes réponses.</p>'
-    });
-    App.modal.root.querySelectorAll('[data-quizz-kind]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        App.modal.close();
-        addQuestion(btn.getAttribute('data-quizz-kind'));
-      });
-    });
-  }
-
+  /* =========================================================
+     ÉDITEUR DE QUESTION — UNE SEULE MODALE
+     Contenu (texte enrichi, image, son, vidéo, page web — l'éditeur
+     générique des modules) + type de réponse (QCM / saisie libre) +
+     propositions + points, le tout dans la même fenêtre.
+     ========================================================= */
   function addQuestion(kind) {
+    const k = kind || 'richtext';
     const q = {
       id: App.utils.uid('qz'),
-      kind: kind,
-      data: App.schema.Types[kind].createEmpty(),
+      kind: k,
+      data: App.schema.Types[k].createEmpty(),
       mode: 'qcm',
       props: [
         { id: App.utils.uid('p'), text: '', correct: true },
@@ -310,29 +277,13 @@
     };
     questionsOf().push(q);
     App.state.persist();
-    /* Un contenu est nécessaire : on ouvre aussitôt l'éditeur de contenu,
-       puis l'éditeur de la question (réponses). */
-    editContent(q, () => editQuestion(q));
+    openQuestionEditor(q);
   }
 
-  function editContent(q, after) {
-    if (App.teacher && typeof App.teacher.openValueEditor === 'function') {
-      App.teacher.openValueEditor(q.kind, q.data, 'Contenu de la question', (value) => {
-        q.data = value;
-        App.state.persist();
-        if (typeof after === 'function') after();
-      });
-      return;
-    }
-    if (typeof after === 'function') after();
-  }
-
-  /* Éditeur d'une question : type de réponse (QCM / saisie libre),
-     propositions (une ou PLUSIEURS bonnes réponses possibles), mots
-     attendus pour la saisie libre. Le contenu se modifie par le bouton
-     dédié (éditeur générique des modules) — les réglages de réponse sont
-     enregistrés avant le saut vers l'éditeur de contenu. */
-  function editQuestion(q) {
+  function openQuestionEditor(q) {
+    const kind = q.kind || 'richtext';
+    const ty = App.schema.Types[kind];
+    const idKey = 'qze_' + String(q.id).replace(/[^a-zA-Z0-9_-]/g, '');
     const propsRows = () => (q.props || []).map((p) =>
       '<div class="quizz-prop-row" data-pid="' + esc(p.id) + '">' +
       '<input type="checkbox" data-prop-ok="' + esc(p.id) + '"' + (p.correct ? ' checked' : '') +
@@ -345,12 +296,13 @@
       ((q.mode || 'qcm') === mode ? ' checked' : '') + '> <strong>' + label + '</strong>' +
       '<span class="hint"> ' + hint + '</span></label>';
     App.modal.open({
-      title: 'Question — type de réponse',
+      title: 'Composer la question',
       html: '<form id="quizz-qform" novalidate onsubmit="return false">' +
-        '<div class="field">' +
-        '<button type="button" class="btn" id="quizz-edit-content">✎ Contenu de la question (' +
-        esc((App.schema.Types[q.kind] || {}).label || q.kind) + ')</button>' +
-        '</div>' +
+        /* Contenu : l'éditeur générique des modules (texte enrichi avec
+           images, sons, vidéos, pages web — ou l'éditeur du type existant). */
+        (App.teacher && typeof App.teacher.valueFieldsetHtml === 'function'
+          ? App.teacher.valueFieldsetHtml(kind, q.data, idKey, 'Contenu de la question')
+          : '<p class="hint">(éditeur de contenu indisponible)</p>') +
         '<fieldset class="module-fieldset"><legend>Type de réponse</legend>' +
         modeRadio('qcm', 'QCM', 'l\'élève choisit parmi des propositions.') +
         modeRadio('free', 'Saisie libre', 'l\'élève écrit sa réponse.') +
@@ -373,6 +325,8 @@
         '<button type="button" class="btn primary" id="quizz-qsave">Enregistrer</button>' +
         '</div></form>'
     });
+    const form = document.getElementById('quizz-qform');
+    if (form && App.teacher && typeof App.teacher.valueBind === 'function') App.teacher.valueBind(form);
     const syncBlocks = () => {
       const mode = (document.querySelector('input[name="quizz-qmode"]:checked') || {}).value || 'qcm';
       const b1 = document.getElementById('quizz-qcm-block');
@@ -403,13 +357,6 @@
         q.freeWords = fw ? String(fw.value).trim() : '';
       }
     };
-    const contentBtn = document.getElementById('quizz-edit-content');
-    if (contentBtn) contentBtn.addEventListener('click', () => {
-      collectAnswerSettings();
-      App.state.persist();
-      App.modal.close();
-      editContent(q, () => editQuestion(q));
-    });
     const addProp = document.getElementById('quizz-add-prop');
     if (addProp) addProp.addEventListener('click', () => {
       const pid = App.utils.uid('p');
@@ -430,6 +377,16 @@
     const saveBtn = document.getElementById('quizz-qsave');
     if (saveBtn) saveBtn.addEventListener('click', () => {
       collectAnswerSettings();
+      /* Contenu : collecté depuis l'éditeur enrichi de la même modale. */
+      if (App.teacher && typeof App.teacher.valueCollect === 'function') {
+        const built = App.schema.buildPayload(kind, App.teacher.valueCollect(kind, idKey));
+        if (!ty || !ty.validate(built)) {
+          App.state.persist();
+          window.alert('Composez d\'abord le contenu de la question (texte, image, son, vidéo ou page web).');
+          return;
+        }
+        q.data = built;
+      }
       /* Un QCM doit avoir au moins une proposition ET au moins une bonne réponse. */
       if (q.mode === 'qcm') {
         if (!q.props.length) { window.alert('Ajoutez au moins une proposition.'); return; }
@@ -533,14 +490,27 @@
     return '<span class="q-mark">✓ Réponse enregistrée</span>';
   }
 
+  /* =========================================================
+     CÔTÉ ÉLÈVE — SÉRIE DE QUESTIONS DANS UNE MODALE
+     La page affiche une carte de départ ; les questions se succèdent
+     UNE PAR UNE dans une fenêtre (barre de progression, navigation
+     Précédent / Suivant, Terminer quand tout est répondu).
+     ========================================================= */
+  let quizOpen = false;
+  let quizIdx = 0;
+
+  function answeredCount() {
+    return questionsOf().filter((qq) => responses[String(qq.id)] && responses[String(qq.id)].validated).length;
+  }
+
   function renderStudent() {
     if (!studentRoot || App.state.docType() !== 'quizz') return;
     const q = qdata();
-    const L = layout();
     const qs = questionsOf();
     const nT = App.state.tableCount ? App.state.tableCount() : 1;
     const idx = App.state.tableIndex ? App.state.tableIndex() : 0;
     const finished = allAnswered();
+    const answered = answeredCount();
 
     studentRoot.innerHTML =
       '<div class="student quizz-student-inner">' +
@@ -557,19 +527,142 @@
       '<button type="button" class="btn" id="quizz-save"' + (finished ? '' : ' disabled') + '>Enregistrer mes réponses</button>' +
       '<button type="button" class="btn" id="quizz-reset">Recommencer</button>' +
       '</div></div>' +
-      '<div class="quizz-flow quizz-layout-' + (L.quizSide || 'top') + '">' +
-      (qs.map((qq) => {
-        const st = zoneStyleFor(qq);
-        return '<div class="quizz-qcard quizz-qstudent" data-qid="' + esc(qq.id) + '">' +
-          '<div class="q-zone"' + (st.q ? ' style="' + st.q + '"' : '') + '>' + promptHtml(qq, 'student') +
-          '<button type="button" class="btn small q-open" data-q-open="' + esc(qq.id) + '" title="Voir en grand">👁</button></div>' +
-          '<div class="a-wrap"' + (st.a ? ' style="' + st.a + '"' : '') + '>' + answerHtml(qq) + '</div>' +
-          '</div>';
-      }).join('') ||
-        '<p class="empty-state">Aucune question pour le moment. Passez dans l\'espace prof pour préparer le quizz.</p>') +
+      '<div class="quizz-flow quizz-start-wrap">' +
+      (qs.length ?
+        '<div class="quizz-start-card">' +
+        '<div class="quizz-start-count">' +
+        (finished ? '✓ Quizz terminé — ' + answered + ' / ' + qs.length + ' question' + (qs.length > 1 ? 's' : '') + ' répondue' + (answered > 1 ? 's' : '')
+          : answered + ' / ' + qs.length + ' question' + (qs.length > 1 ? 's' : '') + ' répondue' + (answered > 1 ? 's' : '')) +
+        '</div>' +
+        '<button type="button" class="btn primary" id="quizz-start">' +
+        (finished ? '👁 Revoir mes réponses' : (answered ? '▶ Reprendre le quizz' : '▶ Commencer le quizz')) + '</button>' +
+        (!finished ? '<p class="hint">Les questions défilent une par une dans cette fenêtre.</p>' : '') +
+        '</div>'
+        : '<p class="empty-state">Aucune question pour le moment. Passez dans l\'espace prof pour préparer le quizz.</p>') +
       '</div>' +
       '</div>';
     bindStudentInput();
+  }
+
+  function openQuizModal() {
+    const qs = questionsOf();
+    if (!qs.length) return;
+    /* Reprendre là où l'élève s'était arrêté (première non répondue). */
+    const firstUn = qs.findIndex((qq) => !(responses[String(qq.id)] || {}).validated);
+    quizIdx = (!allAnswered() && firstUn >= 0) ? firstUn : 0;
+    if (quizIdx >= qs.length) quizIdx = 0;
+    quizOpen = true;
+    App.modal.open({
+      title: (qdata().title || 'Quizz'),
+      html: '<div class="quizz-modal">' +
+        '<div class="qz-progress"><span id="qz-prog-label"></span>' +
+        '<div class="qz-progress-bar"><div class="qz-progress-fill" id="qz-prog-fill"></div></div></div>' +
+        '<div id="qz-modal-body"></div>' +
+        '<div class="form-actions qz-modal-nav">' +
+        '<button type="button" class="btn" id="qz-prev">← Précédent</button>' +
+        '<span class="qz-dots" id="qz-dots"></span>' +
+        '<button type="button" class="btn" id="qz-next">Suivant →</button>' +
+        '<button type="button" class="btn primary" id="qz-finish">Terminer ✓</button>' +
+        '</div></div>',
+      onClose: () => {
+        quizOpen = false;
+        renderStudent();
+        /* Fin du quizz (dernière réponse validée dans la fenêtre, ou
+           fermeture directe) : compléter le tableau comme les autres. */
+        if (allAnswered() && App.student && App.student.tableCompleted) App.student.tableCompleted();
+      }
+    });
+    const root = App.modal.root;
+    const prev = root.querySelector('#qz-prev');
+    if (prev) prev.addEventListener('click', () => { if (quizIdx > 0) { quizIdx--; updateQuizModal(); } });
+    const next = root.querySelector('#qz-next');
+    if (next) next.addEventListener('click', () => {
+      if (quizIdx < questionsOf().length - 1) { quizIdx++; updateQuizModal(); }
+    });
+    const fin = root.querySelector('#qz-finish');
+    if (fin) fin.addEventListener('click', () => { App.modal.close(); });
+    const body = root.querySelector('#qz-modal-body');
+    if (body) {
+      body.addEventListener('click', onQuizModalClick);
+      body.addEventListener('input', onQuizModalInput);
+    }
+    updateQuizModal();
+  }
+
+  function onQuizModalClick(e) {
+    const openBtn = e.target.closest('[data-q-open]');
+    if (openBtn) {
+      /* Page web d'une question : la fenêtre de lecture remplace la
+         modale du quizz (quizOpen repasse à faux via onClose). */
+      quizOpen = false;
+      const q = questionById(openBtn.dataset.qOpen);
+      const ty = q && App.schema.Types[q.kind];
+      if (ty && typeof ty.open === 'function') ty.open(q.data);
+      return;
+    }
+    const propBtn = e.target.closest('.qcm-prop');
+    if (propBtn && !propBtn.disabled) {
+      const qid = propBtn.dataset.q;
+      const q = questionById(qid);
+      if (!q) return;
+      const r = (responses[qid] = responses[qid] || { props: [], text: '', validated: false, correct: null });
+      if (r.validated) return;
+      const pid = String(propBtn.dataset.prop);
+      const i = (r.props || []).indexOf(pid);
+      if (i >= 0) r.props.splice(i, 1); else (r.props = r.props || []).push(pid);
+      updateQuizModal();
+      return;
+    }
+    const valBtn = e.target.closest('.q-validate');
+    if (valBtn) validateQuestion(valBtn.dataset.validate);
+  }
+
+  function onQuizModalInput(e) {
+    const ta = e.target.closest('textarea[data-free]');
+    if (!ta) return;
+    const r = (responses[ta.dataset.free] = responses[ta.dataset.free] || { props: [], text: '', validated: false, correct: null });
+    if (r.validated) return;
+    r.text = ta.value;
+  }
+
+  function updateQuizModal() {
+    if (!quizOpen || !App.modal.root) return;
+    const qs = questionsOf();
+    if (!qs.length) { App.modal.close(); return; }
+    if (quizIdx >= qs.length) quizIdx = qs.length - 1;
+    if (quizIdx < 0) quizIdx = 0;
+    const root = App.modal.root;
+    const body = root.querySelector('#qz-modal-body');
+    if (!body) return;
+    const qq = qs[quizIdx];
+    const st = zoneStyleFor(qq);
+    body.innerHTML =
+      '<div class="quizz-qcard quizz-qstudent" data-qid="' + esc(qq.id) + '">' +
+      '<div class="q-zone"' + (st.q ? ' style="' + st.q + '"' : '') + '>' + promptHtml(qq, 'student') + '</div>' +
+      '<div class="a-wrap"' + (st.a ? ' style="' + st.a + '"' : '') + '>' + answerHtml(qq) + '</div>' +
+      '</div>';
+    const answered = answeredCount();
+    const lab = root.querySelector('#qz-prog-label');
+    if (lab) lab.textContent = 'Question ' + (quizIdx + 1) + ' / ' + qs.length +
+      ' — ' + answered + ' répondue' + (answered > 1 ? 's' : '');
+    const fill = root.querySelector('#qz-prog-fill');
+    if (fill) fill.style.width = Math.round(100 * answered / qs.length) + '%';
+    const dots = root.querySelector('#qz-dots');
+    if (dots) dots.innerHTML = qs.map((x, i) => {
+      const done = !!(responses[String(x.id)] || {}).validated;
+      return '<span class="qz-dot' + (i === quizIdx ? ' cur' : '') + (done ? ' done' : '') + '">' +
+        (done ? '✓' : (i + 1)) + '</span>';
+    }).join('');
+    const prev = root.querySelector('#qz-prev');
+    if (prev) prev.disabled = quizIdx <= 0;
+    const next = root.querySelector('#qz-next');
+    if (next) next.hidden = quizIdx >= qs.length - 1;
+    const fin = root.querySelector('#qz-finish');
+    if (fin) {
+      fin.hidden = quizIdx < qs.length - 1;
+      fin.disabled = !allAnswered();
+      fin.title = allAnswered() ? '' : 'Répondez d\'abord à toutes les questions';
+    }
   }
 
   /* Allure des zones : fond + contour (réglages généraux du quizz),
@@ -590,6 +683,7 @@
   }
 
   function onStudentClick(e) {
+    if (e.target.closest('#quizz-start')) { openQuizModal(); return; }
     if (e.target.closest('#quizz-reset')) { Q.reset(); return; }
     if (e.target.closest('#quizz-save')) { if (App.student && App.student.saveResults) App.student.saveResults(); return; }
     if (e.target.closest('#qz-nav-prev')) { if (App.student && App.student.goPrevTable) App.student.goPrevTable(); return; }
@@ -652,14 +746,18 @@
       r.correct = !!want && want === got;   // QCM exact : toutes les bonnes, rien d'autre
     }
     const gained = Q.currentResults().total - before;
-    const card = studentRoot.querySelector('.quizz-qstudent[data-qid="' + cssId(qid) + '"]');
+    const zone = (quizOpen && App.modal.root) ? App.modal.root : studentRoot;
+    const card = zone.querySelector('.quizz-qstudent[data-qid="' + cssId(qid) + '"]');
     if (gained > 0 && card && App.student && App.student.placementReward) {
       try { App.student.placementReward(card, gained); } catch (err) {}
     }
-    renderStudent();
+    if (quizOpen) updateQuizModal();
+    else renderStudent();
     if (allAnswered()) {
       navPulse = true;
-      if (App.student && App.student.tableCompleted) App.student.tableCompleted();
+      /* Modale ouverte : la fin du tableau est déclenchée à sa fermeture
+         (bouton « Terminer » ou croix), pas pendant la question. */
+      if (!quizOpen && App.student && App.student.tableCompleted) App.student.tableCompleted();
     }
   }
 
@@ -731,6 +829,8 @@
   Q.reset = function () {
     responses = {};
     navPulse = false;
+    quizOpen = false;
+    quizIdx = 0;
     /* Recommencer : le tableau sort du score cumulé jusqu'à ce qu'il soit
        à nouveau complété. */
     if (App.student && App.student.clearTableResult) {

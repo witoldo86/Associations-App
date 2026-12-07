@@ -3,7 +3,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.teacher = 128;
+  window.App.__v.teacher = 129;
   const App = window.App;
   const T = (App.teacher = {});
   const esc = App.utils.escapeHtml;
@@ -3123,6 +3123,17 @@ function applyRteLineHeight(editor, lineHeightVal) {
     });
   }
   T.openValueEditor = openValueEditor;
+
+  /* Helpers POUR COMPOSER une modale contenant l'éditeur de contenu
+     générique (utilisé par le quizz : contenu + réponse dans LA MÊME
+     fenêtre, au lieu de deux modales enchaînées). Mêmes champs que la
+     modale de module : texte enrichi, image, son, vidéo, page web. */
+  T.valueFieldsetHtml = function (kind, value, idKey, label) {
+    const m = { id: idKey, kind, label: label || ((App.schema.Types[kind] || {}).label || kind) };
+    return renderModuleFieldset(m, value, idKey);
+  };
+  T.valueCollect = function (kind, idKey) { return collectFields(kind, idKey); };
+  T.valueBind = function (formEl) { bindFieldEvents(formEl); };
 
   function onSubmitRow(e) {
     e.preventDefault();
