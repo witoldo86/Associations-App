@@ -37,7 +37,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.puzzle = 131;
+  window.App.__v.puzzle = 132;
   const App = window.App;
   const esc = App.utils.escapeHtml;
 
@@ -452,6 +452,10 @@
 
   function maybeIntro() {
     const s = getSession();
+    /* La modale de consignes (option prof) passe D'ABORD : si elle est
+       ouverte, on ne consomme PAS l'intro du modèle — student.js la
+       redemandera à la fermeture des consignes (chaînage). */
+    if (document.getElementById('s-intro-start')) return;
     if (s.introShown || s.started) return;
     s.introShown = true;
     const p = pdata();
@@ -469,6 +473,7 @@
     const b = document.getElementById('pz-intro-start');
     if (b) b.addEventListener('click', () => App.modal.close());
   }
+  P.showIntro = maybeIntro;   // chaînage : consignes → fenêtre du modèle
 
   P.init = function () {
     App.state.onChange(() => {
@@ -543,6 +548,7 @@
       '<h2>Puzzle</h2>' +
       '<div class="inline tri-head-tools">' +
       '<button type="button" class="btn" id="puzzle-title-edit">✎ Titre &amp; consigne</button>' +
+      '<button type="button" class="btn" id="puzzle-intro-edit" title="Modale de consignes affichée à l\'élève à son arrivée (option — passera AVANT la fenêtre du modèle)">💬 Consignes au démarrage</button>' +
       '<button type="button" class="btn primary" id="puzzle-img-btn">🖼 ' + (p.img ? 'Changer l\u2019image' : 'Charger l\u2019image') + '</button>' +
       '</div>' +
       (p.img ? '<p class="hint pz-img-hint"><img class="pz-thumb" src="' + esc(msrc(p.img)) + '" alt=""> Image chargée' +
@@ -644,6 +650,7 @@
 
   function onTeacherClick(e) {
     if (e.target.closest('#puzzle-title-edit')) { editTitle(); return; }
+    if (e.target.closest('#puzzle-intro-edit') && App.teacher.openIntroDialog) { App.teacher.openIntroDialog(); return; }
     if (e.target.closest('#puzzle-img-btn')) { editImage(); return; }
     const cutBtn = e.target.closest('[data-pz-cut]');
     if (cutBtn) {

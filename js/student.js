@@ -3,7 +3,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.student = 131;
+  window.App.__v.student = 132;
   const App = window.App;
   const S = (App.student = {});
   const esc = App.utils.escapeHtml;
@@ -127,6 +127,14 @@
     bind();
     S.reset();
     App.state.onChange(() => S.reset());
+    /* Retour en mode élève (bouton « Espace élève », ▶ Tester) : la
+       modale de consignes se représente si c'est une nouvelle arrivée
+       ou si le prof vient de modifier le contenu. */
+    if (typeof MutationObserver === 'function') {
+      new MutationObserver(() => {
+        if (document.body.classList.contains('student-mode')) maybeIntro();
+      }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+    }
     /* La vue élève peut être re-rendue pendant qu'elle est cachée (le prof
        modifie la maquette) : on retente le figage des vignettes dès que la
        vue redevient visible (bascule student-mode sur <body>). On relance
@@ -154,8 +162,9 @@
     $('#s-reset').addEventListener('click', () => {
       stepAnswers = {};                    // tout recommencer : transitions aussi
       stepGames = {};                      // scores des jeux : idem
+      introKey = null;                     // les consignes se représenteront
       if (App.state.tableIndex && App.state.tableIndex() > 0) App.state.switchTable(0);
-      else S.reset();
+      else { S.reset(); maybeIntro(true); }
     });
     $('#s-save').addEventListener('click', onSave);
     /* Navigation permanente entre tableaux (remplace les boutons de
@@ -350,7 +359,79 @@
     renderInfoSidebars();
     render();
     syncNavButtons();
+    /* Modale de consignes : à CHAQUE ARRIVÉE sur le tableau (chargement,
+       transition, navigation, ▶ Tester) — jamais pendant que l'élève
+       travaille sur le tableau. */
+    maybeIntroOnArrival();
   };
+
+  /* =========================================================
+     MODALE DE CONSIGNES AU DÉMARRAGE (option par tableau)
+     Le prof peut activer, pour CHAQUE activité de la séquence, une
+     modale qui présente les consignes (contenu enrichi : texte, images,
+     sons, vidéos, pages web) dès l'arrivée de l'élève ; l'activité ne
+     commence qu'après « C'est parti ! ». Elle réapparaît À CHAQUE
+     ARRIVÉE (chargement, transition ⛓, navigation, Recommencer).
+     Pour un puzzle, la fenêtre du modèle s'affiche À LA SUITE.
+     ========================================================= */
+  let introKey = null;         // dernier couple (tableau, contenu) affiché
+  let lastIntroTable = null;   // dernier tableau où l'arrivée a été traitée
+
+  const introOf = () => {
+    const c = cfg();
+    const it = c && c.intro;
+    if (!it || !it.on || !it.html) return null;
+    const h = String(it.html.html || '');
+    /* Non vide = du texte OU un média (image/son/vidéo/page). */
+    const hasContent = /<(img|audio|video|iframe)[\s>]/i.test(h) ||
+      (App.utils.stripHtml ? String(App.utils.stripHtml(h)).trim().length > 0
+                          : h.replace(/<[^>]*>/g, '').trim().length > 0);
+    return hasContent ? it : null;
+  };
+
+  function showIntroModal() {
+    const c = cfg();
+    const data = (c.intro && c.intro.html) || {};
+    const actTitle = App.state.activeTitle ? App.state.activeTitle() : (c.title || '');
+    const tHtml = String(data.title || '').trim();
+    App.modal.open({
+      title: 'Consignes' + (actTitle ? ' — ' + actTitle : ''),
+      html:
+        (tHtml ? '<h3 class="s-intro-title">' +
+          (App.utils.resolveMediaInHtml ? App.utils.resolveMediaInHtml(tHtml) : tHtml) + '</h3>' : '') +
+        '<div class="s-intro-body">' +
+        (App.utils.resolveMediaInHtml ? App.utils.resolveMediaInHtml(String(data.html || '')) : String(data.html || '')) +
+        '</div>' +
+        '<div class="form-actions"><button type="button" class="btn primary" id="s-intro-start">C\'est parti !</button></div>',
+      onClose: () => {
+        /* Puzzle : la fenêtre du modèle s'affiche À LA SUITE des consignes. */
+        if (App.state.tableType && App.state.tableType(App.state.tableIndex()) === 'puzzle' &&
+            App.puzzle && App.puzzle.showIntro) {
+          setTimeout(() => { try { App.puzzle.showIntro(); } catch (err) {} }, 50);
+        }
+      }
+    });
+    const b = document.getElementById('s-intro-start');
+    if (b) b.addEventListener('click', () => App.modal.close());
+  }
+
+  function maybeIntro(force) {
+    if (!document.body.classList.contains('student-mode')) return;
+    if (App.state.isBlank && App.state.isBlank()) return;
+    const it = introOf();
+    if (!it) { introKey = null; return; }
+    const key = (App.state.tableIndex ? App.state.tableIndex() : 0) + '#' +
+      String((it.html && it.html.html) || '').length;
+    if (!force && key === introKey) return;
+    introKey = key;
+    showIntroModal();
+  }
+  S.maybeIntro = maybeIntro;   // « Recommencer » des ateliers la redemande
+
+  function maybeIntroOnArrival() {
+    const idx = App.state.tableIndex ? App.state.tableIndex() : 0;
+    if (idx !== lastIntroTable) { lastIntroTable = idx; maybeIntro(); }
+  }
 
   function buildBoard() {
     const mods = assocMods();

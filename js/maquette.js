@@ -6,7 +6,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.maquette = 131;
+  window.App.__v.maquette = 132;
   const App = (window.App = window.App || {});
   const M = (App.maquette = {});
   const T = App.theme;
@@ -685,6 +685,7 @@
       if (k === 'gridboard') App.teacher.openBoardGridDialog();
       else if (k === 'gridpools') App.teacher.openReserveGridDialog();
       else if (k === 'infopanel') App.teacher.openInfoPanelDialog(dlg.dataset.mqZone);
+      else if (k === 'intro') App.teacher.openIntroDialog();
       else App.teacher.openTextDialog(k);
       return;
     }
@@ -749,6 +750,9 @@
     '<button type="button" class="mq-edit" data-mq-dialog="' + kind + '" title="' + label + '">✎</button>';
   const SHUFFLE_BTN = '<button type="button" class="mq-edit" data-mq-shuffle ' +
     'title="Mélanger les lignes (ordre aléatoire)">🔀</button>';
+  /* Modale de consignes au démarrage (option PAR tableau, tous types). */
+  const INTRO_BTN = '<button type="button" class="mq-edit" data-mq-dialog="intro" ' +
+    'title="Consignes au démarrage : modale affichée à l\'élève à son arrivée sur l\'activité (option)">💬</button>';
   /* Deux boutons ⌗ distincts : celui du plateau règle la disposition du
      plateau, celui des réserves la présentation des réserves (bacs par
      ligne, disposition et couleur de chaque bac). Les panneaux d'info ont
@@ -1217,7 +1221,7 @@
           dispo +
         '</div>' +
         '<div class="mq-subtitle">' + esc(App.utils.stripHtml(draft.subtitle)) +
-          editBtn('subtitle', 'Modifier la consigne (texte enrichi, taille, police)') + '</div>' +
+          editBtn('subtitle', 'Modifier la consigne (texte enrichi, taille, police)') + INTRO_BTN + '</div>' +
         (asideMode === 'both'
           ? '<div class="mq-canvas">' + leftZone +
               '<div class="mq-center">' + centerRow() +

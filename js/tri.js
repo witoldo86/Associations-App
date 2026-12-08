@@ -18,7 +18,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.tri = 131;
+  window.App.__v.tri = 132;
   const App = window.App;
   const esc = App.utils.escapeHtml;
 
@@ -236,6 +236,7 @@
     /* Délégation : la vue est re-rendue à chaque changement de données. */
     root.addEventListener('click', (e) => {
       if (e.target.closest('#tri-title-edit')) { editTitle(); return; }
+      if (e.target.closest('#tri-intro-edit') && App.teacher.openIntroDialog) { App.teacher.openIntroDialog(); return; }
       if (e.target.closest('#tri-add-item')) { chooseKind(); return; }
       if (e.target.closest('#tri-add-bin')) { addBin(); return; }
       if (e.target.closest('#tri-import-images')) {
@@ -283,6 +284,7 @@
       '<h2>Exercice de tri</h2>' +
       '<div class="inline tri-head-tools">' +
       '<button type="button" class="btn" id="tri-title-edit">✎ Titre &amp; consigne</button>' +
+      '<button type="button" class="btn" id="tri-intro-edit" title="Modale de consignes affichée à l\'élève à son arrivée sur cet exercice (option)">💬 Consignes au démarrage</button>' +
       '<button type="button" class="btn primary" id="tri-add-item">＋ Ajouter un élément</button>' +
       '<button type="button" class="btn" id="tri-import-images">🖼 Importer des images (par lot)</button>' +
       '<button type="button" class="btn" id="tri-add-bin">＋ Ajouter un bac</button>' +

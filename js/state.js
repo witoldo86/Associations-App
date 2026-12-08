@@ -3,7 +3,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.state = 131;
+  window.App.__v.state = 132;
   const App = window.App;
 
   App.state = {
@@ -118,6 +118,22 @@
       // que s'il contient des balises ; sinon le texte brut garde ses sauts de ligne.
       if (typeof cfg.subtitle === 'string' && /<[a-z!/]/i.test(cfg.subtitle)) {
         cfg.subtitle = App.utils.sanitizeRich(cfg.subtitle);
+      }
+
+      // Modale de consignes au démarrage : option PAR tableau (config.intro
+      // = { on, html: { title, html } }) — contenu enrichi jamais cru sur
+      // parole. Disparaît si l'option est décochée et le contenu vide.
+      if (cfg.intro && typeof cfg.intro === 'object') {
+        const it = cfg.intro;
+        const h = (it.html && typeof it.html === 'object') ? it.html : {};
+        it.on = !!it.on;
+        it.html = {
+          title: typeof h.title === 'string' ? App.utils.sanitizeRich(h.title) : '',
+          html: typeof h.html === 'string' ? App.utils.sanitizeRich(h.html) : ''
+        };
+        if (!it.on && !it.html.title && !it.html.html) delete cfg.intro;
+      } else if (cfg.intro !== undefined) {
+        delete cfg.intro;
       }
 
       // Questions des fenêtres de visualisation : HTML importé jamais cru sur parole.

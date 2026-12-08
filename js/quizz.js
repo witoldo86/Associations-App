@@ -25,7 +25,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.quizz = 131;
+  window.App.__v.quizz = 132;
   const App = window.App;
   const esc = App.utils.escapeHtml;
 
@@ -175,6 +175,7 @@
       '<h2>Quizz</h2>' +
       '<div class="inline tri-head-tools">' +
       '<button type="button" class="btn" id="quizz-title-edit">✎ Titre &amp; consigne</button>' +
+      '<button type="button" class="btn" id="quizz-intro-edit" title="Modale de consignes affichée à l\'élève à son arrivée sur ce quizz (option)">💬 Consignes au démarrage</button>' +
       '</div>' +
       '<p class="hint">Cliquez sur <strong>＋ Question</strong> (sous la barre Score) : une SEULE fenêtre permet de ' +
       'composer la question — texte enrichi avec images, sons, vidéos et pages web — et de régler la réponse : ' +
@@ -331,6 +332,7 @@
 
   function onTeacherClick(e) {
     if (e.target.closest('#quizz-title-edit')) { editTitle(); return; }
+    if (e.target.closest('#quizz-intro-edit') && App.teacher.openIntroDialog) { App.teacher.openIntroDialog(); return; }
     if (e.target.closest('#quizz-add-question')) { addQuestion(); return; }
     const editBtn = e.target.closest('[data-qz-edit]');
     if (editBtn) { const q = questionById(editBtn.dataset.qzEdit); if (q) openQuestionEditor(q); return; }
@@ -988,5 +990,7 @@
     if (App.student && App.student.dismissEndScreen) App.student.dismissEndScreen();
     if (App.student && App.student.syncNavButtons) App.student.syncNavButtons();
     renderStudent();
+    /* Recommencer = nouvelle arrivée : les consignes se représentent. */
+    if (App.student && App.student.maybeIntro) App.student.maybeIntro(true);
   };
 })();

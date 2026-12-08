@@ -3,7 +3,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.teacher = 131;
+  window.App.__v.teacher = 132;
   const App = window.App;
   const T = (App.teacher = {});
   const esc = App.utils.escapeHtml;
@@ -972,6 +972,54 @@
   T.openTransitionDialog = openTransitionDialog;
 
   T.openTextDialog = openTextDialog;
+
+  /* =========================================================
+     MODALE DE CONSIGNES AU DÉMARRAGE (option PAR tableau)
+     Une case à cocher + un contenu enrichi (texte mis en forme, images,
+     sons, vidéos, pages web — l'éditeur générique des modules). Stocké
+     dans config.intro du tableau courant ; réapparaît à chaque arrivée
+     de l'élève sur le tableau (voir js/student.js).
+     ========================================================= */
+  const INTRO_KEY = '__intro__';
+  T.openIntroDialog = function () {
+    const St = App.state;
+    const c = St.config();
+    const intro = (c && c.intro && typeof c.intro === 'object')
+      ? c.intro : { on: false, html: { title: '', html: '' } };
+    App.modal.open({
+      title: 'Consignes au démarrage de cette activité',
+      html: '<div class="intro-dialog">' +
+        '<label class="quizz-mode-radio"><input type="checkbox" id="intro-on"' + (intro.on ? ' checked' : '') + '> ' +
+        '<strong>Afficher une modale de consignes au début de cette activité</strong>' +
+        '<span class="hint"> l\'élève doit cliquer sur « C\'est parti ! » pour commencer ; ' +
+        'la modale réapparaît à chaque arrivée sur ce tableau (transition, Recommencer…).</span></label>' +
+        (T.valueFieldsetHtml
+          ? T.valueFieldsetHtml('richtext', intro.html, INTRO_KEY, 'Contenu des consignes')
+          : '<p class="hint">(éditeur de contenu indisponible)</p>') +
+        '<p class="hint">Si le contenu est vide, rien ne s\'affiche même si l\'option est cochée.</p>' +
+        '<div class="form-actions"><button type="button" class="btn" data-close>Annuler</button>' +
+        '<button type="button" class="btn primary" id="intro-save">Enregistrer</button></div>' +
+        '</div>'
+    });
+    const box = document.querySelector('.intro-dialog');
+    if (box && T.valueBind) T.valueBind(box);
+    const save = document.getElementById('intro-save');
+    if (save) save.addEventListener('click', () => {
+      const onChk = document.getElementById('intro-on');
+      const on = !!(onChk && onChk.checked);
+      let built = null;
+      if (T.valueCollect) {
+        try { built = App.schema.buildPayload('richtext', T.valueCollect('richtext', INTRO_KEY)); } catch (err) {}
+      }
+      const c2 = St.config();
+      c2.intro = {
+        on: on,
+        html: built || (c2.intro && c2.intro.html) || { title: '', html: '' }
+      };
+      St.updateConfig(c2);   // _normalize + persist + emit → re-rendus
+      App.modal.close();
+    });
+  };
   T.openBoardGridDialog = openBoardGridDialog;
   T.openReserveGridDialog = openReserveGridDialog;
   T.openInfoPanelDialog = openInfoPanelDialog;
