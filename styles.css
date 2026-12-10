@@ -2367,6 +2367,9 @@ body.student-mode #s-pools-zone .pool-col.is-expanded .item-image img{
 /* Plus d'étiquette à bords arrondis : les barres Disposition et Apparence
    sont posées à plat (le conteneur arrondi parasitait la lecture) — seuls
    les boutons de choix gardent leur forme. */
+/* Barre d'outils du tri (＋ élément / 🖼 images par lot / +bac de tri)
+   posée juste au-dessus de l'espace de travail (mélange + bacs). */
+.tri-tools-bar{ margin:.35rem 0 .55rem; }
 .tri-dispo{ display:flex; flex-wrap:wrap; align-items:center; gap:.2rem;
   margin-top:.55rem; width:100%;
   background:transparent; border:none; border-radius:0; padding:.15rem 0; }

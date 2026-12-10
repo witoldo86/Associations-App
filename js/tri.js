@@ -18,7 +18,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.tri = 132;
+  window.App.__v.tri = 133;
   const App = window.App;
   const esc = App.utils.escapeHtml;
 
@@ -285,10 +285,6 @@
       '<div class="inline tri-head-tools">' +
       '<button type="button" class="btn" id="tri-title-edit">✎ Titre &amp; consigne</button>' +
       '<button type="button" class="btn" id="tri-intro-edit" title="Modale de consignes affichée à l\'élève à son arrivée sur cet exercice (option)">💬 Consignes au démarrage</button>' +
-      '<button type="button" class="btn primary" id="tri-add-item">＋ Ajouter un élément</button>' +
-      '<button type="button" class="btn" id="tri-import-images">🖼 Importer des images (par lot)</button>' +
-      '<button type="button" class="btn" id="tri-add-bin">＋ Ajouter un bac</button>' +
-      '<input type="file" id="tri-images-input" accept="image/*" multiple hidden>' +
       '</div>' +
       '<p class="hint">Créez ou importez des éléments : ils arrivent dans la <strong>zone de mélange</strong>. ' +
       'Pour définir la bonne réponse, faites glisser chaque élément dans son bac — il revient ' +
@@ -324,12 +320,21 @@
       '<span class="tri-style-hint" title="Réglage fin, bac par bac : fond et contour propres">🎨 = réglage par bac</span>' +
       '</div>' +
       '</section>' +
+      /* Outils de composition JUSTE AU-DESSUS de l'espace de travail
+         (zone de mélange + bacs) : les gestes les plus fréquents restent
+         à côté de l'endroit où les éléments arrivent. */
+      '<div class="inline tri-tools-bar" role="toolbar" aria-label="Outils de composition de l\'exercice de tri">' +
+      '<button type="button" class="btn primary" id="tri-add-item">＋ Ajouter un élément</button>' +
+      '<button type="button" class="btn" id="tri-import-images">🖼 Importer des images (par lot)</button>' +
+      '<button type="button" class="btn" id="tri-add-bin" title="Ajouter un bac de tri (les éléments y seront à classer)">+bac de tri</button>' +
+      '<input type="file" id="tri-images-input" accept="image/*" multiple hidden>' +
+      '</div>' +
       '<div class="tri-workspace tri-layout-' + layout + '">' +
       zoneHtml('tri-mix-teacher', 'data-tri-drop="mix"', 'Zone de mélange', mixHtml,
         'Aucun élément en mélange : créez ou importez des éléments, ou faites-les revenir ici.',
         mixStyleCss()) +
       '<div class="tri-bins" id="tri-bins-teacher">' + binsHtml +
-      (binsOf().length ? '' : '<p class="hint tri-empty-hint">Aucun bac : cliquez sur « ＋ Ajouter un bac ».</p>') +
+      (binsOf().length ? '' : '<p class="hint tri-empty-hint">Aucun bac : cliquez sur « +bac de tri ».</p>') +
       '</div>' +
       '</div>' +
       '</div>';
