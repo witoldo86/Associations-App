@@ -25,7 +25,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.quizz = 133;
+  window.App.__v.quizz = 134;
   const App = window.App;
   const esc = App.utils.escapeHtml;
 
@@ -173,6 +173,7 @@
       '<div class="teacher quizz-teacher-inner">' +
       '<section class="panel">' +
       '<h2>Quizz</h2>' +
+      '<div id="quizz-genstyle"></div>' +
       '<div class="inline tri-head-tools">' +
       '<button type="button" class="btn" id="quizz-title-edit">✎ Titre &amp; consigne</button>' +
       '<button type="button" class="btn" id="quizz-intro-edit" title="Modale de consignes affichée à l\'élève à son arrivée sur ce quizz (option)">💬 Consignes au démarrage</button>' +
@@ -181,10 +182,6 @@
       'composer la question — texte enrichi avec images, sons, vidéos et pages web — et de régler la réponse : ' +
       '<strong>QCM</strong> (une ou plusieurs bonnes réponses) ou <strong>saisie libre</strong> ' +
       '(mots attendus facultatifs), ainsi que les points. Tout est enregistré automatiquement.</p>' +
-      '<p class="hint tri-type-hint">💡 Ce tableau possède SON PROPRE tableau de bord : la barre '
-      + '<strong>Score & récompenses</strong> ci-dessous ne concerne QUE ce quizz — chaque tableau '
-      + 'de la séquence a ses réglages. Barème : le nombre de points de chaque question se règle '
-      + 'dans la question (bouton ✎).</p>' +
       '<div id="quizz-scorebar" aria-label="Score et récompenses de ce quizz"></div>' +
       '<div class="inline tri-head-tools quizz-add-row">' +
       '<button type="button" class="btn primary" id="quizz-add-question">＋ Question</button>' +
@@ -213,6 +210,10 @@
 
     const sb = teacherRoot.querySelector('#quizz-scorebar');
     if (sb && App.maquette && App.maquette.renderScoreBar) App.maquette.renderScoreBar(sb, { quizz: true });
+    /* Style général (layout, couleurs, taille du texte, coins) — v134 :
+       présent en tête de TOUS les tableaux de bord. */
+    const gs = teacherRoot.querySelector('#quizz-genstyle');
+    if (gs && App.maquette && App.maquette.renderGeneralStyle) App.maquette.renderGeneralStyle(gs);
   }
 
   function onTeacherInput(e) {

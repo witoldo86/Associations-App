@@ -3,7 +3,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.state = 133;
+  window.App.__v.state = 134;
   const App = window.App;
 
   App.state = {
@@ -60,6 +60,21 @@
       if (!cfg.scoring || typeof cfg.scoring !== 'object') cfg.scoring = {};
       if (['all-or-nothing','pairs','weighted'].indexOf(cfg.scoring.mode) === -1) cfg.scoring.mode = 'all-or-nothing';
       if (['points','one','off'].indexOf(cfg.scoring.questions) === -1) cfg.scoring.questions = 'points';
+      /* Bonus de temps (v134) : plusieurs possible — si l'exercice est
+         terminé en ≤ sec secondes, le total gagne `pts` points (qui
+         déclenchent les récompenses visuelles comme les autres points). */
+      if (cfg.scoring.timeBonuses !== undefined) {
+        if (Array.isArray(cfg.scoring.timeBonuses)) {
+          cfg.scoring.timeBonuses = cfg.scoring.timeBonuses
+            .map((b) => ({
+              id: String((b && b.id) || App.utils.uid('tb')),
+              sec: Math.max(5, Math.round(Number(b && b.sec) || 0)),
+              pts: Math.max(0, Math.round((Number(b && b.pts) || 0) * 2) / 2)
+            }))
+            .filter((b) => b.sec > 0 && b.pts > 0);
+          if (!cfg.scoring.timeBonuses.length) delete cfg.scoring.timeBonuses;
+        } else { delete cfg.scoring.timeBonuses; }
+      }
       cfg.modules = cfg.modules.filter((m) => App.schema.kindExists(m.kind));
       if (!cfg.modules.some((m) => m.role === 'associate')) {
         cfg.modules.push.apply(cfg.modules, App.schema.defaultConfig().modules);
@@ -270,7 +285,13 @@
           if (data && typeof data === 'object' && typeof data.html === 'string') {
             data.html = App.utils.sanitizeRich(data.html);
           }
-          return { id: String(it.id || App.utils.uid('ti')), kind: it.kind, data };
+          /* Valeur en points de l'élément (v134) : au choix du prof
+             (0 = l'élément ne rapporte rien), 1 par défaut — un élément
+             SANS valeur explicite (anciens documents) vaut 1. */
+          const hasPts = it.pts != null && isFinite(Number(it.pts));
+          const pts = hasPts ? Math.round((Number(it.pts) || 0) * 2) / 2 : 1;
+          return { id: String(it.id || App.utils.uid('ti')), kind: it.kind, data,
+                   pts: (pts >= 0 && pts <= 100) ? pts : 1 };
         });
       if (!tr.correct || typeof tr.correct !== 'object') tr.correct = {};
       const itemIds = {};

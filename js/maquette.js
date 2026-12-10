@@ -6,7 +6,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.maquette = 133;
+  window.App.__v.maquette = 134;
   const App = (window.App = window.App || {});
   const M = (App.maquette = {});
   const T = App.theme;
@@ -157,6 +157,22 @@
       '<option value="' + k + '"' + (cur === k ? ' selected' : '') + '>' + lbl + '</option>').join('');
   }
 
+  /* Lignes des BONUS DE TEMPS (v134) : plusieurs possibles — si
+     l'activité est terminée en ≤ sec secondes, + pts au score. */
+  function timeBonusRowsHtml(sc) {
+    const list = (sc && Array.isArray(sc.timeBonuses)) ? sc.timeBonuses : [];
+    if (!list.length) return '<p class="hint" id="mq-tb-empty">Aucun bonus de temps : l\'activit\u00e9 n\'est pas chronom\u00e9tr\u00e9e.</p>';
+    return list.map((b) => `
+      <div class="mq-tb-row" data-tb-id="${esc(b.id)}">
+        <span class="mq-tb-lbl">si fini en ≤</span>
+        <input type="number" min="5" step="5" data-tb="sec" value="${esc(String(Number(b.sec) || 60))}" title="Délai en secondes" aria-label="Délai en secondes">
+        <span class="mq-tb-lbl">s → +</span>
+        <input type="number" min="0.5" step="0.5" data-tb="pts" value="${esc(String(Number(b.pts) || 2))}" title="Points de bonus" aria-label="Points de bonus">
+        <span class="mq-tb-lbl">pts</span>
+        <button type="button" class="mq-act danger" data-tb-del="${esc(b.id)}" title="Supprimer ce bonus de temps">🗑</button>
+      </div>`).join('');
+  }
+
   /* Variantes TRI (tri = true) et QUIZZ (quizz = true) : le barème du tri
      est FIXE (1 point par élément correctement classé dans son bac) et le
      barème du quizz se règle QUESTION PAR QUESTION (bouton ✎ de chaque
@@ -181,7 +197,7 @@
           <span class="hint">Points fixés question par question (bouton ✎ de chaque question)</span></div>`
       : tri
       ? `<div class="field"><label>Classement</label>
-          <span class="hint">1 point par élément classé dans la bonne catégorie</span></div>`
+          <span class="hint">Valeur en points de chaque élément — au choix du prof, réglée sur sa carte (champ « … pt », 1 par défaut)</span></div>`
       : `<div class="field"><label for="mq-score-mode">Associations</label>
           <select id="mq-score-mode">
             <option value="all-or-nothing"${sc.mode==='all-or-nothing'?' selected':''}>Ligne entière juste = 1 point</option>
@@ -202,7 +218,7 @@
       : quizz
       ? `<span class="hint mq-scorebar-note">Vaut pour CE quizz — le nombre de points de chaque question se règle DANS la question (bouton ✎ de la liste ci-dessous).</span>`
       : tri
-      ? `<span class="hint mq-scorebar-note">Vaut pour CE tableau de tri — le barème du classement est fixe : 1 point par élément bien classé.</span>`
+      ? `<span class="hint mq-scorebar-note">Vaut pour CE tableau de tri — la valeur en points de chaque élément se règle sur sa carte (champ « … pt »).</span>`
       : `<span class="hint mq-scorebar-note">Vaut pour tout l'exercice — sauf récompense
           particulière choisie dans l'onglet « Questions » d'un module.</span>`;
     /* Tiroir : la barre Score se replie/déplie (état gardé d'un
@@ -216,8 +232,17 @@
                   title="Ouvrir ou fermer la barre Score">${scorebarOpen ? '▾ Replier' : '▸ Déplier'}</button>
         </div>
         <div class="mq-scorebar-body"${scorebarOpen ? '' : ' hidden'}>
+        <div class="mq-score-sec"><span class="mq-score-sec-title">Points</span></div>
         ${modeField}
         ${questionsField}
+        <div class="mq-score-sec"><span class="mq-score-sec-title">Chrono &amp; bonus de temps</span></div>
+        <div id="mq-time-bonuses">${timeBonusRowsHtml(sc)}</div>
+        <div class="mq-score-line">
+          <button type="button" class="btn small" id="mq-tb-add"
+                  title="Ajouter un bonus de temps : points gagnés si l'activité est terminée dans le délai">＋ Ajouter un bonus de temps</button>
+          <span class="hint">Plusieurs bonus possibles — si l'activité est terminée dans le délai, les points s'ajoutent au score et déclenchent les récompenses visuelles.</span>
+        </div>
+        <div class="mq-score-sec"><span class="mq-score-sec-title">Récompenses visuelles</span></div>
         <div class="field"><label for="mq-rewards">Récompenses</label>
           <select id="mq-rewards">
             <option value="off"${rMode==='off'?' selected':''}>Aucune</option>
@@ -280,7 +305,38 @@
       fn(c2.scoring, c2.layout);
       App.state.updateConfig(c2);
     };
+    /* BONUS DE TEMPS (v134) : ajout, suppression, édition (délai et
+       points) — écrits dans le scoring DU TABLEAU COURANT. */
+    bar.addEventListener('click', (e) => {
+      const add = e.target.closest('#mq-tb-add');
+      if (add) {
+        write((sc) => {
+          if (!Array.isArray(sc.timeBonuses)) sc.timeBonuses = [];
+          sc.timeBonuses.push({ id: App.utils.uid('tb'), sec: 60, pts: 2 });
+        });
+        return;
+      }
+      const del = e.target.closest('[data-tb-del]');
+      if (del) {
+        const bid = del.getAttribute('data-tb-del');
+        write((sc) => {
+          if (Array.isArray(sc.timeBonuses)) sc.timeBonuses = sc.timeBonuses.filter((b) => b.id !== bid);
+        });
+      }
+    });
     bar.addEventListener('change', (e) => {
+      const tbRow = e.target.closest('.mq-tb-row');
+      if (tbRow && e.target.dataset && e.target.dataset.tb) {
+        const bid = tbRow.dataset.tbId;
+        const field = e.target.dataset.tb;
+        write((sc) => {
+          const b = (sc.timeBonuses || []).find((x) => x.id === bid);
+          if (!b) return;
+          if (field === 'sec') b.sec = Math.max(5, Math.round(Number(e.target.value) || 60));
+          else b.pts = Math.max(0, Math.round((Number(e.target.value) || 0) * 2) / 2);
+        });
+        return;
+      }
       const id = e.target.id;
       if (id === 'mq-score-mode') write((sc) => { sc.mode = e.target.value; });
       else if (id === 'mq-score-questions') write((sc) => { sc.questions = e.target.value; });
@@ -387,6 +443,8 @@
     const msg = (rootEl || root).querySelector('#mq-rewards-msg');
     if (msg && document.activeElement !== msg) msg.value = l.rewardsMessage || '';
     set('mq-rewards-end-fx', ['fireworks','confetti','stars','nature','museum'].indexOf(l.rewardsEndFx) !== -1 ? l.rewardsEndFx : 'fireworks');
+    const tbBox = bar2.querySelector('#mq-time-bonuses');
+    if (tbBox) tbBox.innerHTML = timeBonusRowsHtml(sc);
     updateBubbleDemo(rootEl);
     updateEndState(rootEl);
   }
@@ -1642,6 +1700,51 @@
      branchement et synchronisation sur le conteneur donné. Les réglages
      sont lus/écrits dans la config du tableau COURANT (chaque tableau,
      assoc ou tri, possède sa propre config). */
+  /* ===== CADRE « STYLE GÉNÉRAL » réutilisable (v134) =====
+     Les mêmes options que la maquette (style de layout, couleurs,
+     taille du texte, coins), posées en tête de CHAQUE tableau de bord
+     (tri, quizz, puzzle). Écrites dans LA CONFIG DU TABLEAU COURANT. */
+  function generalStyleHtml() {
+    const th = (App.state.config().theme) || {};
+    const cur = Object.keys(T.PALETTES).find((k) => {
+      const p = T.PALETTES[k];
+      return String(th.primary || '').toLowerCase() === p.primary &&
+             String(th.bg || '').toLowerCase() === p.bg &&
+             String(th.ink || '').toLowerCase() === p.ink;
+    }) || '';
+    let pal = '<option value=""' + (cur ? '' : ' selected') + '>Personnalisé (réglage libre)</option>';
+    Object.keys(T.PALETTES).forEach((k) => {
+      pal += '<option value="' + k + '"' + (cur === k ? ' selected' : '') + '>' + esc(T.PALETTES[k].label) + '</option>';
+    });
+    return `
+      <div class="mq-stylebar mq-genstyle">
+        <span class="mq-stylebar-title">Style général</span>
+        <div class="field"><label>Style de layout</label><select data-gs="palette">${pal}</select></div>
+        <div class="inline inline-colors">
+          <div class="field field-auto"><label>Principale</label><input type="color" data-gs="primary" value="${esc(th.primary || '#2563eb')}"></div>
+          <div class="field field-auto"><label>Fond</label><input type="color" data-gs="bg" value="${esc(th.bg || '#ffffff')}"></div>
+          <div class="field field-auto"><label>Texte</label><input type="color" data-gs="ink" value="${esc(th.ink || '#0f172a')}"></div>
+        </div>
+        <div class="field"><label>Taille du texte</label><select data-gs="scale">${options(T.SCALES)}</select></div>
+        <div class="field"><label>Coins</label><select data-gs="radius">${options(T.RADII)}</select></div>
+      </div>`;
+  }
+  M.renderGeneralStyle = function (container) {
+    if (!container) return;
+    container.innerHTML = generalStyleHtml();
+    container.addEventListener('change', (e) => {
+      if (!e.target.closest('[data-gs]')) return;
+      const c2 = JSON.parse(JSON.stringify(App.state.config()));
+      const g = {};
+      container.querySelectorAll('[data-gs]').forEach((el) => { g[el.dataset.gs] = el.value; });
+      const th = { primary: g.primary, bg: g.bg, ink: g.ink, scale: g.scale, radius: g.radius };
+      const pal = T.PALETTES[g.palette];
+      if (pal) { th.primary = pal.primary; th.bg = pal.bg; th.ink = pal.ink; }
+      c2.theme = T.resolve(th);
+      App.state.updateConfig(c2);
+    });
+  };
+
   M.renderScoreBar = function (container, opts) {
     if (!container) return;
     container.innerHTML = scoreBarHtml(!!(opts && opts.tri), !!(opts && opts.quizz), !!(opts && opts.puzzle));

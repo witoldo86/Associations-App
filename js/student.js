@@ -3,7 +3,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.student = 133;
+  window.App.__v.student = 134;
   const App = window.App;
   const S = (App.student = {});
   const esc = App.utils.escapeHtml;
@@ -32,6 +32,11 @@
      — le score global CUMULE les tableaux et le fichier de résultats
      montre tous les exercices. */
   let tableResults = [];
+  /* Chrono & bonus de temps (v134) : le chrono démarre à CHAQUE ARRIVÉE
+     sur un tableau (changement, Recommencer, retour en mode élève) et
+     gèle à la fin du tableau ; les bonus du prof sont attribués selon
+     le temps réalisé. */
+  let tableStartTs = null, tableDoneTs = null, chronoIdx = -1, chronoTimer = null;
   // Bacs dont la taille des vignettes est déjà figée (voir freezePoolColumns)
   const frozenPools = {};
   /* Lignes complètes au rendu précédent : pour ne fêter que les lignes qui
@@ -101,6 +106,7 @@
         </div>
         <div class="tools">
           <span id="s-table-pos" class="s-table-pos" hidden></span>
+          <span id="s-chrono" class="s-chrono" hidden></span>
           <button type="button" class="btn" id="s-save" disabled>Enregistrer mes réponses</button>
           <button type="button" class="btn" id="s-reset">Recommencer</button>
         </div>
@@ -132,7 +138,7 @@
        ou si le prof vient de modifier le contenu. */
     if (typeof MutationObserver === 'function') {
       new MutationObserver(() => {
-        if (document.body.classList.contains('student-mode')) maybeIntro();
+        if (document.body.classList.contains('student-mode')) { maybeIntro(); restartChrono(); }
       }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
     }
     /* La vue élève peut être re-rendue pendant qu'elle est cachée (le prof
@@ -150,6 +156,9 @@
         refitTimer = setTimeout(() => { balancePools(); fitRichSlots(); fitTextLabels(); }, 60);
       }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
     }
+    /* Chrono élève (v134) : rafraîchi régulièrement tant que des bonus
+       de temps sont définis pour le tableau courant. */
+    startChronoTicker();
   };
 
   function bind() {
@@ -163,6 +172,7 @@
       stepAnswers = {};                    // tout recommencer : transitions aussi
       stepGames = {};                      // scores des jeux : idem
       introKey = null;                     // les consignes se représenteront
+      restartChrono();                     // le chrono repart de zéro (v134)
       if (App.state.tableIndex && App.state.tableIndex() > 0) App.state.switchTable(0);
       else { S.reset(); maybeIntro(true); }
     });
@@ -228,6 +238,10 @@
     const c = cfg();
     const mods = assocMods();
     completedPrev = null;   // pas de feux d'artifice au chargement initial
+    /* Arrivée sur un AUTRE tableau : le chrono redémarre (v134). */
+    const idxNow = App.state.tableIndex ? App.state.tableIndex() : 0;
+    if (chronoIdx !== idxNow) { tableStartTs = Date.now(); tableDoneTs = null; chronoIdx = idxNow; }
+    updateChrono();
 
     /* Repère « Tableau x / y » dans la barre d'outils (enchaînements). */
     const posEl = $('#s-table-pos');
@@ -731,7 +745,17 @@
      l'exercice d'associations (toutes les lignes complétées) et par
      l'exercice de tri (tous les éléments placés). */
   function tableCompleted() {
+    if (!tableDoneTs) tableDoneTs = Date.now();   // gèle le chrono (v134)
     snapshotCurrentTable();
+    updateChrono();
+    /* Les points de BONUS DE TEMPS déclenchent les récompenses visuelles
+       (bulle « +N pts » au centre), comme les autres points gagnés. */
+    const tb = timeBonusState();
+    if (tb.bonus > 0 && rewardsMode() !== 'off') {
+      setTimeout(() => {
+        try { showScoreBubble(fxLayer(), tb.bonus); } catch (e) {}
+      }, 250);
+    }
     /* Boutons permanents : dès la fin du premier tableau, puis toujours
        visibles ; la pulsation d'appel du bouton « suivant » démarre. */
     navShown = true;
@@ -2351,23 +2375,69 @@ function refreshDropDisplay(moduleId, rowIndex, previousRow) {
      élément bien placé dans son bac). Consolidation du score cumulé
      sur une séquence mélangeant les deux types. */
   function computeCurrentScore() {
+    /* v134 : le BONUS DE TEMPS fait partie du score du tableau (écran de
+       fin, fichier de résultats, tableaux déjà terminés). */
+    const tbG = timeBonusState();
     if (App.state.tableType && App.state.tableType(App.state.tableIndex()) === 'tri') {
       const r = (App.tri && App.tri.currentResults) ? App.tri.currentResults() : { answers: [], total: 0, max: 0 };
-      return { answers: [], questionItems: [], total: r.total || 0, max: r.max || 0, tri: true, triRes: r };
+      return { answers: [], questionItems: [], total: (r.total || 0) + tbG.bonus, max: r.max || 0, tri: true, triRes: r, timeBonus: tbG.bonus, elapsedSec: tbG.elapsed };
     }
     /* Tableau QUIZZ : 1 point par question juste (QCM exact, ou saisie
        libre avec tous les mots attendus). */
     if (App.state.tableType && App.state.tableType(App.state.tableIndex()) === 'quizz') {
       const r = (App.quizz && App.quizz.currentResults) ? App.quizz.currentResults() : { answers: [], total: 0, max: 0 };
-      return { answers: [], questionItems: [], total: r.total || 0, max: r.max || 0, quizz: true, quizzRes: r };
+      return { answers: [], questionItems: [], total: (r.total || 0) + tbG.bonus, max: r.max || 0, quizz: true, quizzRes: r, timeBonus: tbG.bonus, elapsedSec: tbG.elapsed };
     }
     /* Tableau PUZZLE : points par pièce bien placée + bonus si assemblé
        à temps (barème fixé par le prof dans l'atelier Puzzle). */
     if (App.state.tableType && App.state.tableType(App.state.tableIndex()) === 'puzzle') {
       const r = (App.puzzle && App.puzzle.currentResults) ? App.puzzle.currentResults() : { answers: [], total: 0, max: 0 };
-      return { answers: [], questionItems: [], total: r.total || 0, max: r.max || 0, puzzle: true, puzzleRes: r };
+      return { answers: [], questionItems: [], total: (r.total || 0) + tbG.bonus, max: r.max || 0, puzzle: true, puzzleRes: r, timeBonus: tbG.bonus, elapsedSec: tbG.elapsed };
     }
-    return computeAnswers();
+    const a = computeAnswers();
+    return { answers: a.answers, questionItems: a.questionItems,
+      total: (a.total || 0) + tbG.bonus, max: a.max || 0,
+      timeBonus: tbG.bonus, elapsedSec: tbG.elapsed };
+  }
+
+  /* ===== CHRONO & BONUS DE TEMPS (v134) =====
+     Le prof ajoute un ou plusieurs bonus (délai en secondes + points)
+     dans le tiroir « Score & récompenses ». Si le tableau est terminé
+     dans le délai, les points s'ajoutent au score et déclenchent les
+     récompenses visuelles comme les autres points. */
+  function restartChrono() {
+    tableStartTs = Date.now();
+    tableDoneTs = null;
+    chronoIdx = App.state.tableIndex ? App.state.tableIndex() : 0;
+    updateChrono();
+  }
+  function timeBonusState() {
+    const sc = (cfg().scoring) || {};
+    const list = Array.isArray(sc.timeBonuses) ? sc.timeBonuses : [];
+    if (!list.length) return { bonus: 0, elapsed: 0, any: false };
+    const end = tableDoneTs || Date.now();
+    const elapsed = tableStartTs ? Math.max(0, (end - tableStartTs) / 1000) : 0;
+    let bonus = 0;
+    list.forEach((b) => {
+      const sec = Number(b && b.sec) || 0;
+      if (sec > 0 && elapsed <= sec) bonus += Math.max(0, Number(b && b.pts) || 0);
+    });
+    return { bonus: Math.round(bonus * 2) / 2, elapsed: Math.round(elapsed * 10) / 10, any: true };
+  }
+  function updateChrono() {
+    const el = document.getElementById('s-chrono');
+    if (!el) return;
+    const sc = (cfg().scoring) || {};
+    const has = Array.isArray(sc.timeBonuses) && sc.timeBonuses.length > 0;
+    if (!has || !document.body.classList.contains('student-mode')) { el.hidden = true; return; }
+    el.hidden = false;
+    const end = tableDoneTs || Date.now();
+    const secs = tableStartTs ? Math.max(0, Math.round((end - tableStartTs) / 1000)) : 0;
+    el.textContent = tableDoneTs ? ('⏱ terminé en ' + secs + ' s') : ('⏱ ' + secs + ' s');
+  }
+  function startChronoTicker() {
+    if (chronoTimer) return;
+    chronoTimer = setInterval(updateChrono, 500);
   }
 
   /* Fige le score du tableau courant dans tableResults (une entrée par
@@ -2379,11 +2449,13 @@ function refreshDropDisplay(moduleId, rowIndex, previousRow) {
     if (App.state.tableType && App.state.tableType(idx) === 'tri') {
       const res = (App.tri && App.tri.currentResults) ? App.tri.currentResults() : { answers: [], total: 0, max: 0 };
       tableResults = tableResults.filter((t) => t.index !== idx);
+      const tbT = timeBonusState();
       tableResults.push({
         index: idx,
         type: 'tri',
         title: (App.state.tableTitle ? App.state.tableTitle(idx) : ('Tableau ' + (idx + 1))),
-        score: { total: res.total, max: res.max },
+        score: { total: res.total + tbT.bonus, max: res.max },
+        timeBonus: tbT.bonus, elapsedSec: tbT.elapsed,
         triAnswers: res.answers || []
       });
       return;
@@ -2393,11 +2465,13 @@ function refreshDropDisplay(moduleId, rowIndex, previousRow) {
     if (App.state.tableType && App.state.tableType(idx) === 'quizz') {
       const res = (App.quizz && App.quizz.currentResults) ? App.quizz.currentResults() : { answers: [], total: 0, max: 0 };
       tableResults = tableResults.filter((t) => t.index !== idx);
+      const tbQ = timeBonusState();
       tableResults.push({
         index: idx,
         type: 'quizz',
         title: (App.state.tableTitle ? App.state.tableTitle(idx) : ('Tableau ' + (idx + 1))),
-        score: { total: res.total, max: res.max },
+        score: { total: res.total + tbQ.bonus, max: res.max },
+        timeBonus: tbQ.bonus, elapsedSec: tbQ.elapsed,
         quizzAnswers: res.answers || []
       });
       return;
@@ -2406,11 +2480,13 @@ function refreshDropDisplay(moduleId, rowIndex, previousRow) {
     if (App.state.tableType && App.state.tableType(idx) === 'puzzle') {
       const res = (App.puzzle && App.puzzle.currentResults) ? App.puzzle.currentResults() : { answers: [], total: 0, max: 0 };
       tableResults = tableResults.filter((t) => t.index !== idx);
+      const tbP = timeBonusState();
       tableResults.push({
         index: idx,
         type: 'puzzle',
         title: (App.state.tableTitle ? App.state.tableTitle(idx) : ('Tableau ' + (idx + 1))),
-        score: { total: res.total, max: res.max },
+        score: { total: res.total + tbP.bonus, max: res.max },
+        timeBonus: tbP.bonus, elapsedSec: tbP.elapsed,
         puzzleAnswers: res.answers || []
       });
       return;
@@ -2419,10 +2495,12 @@ function refreshDropDisplay(moduleId, rowIndex, previousRow) {
     const mods = assocMods();
     const rows = App.state.rows();
     tableResults = tableResults.filter((t) => t.index !== idx);
+    const tbA = timeBonusState();
     tableResults.push({
       index: idx,
       title: (App.state.tableTitle ? App.state.tableTitle(idx) : ('Tableau ' + (idx + 1))),
-      score: { total: snap.total, max: snap.max },
+      score: { total: snap.total + tbA.bonus, max: snap.max },
+      timeBonus: tbA.bonus, elapsedSec: tbA.elapsed,
       modules: mods.map((m) => ({ id: m.id, label: m.label || m.id, kind: m.kind })),
       rows: rows.map((r, i) => ({ id: r.id, name: rowShortName(r, mods, i) })),
       answers: snap.answers.map((a) => ({ rowId: a.row.id, cells: a.cells, pairs: a.pairs, correct: a.correct })),

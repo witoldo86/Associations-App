@@ -18,7 +18,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.tri = 133;
+  window.App.__v.tri = 134;
   const App = window.App;
   const esc = App.utils.escapeHtml;
 
@@ -67,20 +67,25 @@
       const exp = expectedOf(it.id);
       const chosen = (pl && pl[String(it.id)]) || null;
       const ok = !!exp && !!chosen && String(chosen) === String(exp);
+      const pts = itemPts(it);
       return {
         id: String(it.id),
         label: labelOf(it),
         chosen: binName(chosen) || null,
         expected: binName(exp) || null,
         counted: !!exp,
+        pts,
+        ptsEarned: (ok && exp) ? pts : 0,
         ok
       };
     });
+    /* v134 : la valeur de chaque élément est AU CHOIX DU PROF (1 par
+       défaut) — le total et le maximum somment ces points. */
     const counted = answers.filter((a) => a.counted);
     return {
       answers,
-      total: counted.filter((a) => a.ok).length,
-      max: counted.length
+      total: counted.reduce((s2, a) => s2 + (a.ok ? a.pts : 0), 0),
+      max: counted.reduce((s2, a) => s2 + a.pts, 0)
     };
   }
 
@@ -93,16 +98,33 @@
     const inner = (ty && ty.render) ? ty.render(it.data, { key: 'tri_' + it.id, static: true }) : '';
     return '<div class="tri-item" data-tri-item="' + esc(it.id) + '"' + (o.extra || '') + '>' +
       inner +
+      /* Valeur en points de CET élément (v134) : au choix du prof,
+         réglée directement sur la carte (côté prof seulement). */
+      (o.ptsEditor ?
+        '<span class="tri-item-pts" title="Points gagnés si cet élément est bien placé dans son bac (au choix du prof)">' +
+        '<input type="number" min="0" max="100" step="0.5" value="' + esc(String(itemPts(it))) +
+        '" data-tri-pts="' + esc(it.id) + '" aria-label="Points de cet élément"> pt</span>' : '') +
       (o.noDelete ? '' :
         '<button type="button" class="tri-item-del" data-tri-del="' + esc(it.id) +
         '" title="Retirer cet élément">✕</button>') +
       '</div>';
   }
 
-  function zoneHtml(id, dropAttr, title, inner, emptyHint, styleStr) {
+  /* Points d'un élément (normalisés : 0 à 100, 1 par défaut — un
+     élément SANS valeur explicite vaut 1, 0 reste un choix du prof). */
+  function itemPts(it) {
+    if (!it || it.pts == null || !isFinite(Number(it.pts))) return 1;
+    const v = Math.round((Number(it.pts) || 0) * 2) / 2;
+    return (v >= 0 && v <= 100) ? v : 1;
+  }
+
+  function zoneHtml(id, dropAttr, title, inner, emptyHint, styleStr, toolsHtml) {
     return '<div class="tri-zone tri-mix" id="' + id + '" ' + dropAttr +
       (styleStr ? ' style="' + esc(styleStr) + '"' : '') + '>' +
+      '<div class="tri-zone-head">' +
       '<h3 class="tri-zone-title">' + esc(title) + '</h3>' +
+      (toolsHtml || '') +
+      '</div>' +
       '<div class="tri-items">' + inner + '</div>' +
       (inner ? '' : '<p class="hint tri-empty-hint">' + esc(emptyHint) + '</p>') +
       '</div>';
@@ -244,6 +266,9 @@
         if (impInput) { impInput.click(); }
         return;
       }
+      /* Palette 🎨 de la zone de MÉLANGE (v134) — mêmes réglages que pour
+         un bac : fond + contour, écrits dans CE tableau de tri. */
+      if (e.target.closest('[data-tri-mix-style]')) { editMixStyle(); return; }
       const del = e.target.closest('[data-tri-del]');
       if (del) { removeItem(del.getAttribute('data-tri-del')); return; }
       /* Disposition de l'exercice : position de la zone de mélange par
@@ -271,10 +296,10 @@
     const t = tridata();
     const layout = t.layoutMix || 'top';
     const mixItems = itemsOf().filter((it) => !expectedOf(it.id));
-    const mixHtml = mixItems.map((it) => itemHtml(it)).join('');
+    const mixHtml = mixItems.map((it) => itemHtml(it, { ptsEditor: true })).join('');
     const binsHtml = binsOf().map((b) => {
       const inBin = itemsOf().filter((it) => String(expectedOf(it.id)) === String(b.id));
-      return binCardHtml(b, inBin.map((it) => itemHtml(it)).join(''),
+      return binCardHtml(b, inBin.map((it) => itemHtml(it, { ptsEditor: true })).join(''),
         'data-tri-drop="bin:' + esc(b.id) + '"', true);
     }).join('');
 
@@ -282,6 +307,9 @@
       '<div class="teacher tri-teacher-inner">' +
       '<section class="panel">' +
       '<h2>Exercice de tri</h2>' +
+      /* Style général (layout, couleurs, taille du texte, coins) — v134 :
+         présent en tête de TOUS les tableaux de bord. */
+      '<div id="tri-genstyle"></div>' +
       '<div class="inline tri-head-tools">' +
       '<button type="button" class="btn" id="tri-title-edit">✎ Titre &amp; consigne</button>' +
       '<button type="button" class="btn" id="tri-intro-edit" title="Modale de consignes affichée à l\'élève à son arrivée sur cet exercice (option)">💬 Consignes au démarrage</button>' +
@@ -290,12 +318,7 @@
       'Pour définir la bonne réponse, faites glisser chaque élément dans son bac — il revient ' +
       'automatiquement en mélange chez l\u2019élève. Un élément laissé en mélange n\u2019entre pas dans le score. ' +
       'Tout est enregistré automatiquement.</p>' +
-      '<p class="hint tri-type-hint">💡 Ce tableau possède SON PROPRE tableau de bord : la barre ' +
-      '<strong>Score &amp; récompenses</strong> ci-dessous (mode de calcul, récompenses, écran de fin, message) ' +
-      'ne concerne QUE ce tableau de tri — chaque tableau de la séquence a ses réglages. La séquence ' +
-      'complète (associations + tri) se pilote depuis la barre <strong>Enchaînement</strong> en tête de ' +
-      'l\'espace prof — vos exercices coexistent dans le même fichier, <strong>rien n\'est perdu</strong>.</p>' +
-      '<div id="tri-scorebar" aria-label="Score et récompenses de ce tableau de tri"></div>' +
+            '<div id="tri-scorebar" aria-label="Score et récompenses de ce tableau de tri"></div>' +
       '<div class="tri-dispo" role="group" aria-label="Disposition de l\'exercice de tri (position de la zone de mélange)">' +
       '<span class="tri-dispo-label">Disposition :</span>' +
       [['top', 'Mélange au-dessus'], ['bottom', 'Mélange en dessous'],
@@ -312,12 +335,7 @@
       '<label class="tri-style-field">contour <input type="number" min="0" max="10" data-tri-style="binBorderW" value="' + (t.binBorderW != null ? esc(String(t.binBorderW)) : '') + '" placeholder="—" title="Épaisseur du contour des bacs (0 = contour par défaut)"></label>' +
       '<input type="color" data-tri-style="binBorderC" value="' + esc(t.binBorderC || '#cbd5e1') + '" title="Couleur du contour des bacs">' +
       '<select data-tri-style="binBorderS" title="Type de trait du contour des bacs">' + traitOptions(t.binBorderS) + '</select>' +
-      '<span class="tri-dispo-label">Mélange</span>' +
-      '<label class="tri-style-field">fond <input type="color" data-tri-style="mixBg" value="' + esc(t.mixBg || '#ffffff') + '" title="Couleur de fond de la zone de mélange"></label>' +
-      '<label class="tri-style-field">contour <input type="number" min="0" max="10" data-tri-style="mixBorderW" value="' + (t.mixBorderW != null ? esc(String(t.mixBorderW)) : '') + '" placeholder="—" title="Épaisseur du contour de la zone de mélange"></label>' +
-      '<input type="color" data-tri-style="mixBorderC" value="' + esc(t.mixBorderC || '#cbd5e1') + '" title="Couleur du contour de la zone de mélange">' +
-      '<select data-tri-style="mixBorderS" title="Type de trait du contour de la zone de mélange">' + traitOptions(t.mixBorderS) + '</select>' +
-      '<span class="tri-style-hint" title="Réglage fin, bac par bac : fond et contour propres">🎨 = réglage par bac</span>' +
+            '<span class="tri-style-hint" title="Réglage fin, bac par bac : fond et contour propres">🎨 = réglage par bac</span>' +
       '</div>' +
       '</section>' +
       /* Outils de composition JUSTE AU-DESSUS de l'espace de travail
@@ -332,7 +350,10 @@
       '<div class="tri-workspace tri-layout-' + layout + '">' +
       zoneHtml('tri-mix-teacher', 'data-tri-drop="mix"', 'Zone de mélange', mixHtml,
         'Aucun élément en mélange : créez ou importez des éléments, ou faites-les revenir ici.',
-        mixStyleCss()) +
+        mixStyleCss(),
+        /* Palette 🎨 du mélange (v134) : mêmes options que chaque bac. */
+        '<span class="tri-bin-acts"><button type="button" class="mq-act" data-tri-mix-style="1" ' +
+        'title="Fond et contour de la zone de mélange">🎨</button></span>') +
       '<div class="tri-bins" id="tri-bins-teacher">' + binsHtml +
       (binsOf().length ? '' : '<p class="hint tri-empty-hint">Aucun bac : cliquez sur « +bac de tri ».</p>') +
       '</div>' +
@@ -344,9 +365,24 @@
        dans LA CONFIG DE CE TABLEAU (chaque tableau a la sienne). */
     const sb = teacherRoot.querySelector('#tri-scorebar');
     if (sb && App.maquette && App.maquette.renderScoreBar) App.maquette.renderScoreBar(sb, { tri: true });
-    /* Barre « Apparence » : réglage général fond/contour/trait du mélange
-       et des bacs (la maquette reflète ce que verra l'élève). */
+    /* Barre « Apparence » : réglage général fond/contour/trait des bacs
+       (le mélange a désormais SA palette 🎨, sur la zone elle-même). */
     bindStyleBar(teacherRoot);
+    /* Style général (layout, couleurs, taille du texte, coins) — v134 :
+       présent en tête de TOUS les tableaux de bord. */
+    const gs = teacherRoot.querySelector('#tri-genstyle');
+    if (gs && App.maquette && App.maquette.renderGeneralStyle) App.maquette.renderGeneralStyle(gs);
+    /* Valeur en points de chaque élément (v134) : saisie sur la carte. */
+    teacherRoot.querySelectorAll('[data-tri-pts]').forEach((inp) => {
+      inp.addEventListener('change', () => {
+        const it = itemById(inp.getAttribute('data-tri-pts'));
+        if (!it) return;
+        const v = Math.round((Number(inp.value) || 0) * 2) / 2;
+        it.pts = (v >= 0 && v <= 100) ? v : 1;
+        inp.value = String(it.pts);
+        App.state.persist();
+      });
+    });
   }
 
   function editTitle() {
@@ -397,6 +433,50 @@
         }
         App.state.persist();
       });
+    });
+  }
+
+  /* Modale de la zone de MÉLANGE (v134) : fond + contour (largeur,
+     couleur, type de trait) — remplace les réglages de la barre
+     « Apparence » générale (déplacés ICI, comme pour chaque bac). */
+  function editMixStyle() {
+    const t = tridata();
+    App.modal.open({
+      title: 'Zone de mélange',
+      html:
+        '<div class="tri-style-grid">' +
+        '<label class="tri-style-check"><input type="checkbox" id="tri-mix-has-bg"' + (t.mixBg ? ' checked' : '') + '> Fond personnalisé</label>' +
+        '<input type="color" id="tri-mix-color" value="' + esc(t.mixBg || '#ffffff') + '">' +
+        '<label class="tri-style-check"><input type="checkbox" id="tri-mix-has-bd"' + ((t.mixBorderW != null || t.mixBorderC || t.mixBorderS) ? ' checked' : '') + '> Contour personnalisé</label>' +
+        '<label class="tri-style-field">épaisseur <input type="number" min="1" max="10" id="tri-mix-bw" value="' + (t.mixBorderW != null ? esc(String(t.mixBorderW)) : '2') + '"></label>' +
+        '<input type="color" id="tri-mix-bc" value="' + esc(t.mixBorderC || '#cbd5e1') + '">' +
+        '<select id="tri-mix-bs">' + traitOptions(t.mixBorderS || 'dashed') + '</select>' +
+        '</div>' +
+        '<p class="hint">Ces réglages ne concernent que la zone de mélange de CE tableau de tri.</p>' +
+        '<div class="form-actions" style="justify-content:flex-end">' +
+        '<button type="button" class="btn" id="tri-mix-reset">Réglage par défaut</button>' +
+        '<button type="button" class="btn primary" id="tri-mix-save">Appliquer</button>' +
+        '</div>'
+    });
+    const q = (s) => App.modal.root.querySelector(s);
+    q('#tri-mix-save').addEventListener('click', () => {
+      if (q('#tri-mix-has-bg').checked) t.mixBg = q('#tri-mix-color').value;
+      else delete t.mixBg;
+      if (q('#tri-mix-has-bd').checked) {
+        const bw = Number(q('#tri-mix-bw').value);
+        t.mixBorderW = (bw >= 1) ? bw : 2;
+        t.mixBorderC = q('#tri-mix-bc').value;
+        t.mixBorderS = q('#tri-mix-bs').value || 'dashed';
+      } else {
+        delete t.mixBorderW; delete t.mixBorderC; delete t.mixBorderS;
+      }
+      App.modal.close();
+      App.state.persist();
+    });
+    q('#tri-mix-reset').addEventListener('click', () => {
+      delete t.mixBg; delete t.mixBorderW; delete t.mixBorderC; delete t.mixBorderS;
+      App.modal.close();
+      App.state.persist();
     });
   }
 
@@ -502,7 +582,7 @@
 
   function createItem(kind) {
     openItemEditor(kind, null, (value) => {
-      tridata().items.push({ id: App.utils.uid('ti'), kind, data: value });
+      tridata().items.push({ id: App.utils.uid('ti'), kind, data: value, pts: 1 });
       App.state.persist();
     });
   }
@@ -540,7 +620,7 @@
     /* On pousse toujours dans le tableau COURANT (la normalisation peut
        recréer les tableaux entre deux fichiers importés). */
     const pushItem = (data) => {
-      App.state.tri().items.push({ id: App.utils.uid('ti'), kind: 'image', data });
+      App.state.tri().items.push({ id: App.utils.uid('ti'), kind: 'image', data, pts: 1 });
       done++;
     };
     const finish = () => {
@@ -836,7 +916,9 @@
       if (exp && String(binId) === String(exp)) {
         const el = studentRoot &&
           studentRoot.querySelector('.tri-item[data-tri-item="' + String(id).replace(/"/g, '\\"') + '"]');
-        if (el && App.student.placementReward) App.student.placementReward(el, 1);
+        const it = itemById(id);
+        /* La bulle de points affiche la VALEUR DE L'ÉLÉMENT (v134). */
+        if (el && App.student.placementReward) App.student.placementReward(el, itemPts(it));
       }
     }
     if (allPlaced()) {

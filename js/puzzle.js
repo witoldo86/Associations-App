@@ -37,7 +37,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.puzzle = 133;
+  window.App.__v.puzzle = 134;
   const App = window.App;
   const esc = App.utils.escapeHtml;
 
@@ -546,6 +546,7 @@
       '<div class="teacher puzzle-teacher-inner">' +
       '<section class="panel">' +
       '<h2>Puzzle</h2>' +
+      '<div id="puzzle-genstyle"></div>' +
       '<div class="inline tri-head-tools">' +
       '<button type="button" class="btn" id="puzzle-title-edit">✎ Titre &amp; consigne</button>' +
       '<button type="button" class="btn" id="puzzle-intro-edit" title="Modale de consignes affichée à l\'élève à son arrivée (option — passera AVANT la fenêtre du modèle)">💬 Consignes au démarrage</button>' +
@@ -576,10 +577,6 @@
       '<input type="number" min="0" step="0.5" data-pz-setting="bonus" value="' + esc(String(Number(p.bonus) || 0)) + '" title="Points bonus si le puzzle est assemblé avant la fin du chrono" style="width:5rem">' +
       '<label class="tri-style-field"><input type="checkbox" data-pz-setting="allowPreview"' + (p.allowPreview === false ? '' : ' checked') + '> Autoriser à revoir le modèle pendant la partie</label>' +
       '</div>' +
-      '<p class="hint tri-type-hint">💡 Ce tableau possède SON PROPRE tableau de bord : la barre ' +
-      '<strong>Score &amp; récompenses</strong> ci-dessous ne concerne QUE ce puzzle. Barème : ' +
-      'points par pièce bien placée + bonus si le puzzle est assemblé avant la fin du chrono ' +
-      '(0 minute = pas de chrono, le bonus est alors attribué dès que tout est assemblé).</p>' +
       '<div id="puzzle-scorebar" aria-label="Score et récompenses de ce puzzle"></div>' +
       '<div class="tri-dispo tri-stylebar" role="group" aria-label="Allure des zones pièces et assemblage">' +
       '<span class="tri-dispo-label">Apparence :</span>' +
@@ -601,6 +598,10 @@
 
     const sb = teacherRoot.querySelector('#puzzle-scorebar');
     if (sb && App.maquette && App.maquette.renderScoreBar) App.maquette.renderScoreBar(sb, { puzzle: true });
+    /* Style général (layout, couleurs, taille du texte, coins) — v134 :
+       présent en tête de TOUS les tableaux de bord. */
+    const gs = teacherRoot.querySelector('#puzzle-genstyle');
+    if (gs && App.maquette && App.maquette.renderGeneralStyle) App.maquette.renderGeneralStyle(gs);
   }
 
   function onTeacherInput(e) {

@@ -2401,11 +2401,6 @@ body.student-mode #s-pools-zone .pool-col.is-expanded .item-image img{
   border-radius:var(--radius); padding:1rem; font-size:.9rem;
 }
 
-/* Aide « type d'exercice » dans la vue Tri : rappelle que tableaux,
-   maquette et barre Enchaînement sont propres aux associations. */
-.tri-type-hint{ background:#eff6ff; border:1px solid #bfdbfe; color:#1e40af;
-  border-radius:var(--radius); padding:.5rem .7rem; }
-
 /* ===== Séquence multi-types : tableau de bord + pastilles typées ===== */
 .seq-bar { margin-bottom: .75rem; }
 .seq-bar .mq-tables { margin-bottom: 0; }
@@ -2644,3 +2639,58 @@ body.student-mode #s-pools-zone .pool-col.is-expanded .item-image img{
 .qz-modal-nav{ align-items:center; margin-top:.25rem; }
 #qz-modal-body .q-zone{ font-size:1.05rem; }
 #qz-modal-body .qcm{ gap:.6rem; }
+
+
+/* ===== v134 : valeur en points des éléments du tri (carte prof) ===== */
+.tri-item-pts{
+  position:absolute; left:4px; bottom:4px; z-index:2;
+  display:flex; align-items:center; gap:.15rem;
+  font-size:.7rem; color:#475569;
+  background:rgba(255,255,255,.94); border:1px solid #e2e8f0;
+  border-radius:8px; padding:.05rem .3rem;
+}
+.tri-item-pts input{
+  width:3rem; font:inherit; font-size:.72rem;
+  padding:0 .15rem; border:1px solid #e2e8f0; border-radius:6px;
+}
+.tri-student-view .tri-item-pts{ display:none !important; }
+
+/* ===== v134 : tête de zone (mélange) avec sa palette 🎨 ===== */
+.tri-zone-head{
+  display:flex; align-items:center; justify-content:space-between;
+  gap:.5rem; margin-bottom:.45rem; flex:0 0 auto;
+}
+.tri-zone-head .tri-zone-title{ margin:0; }
+
+/* ===== v134 : tiroir Score — sections + lignes bonus de temps ===== */
+.mq-score-sec{
+  flex-basis:100%; display:flex; align-items:center; gap:.5rem;
+  margin-top:.35rem;
+}
+.mq-score-sec-title{
+  font-weight:600; font-size:.78rem; text-transform:uppercase;
+  letter-spacing:.05em; color:#64748b; white-space:nowrap;
+}
+.mq-score-sec::after{ content:''; flex:1 1 auto; height:1px; background:var(--line); }
+.mq-tb-row{ display:flex; align-items:center; gap:.3rem; }
+.mq-tb-row input[type="number"]{ width:4.5rem; }
+.mq-tb-lbl{ font-size:.8rem; color:#64748b; white-space:nowrap; }
+
+/* ===== v134 : chrono côté élève (badge à côté de la position) ===== */
+.s-chrono{
+  font-weight:600; font-size:.85rem; color:#475569;
+  align-self:center; margin-right:.4rem;
+  font-variant-numeric:tabular-nums;
+}
+
+/* ===== v134 : bacs gauche/droite — PILÉS VERTICALEMENT, même hauteur
+   que la zone de mélange (le conteneur .tri-bins est déjà étiré à la
+   hauteur de la zone par le flex row align-items:stretch ; on repasse
+   la grille en colonne et chaque bac prend une part égale). ===== */
+.tri-layout-left .tri-bins, .tri-layout-right .tri-bins{
+  display:flex; flex-direction:column; align-items:stretch;
+  align-content:stretch;
+}
+.tri-layout-left .tri-bins .tri-bin, .tri-layout-right .tri-bins .tri-bin{
+  flex:1 1 0; min-height:110px;
+}
