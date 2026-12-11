@@ -2727,3 +2727,11 @@ body.student-mode #s-pools-zone .pool-col.is-expanded .item-image img{
 /* ===== v135 : quizz — option « revenir sur ses réponses » ===== */
 .qz-flag-row{ font-size:.9rem; }
 .q-validated-row{ display:inline-flex; align-items:center; gap:.5rem; flex-wrap:wrap; }
+
+/* ===== v136 : onglet Score et récompenses — récompenses sur UNE ligne ===== */
+.mq-rewards-line{ flex-wrap:wrap; row-gap:.25rem; }
+.mq-rewards-line select.compact{ max-width:14rem; }
+.mq-rewards-line .hint{ flex:0 0 auto; margin:0; }
+.mq-rewards-line .btn{ flex:0 0 auto; }
+/* v136 : mode flat (tri) — pas de tiroir, tout est visible directement */
+.mq-scorebar-flat{ margin-top:0; }

@@ -18,7 +18,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.tri = 135;
+  window.App.__v.tri = 136;
   const App = window.App;
   const esc = App.utils.escapeHtml;
 
@@ -388,7 +388,9 @@
        bien classé — pas de menu "ligne entière") ; les réglages sont écrits
        dans LA CONFIG DE CE TABLEAU (chaque tableau a la sienne). */
     const sb = teacherRoot.querySelector('#tri-scorebar');
-    if (sb && App.maquette && App.maquette.renderScoreBar) App.maquette.renderScoreBar(sb, { tri: true });
+    /* v136 : flat — plus de tiroir repliable : l'onglet « Score et
+       récompenses » remplace le repliage, la barre reste visible. */
+    if (sb && App.maquette && App.maquette.renderScoreBar) App.maquette.renderScoreBar(sb, { tri: true, flat: true });
     /* Barre « Apparence » : réglage général fond/contour/trait des bacs
        (le mélange a désormais SA palette 🎨, sur la zone elle-même). */
     bindStyleBar(teacherRoot);

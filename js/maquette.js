@@ -6,7 +6,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.maquette = 135;
+  window.App.__v.maquette = 136;
   const App = (window.App = window.App || {});
   const M = (App.maquette = {});
   const T = App.theme;
@@ -208,7 +208,9 @@
      question) — le menu de mode des associations ("ligne entière",
      paires…) n'a pas de sens ici : il est remplacé par un libellé clair,
      et le menu "Questions" (propre aux associations) disparaît. */
-  function scoreBarHtml(tri, quizz, puzzle) {
+  /* v136 : flat = true → pas de tiroir repliable (la barre Score
+     vit dans un onglet, elle est toujours visible). */
+  function scoreBarHtml(tri, quizz, puzzle, flat) {
     const c = App.state.config();
     const sc = c.scoring || {};
     const l = c.layout || {};
@@ -270,16 +272,19 @@
       : `<span class="hint mq-scorebar-note">Vaut pour tout l'exercice — sauf récompense
           particulière choisie dans l'onglet « Questions » d'un module.</span>`;
     /* Tiroir : la barre Score se replie/déplie (état gardé d'un
-       re-rendu à l'autre, toutes activités confondues). */
-    return `
-      <div class="mq-stylebar mq-scorebar" id="mq-scorebar">
+       re-rendu à l'autre). v136 : plus de tiroir pour le TRI (flat) —
+       l'onglet remplace le repliage. */
+    const head = flat ? '' : `
         <div class="mq-scorebar-head">
           <span class="mq-stylebar-title">Score &amp; récompenses</span>
           <button type="button" class="btn small" id="mq-scorebar-toggle"
                   aria-expanded="${scorebarOpen ? 'true' : 'false'}"
                   title="Ouvrir ou fermer la barre Score">${scorebarOpen ? '▾ Replier' : '▸ Déplier'}</button>
-        </div>
-        <div class="mq-scorebar-body"${scorebarOpen ? '' : ' hidden'}>
+        </div>`;
+    return `
+      <div class="mq-stylebar mq-scorebar${flat ? ' mq-scorebar-flat' : ''}" id="mq-scorebar">
+      ${head}
+      ${flat ? '' : `<div class="mq-scorebar-body"${scorebarOpen ? '' : ' hidden'}>`}
         <div class="mq-score-sec"><span class="mq-score-sec-title">Points</span></div>
         ${modeField}
         ${questionsField}
@@ -293,19 +298,22 @@
           <span class="hint">Plusieurs bonus possibles — si l'activité est terminée dans le délai, les points s'ajoutent au score et déclenchent les récompenses visuelles.</span>
         </div>
         <div class="mq-score-sec"><span class="mq-score-sec-title">Récompenses visuelles</span></div>
-        <div class="field"><label for="mq-rewards">Récompenses</label>
-          <select id="mq-rewards">
+        <div class="mq-score-line mq-rewards-line">
+          <label for="mq-rewards">Récompenses</label>
+          <select id="mq-rewards" class="compact">
             <option value="off"${rMode==='off'?' selected':''}>Aucune</option>
             <option value="on"${rMode==='on'?' selected':''}>${rewardsOnLabel}</option>
             <option value="progressive"${rMode==='progressive'?' selected':''}>Selon la réussite (intensité)</option>
-          </select></div>
-        <div class="field"><label for="mq-rewards-fx">Forme</label>
-          <select id="mq-rewards-fx">${rewardsPackOptions(fx)}</select></div>
-        <div class="field"><label for="mq-rewards-boost">Intensité</label>
-          <input type="range" id="mq-rewards-boost" min="0" max="3" step="1" value="${boost}">
-          <span class="hint" id="mq-rewards-boost-val">${boostLabels[boost]}</span></div>
-        <button type="button" class="btn small" id="mq-rewards-try"
-                title="Déclenche tout de suite ce pack pour le voir">Tester</button>
+          </select>
+          <label for="mq-rewards-fx">Forme</label>
+          <select id="mq-rewards-fx" class="compact">${rewardsPackOptions(fx)}</select>
+          <label for="mq-rewards-boost">Intensité</label>
+          <input type="range" id="mq-rewards-boost" min="0" max="3" step="1" value="${boost}"
+                 style="flex:1 1 90px; min-width:70px; max-width:160px">
+          <span class="hint" id="mq-rewards-boost-val">${boostLabels[boost]}</span>
+          <button type="button" class="btn small" id="mq-rewards-try"
+                  title="Déclenche tout de suite ce pack pour le voir">Tester</button>
+        </div>
         <div class="mq-score-line">
         <label for="mq-rewards-bubbles">Bulle de points</label>
         <select id="mq-rewards-bubbles" class="compact">
@@ -331,7 +339,7 @@
         <select id="mq-rewards-end-fx" class="compact" title="Type d'événement visuel à l'écran de fin">${rewardsPackOptions(l.rewardsEndFx || 'fireworks')}</select>
       </div>
       ${note}
-      </div>
+      ${flat ? '' : '</div>'}
       </div>`;
   }
 
@@ -1809,7 +1817,7 @@
 
   M.renderScoreBar = function (container, opts) {
     if (!container) return;
-    container.innerHTML = scoreBarHtml(!!(opts && opts.tri), !!(opts && opts.quizz), !!(opts && opts.puzzle));
+    container.innerHTML = scoreBarHtml(!!(opts && opts.tri), !!(opts && opts.quizz), !!(opts && opts.puzzle), !!(opts && opts.flat));
     bindScoreBar(container);
     syncScoreBar(container);
   };
