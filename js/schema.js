@@ -3,7 +3,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.schema = 134;
+  window.App.__v.schema = 135;
   const App = (window.App = window.App || {});
   const esc = App.utils.escapeHtml;
 
@@ -444,6 +444,9 @@
           quizBg: '', quizBorderW: 1, quizBorderC: '#cbd5e1', quizBorderS: '',
           ansBg: '', ansBorderW: 1, ansBorderC: '#cbd5e1', ansBorderS: ''
         },
+        /* v135 : option laissee au prof - l'eleve peut-il revenir modifier
+           une question deja validee ? */
+        reanswer: false,
         questions: []
       };
     },
@@ -462,6 +465,7 @@
         ptsPerPiece: 1,           // points par pi\u00e8ce bien plac\u00e9e
         bonus: 2,                 // bonus si tout est assembl\u00e9 \u00e0 temps
         allowPreview: true,       // bouton \u00ab Revoir le mod\u00e8le \u00bb pour l\u2019\u00e9l\u00e8ve
+        modelOpacity: 22,         // v135 : opacite (%) de l'image-modele dans le cadre de realisation
         layout: {
           piecesBg: '', piecesBorderW: 1, piecesBorderC: '#cbd5e1', piecesBorderS: '',
           boardBg: '', boardBorderW: 2, boardBorderC: '#94a3b8', boardBorderS: ''

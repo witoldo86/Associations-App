@@ -37,7 +37,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.puzzle = 134;
+  window.App.__v.puzzle = 135;
   const App = window.App;
   const esc = App.utils.escapeHtml;
 
@@ -60,6 +60,10 @@
     const t = App.state.tables()[App.state.tableIndex()];
     if (!t || t.type !== 'puzzle') return App.schema.defaultPuzzle();
     if (!t.puzzle || typeof t.puzzle !== 'object') t.puzzle = App.schema.defaultPuzzle();
+    /* Opacité du modèle en filigrane (v135) : 0 à 100 %, 22 par défaut. */
+    const mo = Number(t.puzzle.modelOpacity);
+    if (!isFinite(mo)) t.puzzle.modelOpacity = 22;
+    else t.puzzle.modelOpacity = Math.min(100, Math.max(0, Math.round(mo)));
     return t.puzzle;
   };
   const layout = () => {
@@ -68,6 +72,17 @@
     return p.layout;
   };
   const msrc = (src) => (App.media && typeof App.media.resolve === 'function') ? App.media.resolve(src) : src;
+
+  /* Onglets du tableau de bord (v135) : un seul panneau visible. */
+  let pzTab = 'puzzle';
+  function applyPzTabs() {
+    if (!teacherRoot) return;
+    teacherRoot.querySelectorAll('[data-pz-tab]').forEach((b) =>
+      b.classList.toggle('is-active', b.dataset.pzTab === pzTab));
+    teacherRoot.querySelectorAll('[data-pz-pane]').forEach((p) => {
+      p.hidden = p.dataset.pzPane !== pzTab;
+    });
+  }
   const fmtPts = (n) => String(Math.round(Number(n) * 10) / 10);
   const fmtTime = (ms) => {
     const s2 = Math.max(0, Math.ceil(ms / 1000));
@@ -236,11 +251,14 @@
         for (let c = 0; c < g.cols; c++) {
           /* Mélange : position aléatoire dans la zone pièces, orientation
              aléatoire par pas de 45° (8 positions). */
+          /* v135 : Math.random() — les pièces sont mélangées DIFFÉREMMENT
+             à chaque partie (le prand déterministe donnait le même
+             rangement à chaque lancement de l'exercice). */
           pieces.push({
             r, c, locked: false,
-            cx: 40 + prand(r * 31 + c * 7 + 1) * (g.trayW - 80),
-            cy: 40 + prand(r * 17 + c * 29 + 2) * (g.WS_H - 80),
-            rot: Math.floor(prand(r * 91 + c * 13 + 3) * 8) % 8
+            cx: 40 + Math.random() * (g.trayW - 80),
+            cy: 40 + Math.random() * (g.WS_H - 80),
+            rot: Math.floor(Math.random() * 8) % 8
           });
         }
       }
@@ -386,8 +404,21 @@
   function afterDrop(s, p) {
     if (trySnap(s, p)) {
       selected = null;
-      if (s.pieces.every((x) => x.locked) && !s.finished) onComplete(s);
+      const doneAll = s.pieces.every((x) => x.locked);
+      if (doneAll && !s.finished) onComplete(s);
       else if (studentRoot && !studentRoot.hidden) renderStudent();
+      /* Récompense visuelle d'une pièce BIEN PLACÉE (v135) — dès la pièce,
+         comme pour un élément de tri bien classé (c'était le bug : aucune
+         récompense n'était déclenchée côté puzzle). */
+      try {
+        const pz = pdata();
+        const pts = Math.max(0, Number(pz && pz.ptsPerPiece) || 0);
+        if (pts > 0 && App.student && App.student.placementReward &&
+            studentRoot && !studentRoot.hidden) {
+          const el = studentRoot.querySelector('.pz-piece[data-pi="' + s.pieces.indexOf(p) + '"]');
+          if (el) App.student.placementReward(el, pts);
+        }
+      } catch (err) {}
       return true;
     }
     return false;
@@ -546,38 +577,55 @@
       '<div class="teacher puzzle-teacher-inner">' +
       '<section class="panel">' +
       '<h2>Puzzle</h2>' +
+      /* v135 : tableau de bord à ONGLETS. */
+      '<div class="dash-tabs" id="pz-dash">' +
+      '<div class="dash-tab-btns" role="tablist">' +
+      '<button type="button" class="dash-tab" data-pz-tab="style">Style général</button>' +
+      '<button type="button" class="dash-tab" data-pz-tab="consignes">Consignes</button>' +
+      '<button type="button" class="dash-tab" data-pz-tab="puzzle">Puzzle</button>' +
+      '<button type="button" class="dash-tab" data-pz-tab="score">Score et récompenses</button>' +
+      '</div>' +
+      '<div class="dash-tabpane" data-pz-pane="style">' +
       '<div id="puzzle-genstyle"></div>' +
+      '</div>' +
+      '<div class="dash-tabpane" data-pz-pane="consignes">' +
       '<div class="inline tri-head-tools">' +
       '<button type="button" class="btn" id="puzzle-title-edit">✎ Titre &amp; consigne</button>' +
       '<button type="button" class="btn" id="puzzle-intro-edit" title="Modale de consignes affichée à l\'élève à son arrivée (option — passera AVANT la fenêtre du modèle)">💬 Consignes au démarrage</button>' +
-      '<button type="button" class="btn primary" id="puzzle-img-btn">🖼 ' + (p.img ? 'Changer l\u2019image' : 'Charger l\u2019image') + '</button>' +
       '</div>' +
+      '<p class="hint">La consigne (bandeau de l\'élève) se règle avec « ✎ Titre &amp; consigne ». La modale de consignes (optionnelle) s\'affiche à chaque arrivée sur le tableau, AVANT la fenêtre du modèle.</p>' +
+      '</div>' +
+      '<div class="dash-tabpane" data-pz-pane="puzzle">' +
+      '<button type="button" class="btn primary" id="puzzle-img-btn">🖼 ' + (p.img ? 'Changer l\u2019image' : 'Charger l\u2019image') + '</button>' +
       (p.img ? '<p class="hint pz-img-hint"><img class="pz-thumb" src="' + esc(msrc(p.img)) + '" alt=""> Image chargée' +
         (p.imgCaption ? ' — ' + esc(p.imgCaption) : '') + '</p>'
         : '<p class="hint pz-img-hint">⚠ Aucune image chargée : cliquez sur « Charger l\u2019image ».</p>') +
-      '<div class="tri-dispo" role="group" aria-label="Réglages de la découpe">' +
+      '<div class="tri-dispo" role="group" aria-label="Découpe et nombre de pièces">' +
       '<span class="tri-dispo-label">Découpe :</span>' +
       '<button type="button" class="tri-dispo-btn' + (cut === 'grid' ? ' is-current' : '') + '" data-pz-cut="grid"' +
       (cut === 'grid' ? ' aria-pressed="true"' : ' aria-pressed="false"') + '>🔲 Carrés</button>' +
       '<button type="button" class="tri-dispo-btn' + (cut === 'jigsaw' ? ' is-current' : '') + '" data-pz-cut="jigsaw"' +
       (cut === 'jigsaw' ? ' aria-pressed="true"' : ' aria-pressed="false"') + '>🧩 Pièces de puzzle</button>' +
-      '<span class="tri-dispo-label">Colonnes</span>' +
-      '<select data-pz-setting="cols" title="Nombre de colonnes de pièces">' + gridOpts(p.cols) + '</select>' +
-      '<span class="tri-dispo-label">Lignes</span>' +
-      '<select data-pz-setting="rows" title="Nombre de lignes de pièces">' + gridOpts(p.rows) + '</select>' +
-      '<span class="pz-npieces hint">' + (cut === 'grid' ? '' : '') +
-      '→ ' + (Math.max(2, Math.min(6, Math.round(Number(p.cols) || 4))) * Math.max(2, Math.min(6, Math.round(Number(p.rows) || 4)))) + ' pièces</span>' +
+      /* v135 : nombre de pièces COMPACT, sur une seule ligne à côté du
+         choix de la forme des pièces. */
+      '<span class="pz-grid-line">' +
+      '<span class="tri-dispo-label">Pièces</span>' +
+      '<select class="pz-grid-sel" data-pz-setting="cols" title="Nombre de colonnes de pièces">' + gridOpts(p.cols) + '</select>' +
+      '<span class="pz-grid-x">×</span>' +
+      '<select class="pz-grid-sel" data-pz-setting="rows" title="Nombre de lignes de pièces">' + gridOpts(p.rows) + '</select>' +
+      '<span class="pz-npieces hint">→ ' + (Math.max(2, Math.min(6, Math.round(Number(p.cols) || 4))) * Math.max(2, Math.min(6, Math.round(Number(p.rows) || 4)))) + ' pièces</span>' +
+      '</span>' +
       '</div>' +
-      '<div class="tri-dispo" role="group" aria-label="Temps, points et options">' +
+      '<div class="tri-dispo" role="group" aria-label="Temps et options">' +
       '<span class="tri-dispo-label">Temps (min)</span>' +
       '<input type="number" min="0" max="180" step="1" data-pz-setting="minutes" value="' + esc(String(Math.round(Number(p.minutes) || 0))) + '" title="Temps limite en minutes — 0 ou vide = pas de chrono" style="width:5rem">' +
-      '<span class="tri-dispo-label">Points / pièce</span>' +
-      '<input type="number" min="0" step="0.5" data-pz-setting="ptsPerPiece" value="' + esc(String(Number(p.ptsPerPiece) || 0)) + '" title="Points attribués pour chaque pièce bien placée" style="width:5rem">' +
-      '<span class="tri-dispo-label">Bonus si terminé</span>' +
-      '<input type="number" min="0" step="0.5" data-pz-setting="bonus" value="' + esc(String(Number(p.bonus) || 0)) + '" title="Points bonus si le puzzle est assemblé avant la fin du chrono" style="width:5rem">' +
+      /* v135 : les points par pièce et le bonus vivent dans l'onglet
+         « Score et récompenses » (partie Points du tiroir). */
+      '<span class="tri-dispo-label">Opacité du modèle</span>' +
+      '<input type="range" min="0" max="100" step="1" data-pz-setting="modelOpacity" value="' + esc(String(pdata().modelOpacity)) + '" title="Opacité de l\'image modèle dans le cadre de réalisation de l\'élève (0 = masquée)">' +
+      '<span class="hint">' + pdata().modelOpacity + ' %</span>' +
       '<label class="tri-style-field"><input type="checkbox" data-pz-setting="allowPreview"' + (p.allowPreview === false ? '' : ' checked') + '> Autoriser à revoir le modèle pendant la partie</label>' +
       '</div>' +
-      '<div id="puzzle-scorebar" aria-label="Score et récompenses de ce puzzle"></div>' +
       '<div class="tri-dispo tri-stylebar" role="group" aria-label="Allure des zones pièces et assemblage">' +
       '<span class="tri-dispo-label">Apparence :</span>' +
       '<span class="tri-dispo-label">Pièces</span>' +
@@ -593,6 +641,11 @@
       '<input type="color" data-pz-style="boardBorderC" value="' + esc(L.boardBorderC || '#94a3b8') + '">' +
       '<select data-pz-style="boardBorderS">' + traitOptions(L.boardBorderS) + '</select>' +
       '</div>' +
+      '</div>' +
+      '<div class="dash-tabpane" data-pz-pane="score">' +
+      '<div id="puzzle-scorebar" aria-label="Score et récompenses de ce puzzle"></div>' +
+      '</div>' +
+      '</div>' +
       '</section>' +
       '</div>';
 
@@ -602,6 +655,7 @@
        présent en tête de TOUS les tableaux de bord. */
     const gs = teacherRoot.querySelector('#puzzle-genstyle');
     if (gs && App.maquette && App.maquette.renderGeneralStyle) App.maquette.renderGeneralStyle(gs);
+    applyPzTabs();
   }
 
   function onTeacherInput(e) {
@@ -645,11 +699,20 @@
         p[key] = Math.max(0, v || 0);
       }
       App.state.persist();
-      if (key === 'cols' || key === 'rows') renderTeacher();
+      if (key === 'cols' || key === 'rows' || key === 'modelOpacity') renderTeacher();
     }
   }
 
+  /* Opacité du modèle en filigrane (v135) : réglage du prof, 0 = masqué. */
+  function ghostOpacity() {
+    const mo = Number(pdata().modelOpacity);
+    return (isFinite(mo) ? Math.min(100, Math.max(0, mo)) : 22) / 100;
+  }
+
   function onTeacherClick(e) {
+    /* Onglets du tableau de bord (v135). */
+    const tabBtn = e.target.closest('[data-pz-tab]');
+    if (tabBtn) { pzTab = tabBtn.dataset.pzTab; applyPzTabs(); return; }
     if (e.target.closest('#puzzle-title-edit')) { editTitle(); return; }
     if (e.target.closest('#puzzle-intro-edit') && App.teacher.openIntroDialog) { App.teacher.openIntroDialog(); return; }
     if (e.target.closest('#puzzle-img-btn')) { editImage(); return; }
@@ -752,7 +815,7 @@
       '<span class="pz-zone-label">Pièces — molette ou ← → pour tourner</span></div>' +
       /* Espace d'assemblage (à droite) + modèle en filigrane */
       '<div class="pz-zone pz-board" style="left:' + g.bx + 'px;top:' + g.by + 'px;width:' + g.boardW + 'px;height:' + g.boardH + 'px;' + zoneStyle('boardBg', 'boardBorderW', 'boardBorderC', 'boardBorderS') + '">' +
-      (p.img ? '<img class="pz-ghost" src="' + esc(msrc(p.img)) + '" alt="" style="width:' + g.boardW + 'px;height:' + g.boardH + 'px" draggable="false">' : '') +
+      (p.img ? '<img class="pz-ghost" src="' + esc(msrc(p.img)) + '" alt="" style="width:' + g.boardW + 'px;height:' + g.boardH + 'px;opacity:' + ghostOpacity() + '" draggable="false">' : '') +
       '<span class="pz-zone-label">Espace d\u2019assemblage</span></div>' +
       /* Pièces (canvases) */
       s.pieces.map((pp, i) =>

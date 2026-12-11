@@ -2694,3 +2694,36 @@ body.student-mode #s-pools-zone .pool-col.is-expanded .item-image img{
 .tri-layout-left .tri-bins .tri-bin, .tri-layout-right .tri-bins .tri-bin{
   flex:1 1 0; min-height:110px;
 }
+
+/* ===== v135 : tableau de bord à ONGLETS (toutes les activités) ===== */
+.dash-tabs{ margin:.4rem 0 .8rem; }
+.dash-tab-btns{
+  display:flex; flex-wrap:wrap; gap:.25rem;
+  border-bottom:2px solid var(--line, #e2e8f0); padding-bottom:0;
+}
+.dash-tab{
+  appearance:none; border:1px solid transparent; border-bottom:none;
+  background:transparent; color:#64748b;
+  padding:.4rem .9rem; border-radius:8px 8px 0 0;
+  font:inherit; font-size:.9rem; cursor:pointer; margin-bottom:-2px;
+}
+.dash-tab:hover{ color:#0f172a; background:rgba(148,163,184,.15); }
+.dash-tab.is-active{
+  background:#fff; color:var(--primary, #4f46e5);
+  border-color:var(--line, #e2e8f0);
+  border-bottom:2px solid #fff; font-weight:600;
+}
+.dash-tabpane[hidden]{ display:none; }
+.dash-tabpane{ padding-top:.6rem; }
+
+/* ===== v135 : puzzle — découpe compacte sur une seule ligne ===== */
+.pz-grid-line{
+  display:inline-flex; align-items:center; gap:.3rem;
+  font-size:.85rem; color:#475569; white-space:nowrap;
+}
+.pz-grid-sel{ width:4.2rem; padding:.15rem .3rem; }
+.pz-grid-x{ font-weight:600; color:#64748b; }
+
+/* ===== v135 : quizz — option « revenir sur ses réponses » ===== */
+.qz-flag-row{ font-size:.9rem; }
+.q-validated-row{ display:inline-flex; align-items:center; gap:.5rem; flex-wrap:wrap; }

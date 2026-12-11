@@ -3,7 +3,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.state = 134;
+  window.App.__v.state = 135;
   const App = window.App;
 
   App.state = {
@@ -320,7 +320,13 @@
     /* Thème actif selon le type d'exercice (le tri a son propre réglage,
        valeurs par défaut tant que le prof ne l'a pas personnalisé). */
     activeTheme() {
+      /* v135 : le thème suit le TABLEAU courant — c'est celui que règle le
+         cadre « Style général » de son tableau de bord. Repli sur les
+         anciens thèmes d'atelier (documents d'avant v134). */
       const d = this.data;
+      const t = d.tables && d.tables[this.tableIndex()];
+      const cfgTheme = t && t.config && t.config.theme;
+      if (cfgTheme && typeof cfgTheme === 'object' && Object.keys(cfgTheme).length) return cfgTheme;
       if (this.docType() === 'tri') return (d.tri && d.tri.theme) || {};
       if (this.docType() === 'quizz') return (d.quizz && d.quizz.theme) || {};
       if (this.docType() === 'puzzle') return (d.puzzle && d.puzzle.theme) || {};

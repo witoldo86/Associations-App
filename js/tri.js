@@ -18,7 +18,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.tri = 134;
+  window.App.__v.tri = 135;
   const App = window.App;
   const esc = App.utils.escapeHtml;
 
@@ -26,6 +26,8 @@
   const DRAG_THRESHOLD = 6;
 
   let teacherRoot = null;
+  /* v135 : onglet actif du tableau de bord à onglets du tri. */
+  let triTab = 'maquette';
   let studentRoot = null;
   /* Réponses de l'élève (session) : itemId -> binId (absent = en mélange). */
   let placement = {};
@@ -254,9 +256,22 @@
     return teacherRoot;
   };
 
+  /* v135 : applique l'onglet actif du tableau de bord (boutons + panes). */
+  function applyTriTabs() {
+    if (!teacherRoot) return;
+    teacherRoot.querySelectorAll('[data-tri-tab]').forEach((b) =>
+      b.classList.toggle('is-active', b.getAttribute('data-tri-tab') === triTab));
+    teacherRoot.querySelectorAll('[data-tri-pane]').forEach((p) => {
+      p.hidden = p.getAttribute('data-tri-pane') !== triTab;
+    });
+  }
+
   function bindTeacher(root) {
     /* Délégation : la vue est re-rendue à chaque changement de données. */
     root.addEventListener('click', (e) => {
+      /* v135 : onglets du tableau de bord. */
+      const tabBtn = e.target.closest('[data-tri-tab]');
+      if (tabBtn) { triTab = tabBtn.getAttribute('data-tri-tab'); applyTriTabs(); return; }
       if (e.target.closest('#tri-title-edit')) { editTitle(); return; }
       if (e.target.closest('#tri-intro-edit') && App.teacher.openIntroDialog) { App.teacher.openIntroDialog(); return; }
       if (e.target.closest('#tri-add-item')) { chooseKind(); return; }
@@ -307,18 +322,37 @@
       '<div class="teacher tri-teacher-inner">' +
       '<section class="panel">' +
       '<h2>Exercice de tri</h2>' +
-      /* Style général (layout, couleurs, taille du texte, coins) — v134 :
-         présent en tête de TOUS les tableaux de bord. */
+      /* v135 : tableau de bord à ONGLETS (Style général / Score et
+         récompenses / Consignes / Maquette). L'espace de travail
+         (mélange + bacs) reste visible SOUS les onglets. Les réglages
+         d'apparence des bacs quittent le tableau de bord : ils restent
+         accessibles par les boutons 🎨 de chaque zone. */
+      '<div class="dash-tabs" id="tri-dash">' +
+      '<div class="dash-tab-btns" role="tablist">' +
+      '<button type="button" class="dash-tab" data-tri-tab="style">Style général</button>' +
+      '<button type="button" class="dash-tab" data-tri-tab="score">Score et récompenses</button>' +
+      '<button type="button" class="dash-tab" data-tri-tab="consignes">Consignes</button>' +
+      '<button type="button" class="dash-tab" data-tri-tab="maquette">Maquette</button>' +
+      '</div>' +
+      '<div class="dash-tabpane" data-tri-pane="style">' +
       '<div id="tri-genstyle"></div>' +
+      '</div>' +
+      '<div class="dash-tabpane" data-tri-pane="score">' +
+      '<div id="tri-scorebar" aria-label="Score et récompenses de ce tableau de tri"></div>' +
+      '</div>' +
+      '<div class="dash-tabpane" data-tri-pane="consignes">' +
       '<div class="inline tri-head-tools">' +
       '<button type="button" class="btn" id="tri-title-edit">✎ Titre &amp; consigne</button>' +
       '<button type="button" class="btn" id="tri-intro-edit" title="Modale de consignes affichée à l\'élève à son arrivée sur cet exercice (option)">💬 Consignes au démarrage</button>' +
       '</div>' +
+      '<p class="hint">La consigne (bandeau de l\'élève) se règle avec « ✎ Titre &amp; consigne ». ' +
+      'La modale de consignes (optionnelle) s\'affiche à chaque arrivée sur ce tableau.</p>' +
+      '</div>' +
+      '<div class="dash-tabpane" data-tri-pane="maquette">' +
       '<p class="hint">Créez ou importez des éléments : ils arrivent dans la <strong>zone de mélange</strong>. ' +
       'Pour définir la bonne réponse, faites glisser chaque élément dans son bac — il revient ' +
       'automatiquement en mélange chez l\u2019élève. Un élément laissé en mélange n\u2019entre pas dans le score. ' +
       'Tout est enregistré automatiquement.</p>' +
-            '<div id="tri-scorebar" aria-label="Score et récompenses de ce tableau de tri"></div>' +
       '<div class="tri-dispo" role="group" aria-label="Disposition de l\'exercice de tri (position de la zone de mélange)">' +
       '<span class="tri-dispo-label">Disposition :</span>' +
       [['top', 'Mélange au-dessus'], ['bottom', 'Mélange en dessous'],
@@ -328,25 +362,15 @@
           '" data-tri-layout="' + d[0] + '"' + (layout === d[0] ? ' aria-pressed="true"' : ' aria-pressed="false"') +
           '>' + d[1] + '</button>').join('') +
       '</div>' +
-      '<div class="tri-dispo tri-stylebar" role="group" aria-label="Apparence des zones de mélange et des bacs de ce tableau de tri">' +
-      '<span class="tri-dispo-label">Apparence :</span>' +
-      '<span class="tri-dispo-label">Bacs</span>' +
-      '<label class="tri-style-field">fond <input type="color" data-tri-style="binBg" value="' + esc(t.binBg || '#ffffff') + '" title="Couleur de fond de tous les bacs"></label>' +
-      '<label class="tri-style-field">contour <input type="number" min="0" max="10" data-tri-style="binBorderW" value="' + (t.binBorderW != null ? esc(String(t.binBorderW)) : '') + '" placeholder="—" title="Épaisseur du contour des bacs (0 = contour par défaut)"></label>' +
-      '<input type="color" data-tri-style="binBorderC" value="' + esc(t.binBorderC || '#cbd5e1') + '" title="Couleur du contour des bacs">' +
-      '<select data-tri-style="binBorderS" title="Type de trait du contour des bacs">' + traitOptions(t.binBorderS) + '</select>' +
-            '<span class="tri-style-hint" title="Réglage fin, bac par bac : fond et contour propres">🎨 = réglage par bac</span>' +
-      '</div>' +
-      '</section>' +
-      /* Outils de composition JUSTE AU-DESSUS de l'espace de travail
-         (zone de mélange + bacs) : les gestes les plus fréquents restent
-         à côté de l'endroit où les éléments arrivent. */
       '<div class="inline tri-tools-bar" role="toolbar" aria-label="Outils de composition de l\'exercice de tri">' +
       '<button type="button" class="btn primary" id="tri-add-item">＋ Ajouter un élément</button>' +
       '<button type="button" class="btn" id="tri-import-images">🖼 Importer des images (par lot)</button>' +
       '<button type="button" class="btn" id="tri-add-bin" title="Ajouter un bac de tri (les éléments y seront à classer)">+bac de tri</button>' +
       '<input type="file" id="tri-images-input" accept="image/*" multiple hidden>' +
       '</div>' +
+      '</div>' +
+      '</div>' +
+      '</section>' +
       '<div class="tri-workspace tri-layout-' + layout + '">' +
       zoneHtml('tri-mix-teacher', 'data-tri-drop="mix"', 'Zone de mélange', mixHtml,
         'Aucun élément en mélange : créez ou importez des éléments, ou faites-les revenir ici.',
@@ -383,6 +407,8 @@
         App.state.persist();
       });
     });
+    /* v135 : applique l'état des onglets après chaque re-rendu. */
+    applyTriTabs();
   }
 
   function editTitle() {

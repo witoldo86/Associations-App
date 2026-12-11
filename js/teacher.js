@@ -3,7 +3,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.teacher = 134;
+  window.App.__v.teacher = 135;
   const App = window.App;
   const T = (App.teacher = {});
   const esc = App.utils.escapeHtml;
@@ -1032,6 +1032,20 @@
     renderAll();
     App.state.onChange(() => renderAll());
     if (App.maquette) App.maquette.mount($('#maquette-panel'));
+    /* Onglets du tableau de bord Associations (v135) : le réglage du
+       format de la fenêtre d'image rejoint l'onglet « Style général », la
+       liste des lignes l'onglet « Lignes de l'exercice ». */
+    try {
+      const imgWrap = document.getElementById('cfg-imgwrap');
+      const styleSlot = document.getElementById('mq-imgmodal-slot');
+      if (imgWrap && styleSlot) {
+        styleSlot.appendChild(imgWrap);
+        imgWrap.hidden = false;
+      }
+      const rowsSection = document.getElementById('rows-panel');
+      const rowsSlot = document.getElementById('mq-pane-rows');
+      if (rowsSection && rowsSlot) rowsSlot.appendChild(rowsSection);
+    } catch (err) { console.error('[teacher] onglets', err); }
     /* Deuxième type d'exercice (TRI) : le sélecteur en tête d'espace prof
        et la vue dédiée (masquée tant que le type est « associations »). */
     if (App.tri) {
@@ -1064,28 +1078,22 @@
   }
 
   /* =========================================================
-     PANNEAU CONFIG
+     FORMAT DE LA FENÊTRE D'IMAGE (v135)
+     L'ancien panneau « Options de l'exercice » disparaît : ce réglage
+     rejoint l'onglet « Style général » du tableau de bord (le bloc est
+     déplacé dans la maquette au montage). Enregistrement automatique.
      ========================================================= */
   function panelConfig() {
     return `
-    <section class="panel">
-      <h2>Options de l'exercice</h2>
-      <div class="inline">
-        <div class="field">
-          <label for="cfg-imgmodal">Format de la fenêtre d'image (élève)</label>
-          <select id="cfg-imgmodal">
-            <option value="fullscreen">Quasi plein écran (recommandé)</option>
-            <option value="compact">Compact (ajusté à l'image)</option>
-          </select>
-        </div>
+    <div class="inline" id="cfg-imgwrap" hidden>
+      <div class="field">
+        <label for="cfg-imgmodal">Fenêtre d'image (élève)</label>
+        <select id="cfg-imgmodal">
+          <option value="fullscreen">Quasi plein écran (recommandé)</option>
+          <option value="compact">Compact (ajusté à l'image)</option>
+        </select>
       </div>
-      <p class="hint">Titre, couleurs, polices, disposition, score et récompenses
-        se règlent dans la maquette ci-dessus (cadres « Style général » et
-        « Score &amp; récompenses »).</p>
-      <div class="form-actions">
-        <button type="button" class="btn primary" id="cfg-save">Enregistrer les options</button>
-      </div>
-    </section>`;
+    </div>`;
   }
 
   /* Remplit le formulaire depuis l'état (montage, import, effacement…) */
@@ -1098,7 +1106,6 @@
     const c = cfg();
     c.layout = Object.assign({}, c.layout, { imageModal: $('#cfg-imgmodal').value });
     App.state.updateConfig(c);
-    alert('Options enregistrées.');
   }
 
   /* =========================================================
@@ -2073,7 +2080,7 @@
      ========================================================= */
 function panelRows() {
     return `
-    <section class="panel">
+    <section class="panel" id="rows-panel">
       <div class="panel-head">
         <div class="row-head-left">
           <h2>Lignes de l'exercice <span class="badge" id="row-count">0</span></h2>
@@ -3627,7 +3634,7 @@ function applyRteLineHeight(editor, lineHeightVal) {
      ÉVÉNEMENTS GLOBAUX
      ========================================================= */
   function bind() {
-    $('#cfg-save').addEventListener('click', saveConfig);
+    $('#cfg-imgmodal').addEventListener('change', saveConfig);
     $('#row-add').addEventListener('click', startAddRow);
     $('#rows-toggle-flatten').addEventListener('click', onToggleFlattenAll);
     root.addEventListener('click', (e) => {

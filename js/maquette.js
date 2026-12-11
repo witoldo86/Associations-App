@@ -6,7 +6,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.maquette = 134;
+  window.App.__v.maquette = 135;
   const App = (window.App = window.App || {});
   const M = (App.maquette = {});
   const T = App.theme;
@@ -79,6 +79,35 @@
   function setVal(key, value) {
     if (key.indexOf('theme.') === 0) draft.theme[key.slice(6)] = value;
     else draft[key] = value;
+  }
+
+  /* =========================================================
+     TABLEAU DE BORD À ONGLETS (v135 — Associations)
+     Style général / Score et récompenses / Maquette / Lignes de l'exercice.
+     L'aperçu (maquette) reste le contenu principal : il est dans son onglet,
+     les réglages dans les leurs. Le champ « Format de la fenêtre d'image »
+     (ex « Options de l'exercice ») rejoint le Style général (slot rempli
+     par teacher.js, qui possède le réglage).
+     ========================================================= */
+  function dashTabsHtml() {
+    const tab = (key, label) =>
+      '<button type="button" class="dash-tab' + (maqTab === key ? ' is-active' : '') +
+      '" data-mq-tab="' + key + '">' + label + '</button>';
+    const pane = (key, inner) =>
+      '<div class="dash-tabpane" data-mq-pane="' + key + '"' +
+      (maqTab === key ? '' : ' hidden') + '>' + inner + '</div>';
+    return `<div class="dash-tabs" id="mq-dash">
+      <div class="dash-tab-btns" role="tablist">
+        ${tab('style', 'Style général')}
+        ${tab('score', 'Score et récompenses')}
+        ${tab('maquette', 'Maquette')}
+        ${tab('rows', 'Lignes de l\'exercice')}
+      </div>
+      ${pane('style', styleBarHtml() + '<div id="mq-imgmodal-slot"></div>')}
+      ${pane('score', scoreBarHtml())}
+      ${pane('maquette', '<div class="mq-preview-col" id="mq-preview"></div>')}
+      ${pane('rows', '<div id="mq-pane-rows"></div>')}
+    </div>`;
   }
 
   /* =========================================================
@@ -213,8 +242,27 @@
     const rewardsOnLabel = puzzle ? 'Aux pièces bien placées'
       : quizz ? 'À chaque bonne réponse'
       : tri ? 'À chaque élément bien classé' : 'À chaque ligne complétée';
+    /* v135 : PUZZLE — points par pièce et bonus de fin réglés ICI
+       (partie Points du tiroir), écrits dans les données du puzzle
+       (handler data-pz-setting de l'atelier Puzzle). */
+    const pz = (function () {
+      if (!puzzle || !App.state || !App.state.tables) return null;
+      const ts = App.state.tables();
+      const t = ts[App.state.tableIndex ? App.state.tableIndex() : 0];
+      return (t && t.puzzle) || null;
+    })();
+    const pzPtsField = puzzle
+      ? `<div class="field"><label for="mq-pz-pts">Points / pièce</label>
+          <input type="number" id="mq-pz-pts" min="0" step="0.5" data-pz-setting="ptsPerPiece"
+                 value="${esc(String(Number(pz && pz.ptsPerPiece) || 0))}" title="Points attribués pour chaque pièce bien placée" style="width:5rem"></div>`
+      : '';
+    const pzBonusField = puzzle
+      ? `<div class="field"><label for="mq-pz-bonus">Bonus si tout assemblé à temps</label>
+          <input type="number" id="mq-pz-bonus" min="0" step="0.5" data-pz-setting="bonus"
+                 value="${esc(String(Number(pz && pz.bonus) || 0))}" title="Points bonus si le puzzle est assemblé avant la fin du chrono (0 = pas de bonus)" style="width:5rem"></div>`
+      : '';
     const note = puzzle
-      ? `<span class="hint mq-scorebar-note">Vaut pour CE puzzle — les points par pièce et le bonus se règlent dans l'atelier Puzzle (champs « Points / pièce » et « Bonus »).</span>`
+      ? `<span class="hint mq-scorebar-note">Vaut pour CE puzzle — points par pièce et bonus se règlent ci-dessus (partie Points).</span>`
       : quizz
       ? `<span class="hint mq-scorebar-note">Vaut pour CE quizz — le nombre de points de chaque question se règle DANS la question (bouton ✎ de la liste ci-dessous).</span>`
       : tri
@@ -235,6 +283,8 @@
         <div class="mq-score-sec"><span class="mq-score-sec-title">Points</span></div>
         ${modeField}
         ${questionsField}
+        ${pzPtsField}
+        ${pzBonusField}
         <div class="mq-score-sec"><span class="mq-score-sec-title">Chrono &amp; bonus de temps</span></div>
         <div id="mq-time-bonuses">${timeBonusRowsHtml(sc)}</div>
         <div class="mq-score-line">
@@ -286,6 +336,8 @@
   }
 
   let scorebarOpen = true;
+  /* Onglet actif du tableau de bord Associations (v135). */
+  let maqTab = 'maquette';
 
   function bindScoreBar(rootEl) {
     const bar = (rootEl || root).querySelector('#mq-scorebar');
@@ -476,9 +528,7 @@
         <strong>enregistré automatiquement</strong> (indicateur en haut à droite) et aussitôt
         visible dans les espaces élève et prof.
       </p>
-      ${styleBarHtml()}
-      ${scoreBarHtml()}
-      <div class="mq-preview-col" id="mq-preview"></div>`;
+      ${dashTabsHtml()}`;
 
     /* Le bloc « Enchaînement » vit HORS de l'aperçu re-rendu : il est
        épinglé au-dessus de la maquette et reste disponible sur TOUS les
@@ -622,6 +672,18 @@
   }
 
   function onClick(e) {
+    /* Onglets du tableau de bord (v135) : Style général / Score /
+       Maquette / Lignes. */
+    const tabBtn = e.target.closest('[data-mq-tab]');
+    if (tabBtn) {
+      maqTab = tabBtn.dataset.mqTab;
+      root.querySelectorAll('[data-mq-tab]').forEach((b) =>
+        b.classList.toggle('is-active', b.dataset.mqTab === maqTab));
+      root.querySelectorAll('[data-mq-pane]').forEach((p) => {
+        p.hidden = p.dataset.mqPane !== maqTab;
+      });
+      return;
+    }
     /* Parcours vierge : choix de la première activité (crée le tableau et
        fait sortir du mode vierge — addTable remet blank à false). */
     const blankNew = e.target.closest('[data-blank-new]');

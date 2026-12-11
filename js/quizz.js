@@ -25,7 +25,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.quizz = 134;
+  window.App.__v.quizz = 135;
   const App = window.App;
   const esc = App.utils.escapeHtml;
 
@@ -163,6 +163,17 @@
       '</div>';
   }
 
+  /* v135 : onglet actif du tableau de bord à onglets du quizz. */
+  let qzTab = 'style';
+  function applyQzTabs() {
+    if (!teacherRoot) return;
+    teacherRoot.querySelectorAll('[data-quizz-tab]').forEach((b) =>
+      b.classList.toggle('is-active', b.getAttribute('data-quizz-tab') === qzTab));
+    teacherRoot.querySelectorAll('[data-quizz-pane]').forEach((p) => {
+      p.hidden = p.getAttribute('data-quizz-pane') !== qzTab;
+    });
+  }
+
   function renderTeacher() {
     if (!teacherRoot || App.state.docType() !== 'quizz') return;
     const q = qdata();
@@ -173,19 +184,33 @@
       '<div class="teacher quizz-teacher-inner">' +
       '<section class="panel">' +
       '<h2>Quizz</h2>' +
+      /* v135 : tableau de bord \u00e0 ONGLETS \u2014 Style g\u00e9n\u00e9ral / Score et
+         r\u00e9compenses / Consignes / Maquette. La liste des questions et le
+         bouton \uff0b Question restent SOUS les onglets. */
+      '<div class="dash-tabs" id="quizz-dash">' +
+      '<div class="dash-tab-btns" role="tablist">' +
+      '<button type="button" class="dash-tab" data-quizz-tab="style">Style g\u00e9n\u00e9ral</button>' +
+      '<button type="button" class="dash-tab" data-quizz-tab="score">Score et r\u00e9compenses</button>' +
+      '<button type="button" class="dash-tab" data-quizz-tab="consignes">Consignes</button>' +
+      '<button type="button" class="dash-tab" data-quizz-tab="maquette">Maquette</button>' +
+      '</div>' +
+      '<div class="dash-tabpane" data-quizz-pane="style">' +
       '<div id="quizz-genstyle"></div>' +
+      '</div>' +
+      '<div class="dash-tabpane" data-quizz-pane="score">' +
+      '<div id="quizz-scorebar" aria-label="Score et r\u00e9compenses de ce quizz"></div>' +
+      '</div>' +
+      '<div class="dash-tabpane" data-quizz-pane="consignes">' +
       '<div class="inline tri-head-tools">' +
-      '<button type="button" class="btn" id="quizz-title-edit">✎ Titre &amp; consigne</button>' +
-      '<button type="button" class="btn" id="quizz-intro-edit" title="Modale de consignes affichée à l\'élève à son arrivée sur ce quizz (option)">💬 Consignes au démarrage</button>' +
+      '<button type="button" class="btn" id="quizz-title-edit">\u270e Titre &amp; consigne</button>' +
+      '<button type="button" class="btn" id="quizz-intro-edit" title="Modale de consignes affich\u00e9e \u00e0 l\'\u00e9l\u00e8ve \u00e0 son arriv\u00e9e sur ce quizz (option)">\ud83d\udcac Consignes au d\u00e9marrage</button>' +
       '</div>' +
-      '<p class="hint">Cliquez sur <strong>＋ Question</strong> (sous la barre Score) : une SEULE fenêtre permet de ' +
-      'composer la question — texte enrichi avec images, sons, vidéos et pages web — et de régler la réponse : ' +
-      '<strong>QCM</strong> (une ou plusieurs bonnes réponses) ou <strong>saisie libre</strong> ' +
-      '(mots attendus facultatifs), ainsi que les points. Tout est enregistré automatiquement.</p>' +
-      '<div id="quizz-scorebar" aria-label="Score et récompenses de ce quizz"></div>' +
-      '<div class="inline tri-head-tools quizz-add-row">' +
-      '<button type="button" class="btn primary" id="quizz-add-question">＋ Question</button>' +
+      /* v135 : option \u2014 l\u2019\u00e9l\u00e8ve peut-il revenir modifier une question
+         d\u00e9j\u00e0 valid\u00e9e ? (r\u00e9ponse \u00e0 la question laiss\u00e9e ouverte en v129) */
+      '<label class="tri-style-field qz-flag-row"><input type="checkbox" data-quizz-flag="reanswer"' + (q.reanswer ? ' checked' : '') + '> <strong>Autoriser l\'\u00e9l\u00e8ve \u00e0 revenir sur ses r\u00e9ponses</strong> (ajoute un bouton \u00ab Modifier ma r\u00e9ponse \u00bb sur les questions d\u00e9j\u00e0 valid\u00e9es)</label>' +
+      '<p class="hint">La modale de consignes (optionnelle) s\'affiche \u00e0 chaque arriv\u00e9e sur ce tableau.</p>' +
       '</div>' +
+      '<div class="dash-tabpane" data-quizz-pane="maquette">' +
       '<div class="tri-dispo tri-stylebar" role="group" aria-label="Allure des zones question et réponse">' +
       '<span class="tri-dispo-label">Apparence :</span>' +
       '<span class="tri-dispo-label">Question</span>' +
@@ -201,6 +226,15 @@
       '<input type="color" data-quizz-style="ansBorderC" value="' + esc(L.ansBorderC || '#cbd5e1') + '" title="Couleur du contour de la zone réponse">' +
       '<select data-quizz-style="ansBorderS" title="Type de trait du contour de la zone réponse">' + traitOptions(L.ansBorderS) + '</select>' +
       '</div>' +
+      '</div>' +
+      '</div>' +
+      '<p class="hint">Cliquez sur <strong>\uff0b Question</strong> : une SEULE fen\u00eatre permet de ' +
+      'composer la question \u2014 texte enrichi avec images, sons, vid\u00e9os et pages web \u2014 et de r\u00e9gler la r\u00e9ponse : ' +
+      '<strong>QCM</strong> (une ou plusieurs bonnes r\u00e9ponses) ou <strong>saisie libre</strong> ' +
+      '(mots attendus facultatifs), ainsi que les points. Tout est enregistr\u00e9 automatiquement.</p>' +
+      '<div class="inline tri-head-tools quizz-add-row">' +
+      '<button type="button" class="btn primary" id="quizz-add-question">\uff0b Question</button>' +
+      '</div>' +
       '<div class="quizz-qlist">' +
       (qs.map((qq) => questionRow(qq)).join('') ||
         '<p class="hint tri-empty-hint">Aucune question : cliquez sur « ＋ Question ».</p>') +
@@ -214,9 +248,18 @@
        présent en tête de TOUS les tableaux de bord. */
     const gs = teacherRoot.querySelector('#quizz-genstyle');
     if (gs && App.maquette && App.maquette.renderGeneralStyle) App.maquette.renderGeneralStyle(gs);
+    /* v135 : applique l'état des onglets après chaque re-rendu. */
+    applyQzTabs();
   }
 
   function onTeacherInput(e) {
+    /* v135 : cases à cocher du tableau de bord (ex. revenir en arrière). */
+    const flagEl = e.target.closest('[data-quizz-flag]');
+    if (flagEl) {
+      qdata()[flagEl.dataset.quizzFlag] = !!flagEl.checked;
+      App.state.persist();
+      return;
+    }
     const styleEl = e.target.closest('[data-quizz-style]');
     if (styleEl) {
       const L = layout();
@@ -332,6 +375,9 @@
   }
 
   function onTeacherClick(e) {
+    /* v135 : onglets du tableau de bord. */
+    const tabBtn = e.target.closest('[data-quizz-tab]');
+    if (tabBtn) { qzTab = tabBtn.getAttribute('data-quizz-tab'); applyQzTabs(); return; }
     if (e.target.closest('#quizz-title-edit')) { editTitle(); return; }
     if (e.target.closest('#quizz-intro-edit') && App.teacher.openIntroDialog) { App.teacher.openIntroDialog(); return; }
     if (e.target.closest('#quizz-add-question')) { addQuestion(); return; }
@@ -613,7 +659,7 @@
       return '<div class="a-zone">' +
         '<textarea class="q-free" data-free="' + esc(q.id) + '" rows="3" placeholder="Écris ta réponse ici…" ' +
         (r.validated ? 'disabled' : '') + '>' + esc(r.text || '') + '</textarea>' +
-        (r.validated ? validatedBadge(q, r) :
+        (r.validated ? reanswerHtml(q, r) :
           '<button type="button" class="btn primary q-validate" data-validate="' + esc(q.id) + '">Valider ma réponse</button>') +
         '</div>';
     }
@@ -630,10 +676,40 @@
         (r.validated ? ' disabled' : '') + '>' + esc(p.text || '—') + '</button>';
     }).join('');
     return '<div class="a-zone"><div class="qcm">' + props + '</div>' +
-      (r.validated ? validatedBadge(q, r) :
+      (r.validated ? reanswerHtml(q, r) :
         '<button type="button" class="btn primary q-validate" data-validate="' + esc(q.id) + '"' +
         ((r.props || []).length ? '' : ' disabled') + '>Valider ma réponse</button>') +
       '</div>';
+  }
+
+  /* v135 : badge « validée » +, si le prof l'a permis (option du tableau de
+     bord onglet Consignes), bouton « Modifier ma réponse » pour revenir
+     sur la question. */
+  function reanswerHtml(q, r) {
+    const badge = validatedBadge(q, r);
+    if (!r.validated || !qdata().reanswer) return badge;
+    return '<span class="q-validated-row">' + badge +
+      '<button type="button" class="btn small q-reanswer" data-reanswer="' + esc(q.id) +
+      '" title="Revenir sur cette question pour modifier la réponse">Modifier ma réponse</button></span>';
+  }
+
+  /* v135 : « Modifier ma réponse » — la question redevient modifiable :
+     la validation et la correction sont effacées, le tableau sort du score
+     cumulé jusqu'à ce qu'il soit à nouveau complété (même logique que
+     « Recommencer » pour CE tableau). */
+  function reanswer(qid) {
+    const r = responses[String(qid)];
+    if (!r || !r.validated) return;
+    r.validated = false;
+    r.correct = null;
+    navPulse = false;
+    if (App.student && App.student.clearTableResult) {
+      App.student.clearTableResult(App.state.tableIndex ? App.state.tableIndex() : 0);
+    }
+    if (App.student && App.student.dismissEndScreen) App.student.dismissEndScreen();
+    if (App.student && App.student.syncNavButtons) App.student.syncNavButtons();
+    if (quizOpen) updateQuizModal();
+    else renderStudent();
   }
 
   function validatedBadge(q, r) {
@@ -765,6 +841,9 @@
       updateQuizModal();
       return;
     }
+    /* v135 : revenir sur une question déjà validée (si le prof l'a permis). */
+    const reBtn = e.target.closest('.q-reanswer');
+    if (reBtn) { reanswer(reBtn.dataset.reanswer); return; }
     const valBtn = e.target.closest('.q-validate');
     if (valBtn) validateQuestion(valBtn.dataset.validate);
   }
@@ -862,6 +941,9 @@
       renderStudent();
       return;
     }
+    /* v135 : revenir sur une question déjà validée (si le prof l'a permis). */
+    const reBtn = e.target.closest('.q-reanswer');
+    if (reBtn) { reanswer(reBtn.dataset.reanswer); return; }
     const valBtn = e.target.closest('.q-validate');
     if (valBtn) validateQuestion(valBtn.dataset.validate);
   }
