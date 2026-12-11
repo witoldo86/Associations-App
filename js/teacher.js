@@ -3,7 +3,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.teacher = 139;
+  window.App.__v.teacher = 140;
   const App = window.App;
   const T = (App.teacher = {});
   const esc = App.utils.escapeHtml;
@@ -2495,10 +2495,21 @@ function onToggleFlattenAll() {
            <button type="button" class="btn" data-richtext-preview="${esc(m.id)}"
                    title="Montrer la fenêtre de lecture vue par l'élève">👁 Aperçu élève</button>
          </div>` : '';
+    /* v140 — page web : prévenir le prof que certains sites refusent
+       d'être intégrés dans un cadre (protection du site visité) ; côté
+       élève, un bouton « Ouvrir dans un nouvel onglet » est toujours
+       affiché sous la page, ce qui contourne le refus. */
+    const urlHint = m.kind === 'url'
+      ? `<p class="hint web-editor-hint">🌍 Certains sites (Google, Wikipédia, la presse…) refusent d'être
+           affichés dans un cadre intégré : le navigateur montrera une page d'erreur
+           à la place. Ce n'est pas un dysfonctionnement — l'élève verra toujours un
+           bouton « Ouvrir dans un nouvel onglet » sous la page pour l'ouvrir en
+           pleine page. Un fichier local (ex. jeu.html) s'affiche toujours.</p>` : '';
     return `
       <fieldset class="module-fieldset" data-module="${esc(m.id)}" data-kind="${esc(m.kind)}" data-label="${esc(m.label || '')}">
         <legend>${esc(m.label || m.id)} <span class="badge">${esc(type.label)}</span></legend>
         ${sharedBar}
+        ${urlHint}
         ${fields.map((f) => renderField(key, f, rtCount >= 2)).join('')}
         ${preview}
       </fieldset>`;

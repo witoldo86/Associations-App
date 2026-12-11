@@ -386,6 +386,17 @@ body.student-mode .item-text>span,
 .modal-wide .tr-frame{ flex:1 1 auto; height:auto; min-height:0; }
 .modal-wide .modal-rich{ flex:0 0 auto; }
 .modal-web-link{ margin:0; flex:0 0 auto; font-size:.85rem; }
+/* v140 — barre sous une page web intégrée : bouton « Ouvrir dans un
+   nouvel onglet » + aide (certains sites refusent l'intégration dans un
+   cadre : protection X-Frame-Options du site visité, pas un bug). */
+.web-frame-bar{
+  flex:0 0 auto; display:flex; flex-wrap:wrap; align-items:center;
+  gap:.35rem .9rem; margin:.5rem 0 0; padding:.35rem .55rem;
+  background:var(--panel); border:1px solid var(--line); border-radius:8px;
+}
+.web-frame-open{ flex:0 0 auto; text-decoration:none; }
+.web-frame-hint{ flex:1 1 16rem; font-size:.78rem; color:var(--muted); line-height:1.35; }
+.web-editor-hint{ margin:.25rem 0 .5rem; }
 .modal-body img{ max-width:100%; display:block; margin:0 auto; border-radius:8px; }
 .modal-text{ margin:0; line-height:1.55; white-space:pre-wrap; }
 .modal-rich{

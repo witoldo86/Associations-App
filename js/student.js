@@ -3,7 +3,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.student = 139;
+  window.App.__v.student = 140;
   const App = window.App;
   const S = (App.student = {});
   const esc = App.utils.escapeHtml;
@@ -897,7 +897,7 @@
     } else if (st.kind === 'url') {
       body = v.src
         ? '<iframe class="tr-frame" src="' + esc(v.src) + '" sandbox="allow-scripts allow-same-origin"></iframe>' +
-          '<p class="tr-frame-link"><a href="' + esc(v.src) + '" target="_blank" rel="noopener">Ouvrir dans un nouvel onglet</a></p>'
+          App.utils.webFrameBar(v.src)
         : '';
     }
     const rich = v.html
@@ -1408,6 +1408,7 @@
         : m.kind === 'video'
           ? '<video controls src="' + esc(App.media.resolve(v.src)) + '" style="width:100%;max-height:60vh"></video>'
           : '<iframe class="modal-web-frame" src="' + esc(v.src) + '" sandbox="allow-scripts allow-same-origin"></iframe>') +
+        (m.kind === 'url' && v && v.src ? App.utils.webFrameBar(v.src) : '') +
         (v.html ? '<div class="modal-rich" style="margin-top:.75rem">' + App.utils.resolveMediaInHtml(v.html) + '</div>' : '');
     } else if (typeof type.open === 'function') {
       type.open(v);

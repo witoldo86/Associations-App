@@ -2,7 +2,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.utils = 139;
+  window.App.__v.utils = 140;
   const App = (window.App = window.App || {});
   const utils = (App.utils = {});
 
@@ -197,6 +197,23 @@
       })
       .replace(/[\s\u00a0]+/g, ' ')
       .trim();
+  };
+
+  /* v140 — barre affichée sous une page web intégrée (iframe) : bouton
+     « Ouvrir dans un nouvel onglet » + aide. Certains sites refusent
+     d'être affichés dans un cadre (protection choisie par le site visité,
+     en-tête X-Frame-Options) : le navigateur montre alors une page
+     d'erreur à la place — le bouton permet d'ouvrir le site en pleine
+     page, ce qui fonctionne toujours. Partagée par les trois endroits où
+     une page web est intégrée : modale de lecture d'un module, étape
+     « Page web » d'une transition, modale générique des types. */
+  utils.webFrameBar = function (src) {
+    return '<div class="web-frame-bar">' +
+      '<a class="btn small web-frame-open" href="' + utils.escapeHtml(src) +
+      '" target="_blank" rel="noopener">\ud83c\udf0d Ouvrir dans un nouvel onglet</a>' +
+      '<span class="web-frame-hint">Si le site affiche une erreur au lieu de la page ' +
+      '(il refuse d\u2019être intégré dans un cadre), utilisez ce bouton pour l\u2019ouvrir en pleine page.</span>' +
+      '</div>';
   };
 
   /** Couleur de texte lisible sur un fond donné (bandeaux colorés) :

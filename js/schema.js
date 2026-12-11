@@ -3,7 +3,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.schema = 139;
+  window.App.__v.schema = 140;
   const App = (window.App = window.App || {});
   const esc = App.utils.escapeHtml;
 
@@ -132,7 +132,7 @@
         const page = v.src
           ? '<iframe class="modal-web-frame" src="' + esc(v.src) + '" ' +
             'sandbox="allow-scripts allow-same-origin"></iframe>' +
-            '<p class="modal-web-link"><a href="' + esc(v.src) + '" target="_blank" rel="noopener">Ouvrir dans un nouvel onglet</a></p>'
+            App.utils.webFrameBar(v.src)
           : '';
         const rich = v.html
           ? '<div class="modal-rich" style="margin-top:.75rem">' + App.utils.resolveMediaInHtml(v.html) + '</div>'
