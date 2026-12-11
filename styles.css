@@ -1946,10 +1946,12 @@ body.student-mode #s-pools-zone .pool-col.is-expanded .item-image img{
   margin-bottom:.7rem; padding:.5rem .7rem; background:#fff;
   border:1px solid #e2e8f0; border-radius:12px;
 }
-.mq-tables-title{ font-weight:600; font-size:.82rem; color:#475569; margin-right:.3rem; }
+/* v139 : l'espace « Enchaînement » gagne en consistance — boutons plus
+   grands, tiroir « Résumé » de l'activité sélectionnée. */
+.mq-tables-title{ font-weight:600; font-size:.95rem; color:#334155; margin-right:.5rem; }
 .mq-tb-pill{
   border:1px solid #cbd5e1; background:#f8fafc; border-radius:999px;
-  padding:.22rem .8rem; font-size:.82rem; cursor:pointer; color:#334155;
+  padding:.5rem 1.2rem; font-size:1rem; cursor:pointer; color:#334155;
 }
 .mq-tb-pill:hover{ background:#eef2f7; }
 /* Réordonner les tableaux par glisser : les pastilles se saisissent, la
@@ -1969,9 +1971,22 @@ body.student-mode #s-pools-zone .pool-col.is-expanded .item-image img{
      Saisissable : la déposer sur une autre pastille ⛓ échange les deux
      transitions. */
   border:1px solid #7c3aed; background:#7c3aed; color:#fff; cursor:grab;
-  font-size:.9rem; line-height:1; padding:.22rem .5rem; border-radius:8px;
+  font-size:1.05rem; line-height:1; padding:.45rem .7rem; border-radius:8px;
   opacity:1; touch-action:none;
 }
+/* v139 : tiroir « Résumé » de l'activité sélectionnée (consignes, points
+   attribuables, nombre de questions). */
+.mq-tb-info{ border-style:solid; }
+.mq-tb-info.is-open{ background:#eff6ff; border-color:#93c5fd; color:#1d4ed8; font-weight:600; }
+.mq-tb-drawer{
+  margin:.5rem 0 .8rem; padding:.7rem .9rem;
+  background:#f8fafc; border:1px solid #e2e8f0; border-radius:12px;
+  font-size:.92rem; color:#334155;
+}
+.mq-tb-drawer-title{ font-weight:600; margin:0 0 .45rem; color:#0f172a; }
+.mq-tb-drawer ul{ margin:.2rem 0 0; padding-left:1.1rem; }
+.mq-tb-drawer li{ margin:.15rem 0; }
+.mq-tb-drawer .mq-tb-sum-muted{ color:#64748b; }
 .mq-tb-chain:hover{ opacity:1; background:#6d28d9; }
 .mq-tb-chain.tr-dragging{ opacity:.45; }
 .mq-tb-chain.tr-drop-hover{ box-shadow:0 0 0 2px #f59e0b; }
@@ -2070,6 +2085,14 @@ body.student-mode #s-pools-zone .pool-col.is-expanded .item-image img{
   grid-auto-rows:minmax(0,1fr);
   gap:.6rem; margin-bottom:0;
 }
+/* v139 : disposition gauche/droite — les LIGNES du plateau sont centrées
+   VERTICALEMENT (au lieu d'être tassées en haut). Marges automatiques sur
+   deux espaceurs invisibles : si les lignes débordent, les marges valent 0,
+   donc rien n'est coupé en haut (centrage « sûr »). */
+.student.pools-left .board::before,
+.student.pools-left .board::after,
+.student.pools-right .board::before,
+.student.pools-right .board::after{ content:''; margin:auto 0; }
 /* Petit écran : on revient à l'empilement habituel (réserves au-dessus). */
 @media(max-width:780px){
   .student.pools-left .student-center,
@@ -2709,7 +2732,15 @@ body.student-mode #s-pools-zone .pool-col.is-expanded .item-image img{
 }
 
 /* ===== v135 : tableau de bord à ONGLETS (toutes les activités) ===== */
-.dash-tabs{ margin:.4rem 0 .8rem; }
+/* v139 : la zone d'onglets est ENCADRÉE — le bloc se détache clairement du
+   reste du tableau de bord (bordure, fond blanc, coins arrondis). */
+.dash-tabs{
+  margin:.4rem 0 .8rem;
+  border:1px solid var(--line, #e2e8f0);
+  border-radius:12px;
+  background:#fff;
+  padding:.45rem .7rem .7rem;
+}
 .dash-tab-btns{
   display:flex; flex-wrap:wrap; gap:.25rem;
   border-bottom:2px solid var(--line, #e2e8f0); padding-bottom:0;

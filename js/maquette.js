@@ -6,7 +6,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.maquette = 138;
+  window.App.__v.maquette = 139;
   const App = (window.App = window.App || {});
   const M = (App.maquette = {});
   const T = App.theme;
@@ -68,6 +68,9 @@
       subtitle: c.subtitle || '',
       theme: T.resolve(c.theme),
       poolsSide: ['bottom', 'left', 'right'].indexOf(c.layout && c.layout.poolsSide) !== -1 ? c.layout.poolsSide : 'top',
+      /* v139 : ordre des bacs DANS les réserves, indépendant de l'ordre des
+         colonnes du plateau (liste d'ids de modules ; [] = ordre naturel). */
+      poolOrder: (c.layout && Array.isArray(c.layout.poolOrder)) ? c.layout.poolOrder.map(String) : [],
       boardCols: gridN(c.layout && c.layout.boardCols),
       poolsCols: gridN(c.layout && c.layout.poolsCols),
       modules: clone(c.modules),
@@ -737,6 +740,11 @@
       else if (act === 'chain' && App.teacher && App.teacher.openTransitionDialog) {
         App.teacher.openTransitionDialog(i);
       }
+      else if (act === 'info') {
+        /* v139 : tiroir « Résumé » de l'activité sélectionnée. */
+        tbSummaryOpen = !tbSummaryOpen;
+        renderSeqBar(document.getElementById('seq-bar') || document.getElementById('mq-tables-slot'));
+      }
       return;
     }
     /* Pilules de ligne : ouvrir l'éditeur de lignes sur l'onglet du module choisi */
@@ -851,6 +859,15 @@
     c.layout = Object.assign({}, c.layout, {
       poolsSide: draft.poolsSide, boardCols: draft.boardCols, poolsCols: draft.poolsCols
     });
+    /* v139 : ordre des bacs des réserves DISSOCIÉ de l'ordre du plateau.
+       On ne l'enregistre que s'il diffère de l'ordre naturel (fichiers propres). */
+    {
+      const assocIds = draft.modules.filter((m) => m.role === 'associate').map((m) => String(m.id));
+      const po = (draft.poolOrder || []).map(String).filter((x) => assocIds.indexOf(x) !== -1);
+      assocIds.forEach((x) => { if (po.indexOf(x) === -1) po.push(x); });
+      if (po.length && po.join('|') !== assocIds.join('|')) c.layout.poolOrder = po;
+      else delete c.layout.poolOrder;
+    }
     c.modules = clone(draft.modules);
     // updateConfig déclenche onChange (le brouillon est reconstruit) :
     // on garde donc l'ordre des lignes du brouillon AVANT l'appel.
@@ -1122,6 +1139,95 @@
      entre deux tableaux ouvre la fenêtre de transition (écrans entre les
      deux, avec ou sans questions). ＋ Tableau : ajoute un tableau à la suite.
      ========================================================= */
+  /* v139 : tiroir « Résumé » de l'Enchaînement — pour l'activité
+     sélectionnée : la ou les consignes, les points attribuables (barème de
+     l'activité + questions + bonus de temps) et le nombre de questions. */
+  let tbSummaryOpen = false;
+  function tableSummaryHtml(i) {
+    const St = App.state;
+    const t = St.tables()[i];
+    if (!t) return '';
+    const type = St.tableType(i);
+    const title = St.tableTitle(i);
+    const typeLabel = type === 'tri' ? 'Tri' : type === 'quizz' ? 'Quizz' : type === 'puzzle' ? 'Puzzle' : 'Associations';
+    const strip = (h) => (App.utils.stripHtml ? String(App.utils.stripHtml(h)) : String(h).replace(/<[^>]*>/g, ' '));
+    const fmt = (n) => (Math.round((Number(n) || 0) * 2) / 2).toString().replace('.', ',');
+    let sub = '';
+    if (type === 'assoc') sub = (t.config && t.config.subtitle) || '';
+    else if (type === 'tri') sub = (t.tri && t.tri.subtitle) || '';
+    else if (type === 'quizz') sub = (t.quizz && t.quizz.subtitle) || '';
+    else if (type === 'puzzle') sub = (t.puzzle && t.puzzle.subtitle) || '';
+    const consigneTxt = strip(String(sub || '')).replace(/\s+/g, ' ').trim();
+    const introOn = !!(t.config && t.config.intro && t.config.intro.on);
+    const bonuses = (t.config && t.config.scoring && Array.isArray(t.config.scoring.timeBonuses)) ? t.config.scoring.timeBonuses : [];
+    let ptsTxt = '';
+    let ptsTotal = 0;
+    let qCountTxt = null;
+    if (type === 'assoc') {
+      const rowsN = Array.isArray(t.rows) ? t.rows.length : 0;
+      const mods = ((t.config && t.config.modules) || []).filter((m) => m.role === 'associate');
+      const sc = (t.config && t.config.scoring) || {};
+      const mode = sc.mode || 'all-or-nothing';
+      if (mode === 'pairs') {
+        ptsTotal = rowsN * mods.length;
+        ptsTxt = fmt(ptsTotal) + ' (1 point par étiquette bien placée — ' + rowsN + ' × ' + mods.length + ')';
+      } else if (mode === 'weighted') {
+        const wgt = sc.weights || {};
+        const sum = mods.reduce((s, m) => s + (Number(wgt[m.id]) || 1), 0);
+        ptsTotal = rowsN * sum;
+        ptsTxt = fmt(ptsTotal) + ' (valeurs par module — ' + rowsN + ' lignes × ' + fmt(sum) + ')';
+      } else {
+        ptsTotal = rowsN;
+        ptsTxt = fmt(ptsTotal) + ' (1 point par ligne juste — ' + rowsN + ' lignes)';
+      }
+      const qmode = sc.questions || 'points';
+      const qPtsOf = (qs) => qs.reduce((s, q) => s + (App.utils.qMaxPoints ? App.utils.qMaxPoints(q) : (Number(q.points) || 1)), 0);
+      let qsAll = [];
+      mods.forEach((m) => { qsAll = qsAll.concat(App.utils.qNormalize ? App.utils.qNormalize(m) : (m.questions || [])); });
+      (t.rows || []).forEach((r) => {
+        const rq = (r && r.questions) || {};
+        Object.keys(rq).forEach((mid) => {
+          qsAll = qsAll.concat(App.utils.qNormalize ? App.utils.qNormalize({ questions: rq[mid] }) : (rq[mid] || []));
+        });
+      });
+      qCountTxt = String(qsAll.length);
+      if (qsAll.length && qmode === 'one') { ptsTotal += qsAll.length; ptsTxt += ' + ' + qsAll.length + ' pt(s) de questions (1 par question juste)'; }
+      else if (qsAll.length && qmode === 'points') { const qp = qPtsOf(qsAll); ptsTotal += qp; ptsTxt += ' + ' + fmt(qp) + ' pt(s) de questions (barème du prof)'; }
+      else if (qsAll.length) ptsTxt += ' (questions hors score)';
+    } else if (type === 'tri') {
+      const items = (t.tri && t.tri.items) || [];
+      const correct = (t.tri && t.tri.correct) || {};
+      const counted = items.filter((it) => correct[String(it.id)]);
+      const ptsOf = (it) => (it.pts == null ? 1 : Math.max(0, Math.round((Number(it.pts) || 0) * 2) / 2));
+      ptsTotal = counted.reduce((s, it) => s + ptsOf(it), 0);
+      ptsTxt = fmt(ptsTotal) + ' (' + counted.length + ' élément(s) classé(s) — valeur de chaque élément au choix du prof)';
+    } else if (type === 'quizz') {
+      const qs = (t.quizz && t.quizz.questions) || [];
+      ptsTotal = qs.reduce((s, q) => s + Math.max(0, Number(q.points) || 1), 0);
+      ptsTxt = fmt(ptsTotal) + ' (' + qs.length + ' question(s), barème question par question)';
+      qCountTxt = String(qs.length);
+    } else if (type === 'puzzle') {
+      const pz = t.puzzle || {};
+      const pieces = Math.max(1, Number(pz.cols) || 4) * Math.max(1, Number(pz.rows) || 4);
+      const per = Math.max(0, Number(pz.ptsPerPiece) || 1);
+      ptsTotal = pieces * per;
+      ptsTxt = fmt(ptsTotal) + ' (' + pieces + ' pièces × ' + fmt(per) + ' pt(s))';
+      const bonus = Number(pz.bonus) || 0;
+      if (Number(pz.minutes) > 0 && bonus > 0) { ptsTotal += bonus; ptsTxt += ' + ' + fmt(bonus) + ' pt(s) de bonus (fini en ≤ ' + Number(pz.minutes) + ' min)'; }
+    }
+    if (bonuses.length) {
+      const bPts = bonuses.reduce((s, b) => s + (Number(b.pts) || 0), 0);
+      ptsTotal += bPts;
+      ptsTxt += ' + ' + fmt(bPts) + ' pt(s) de bonus de temps (' + bonuses.length + ')';
+    }
+    return '<div class="mq-tb-drawer-title">Résumé — « ' + esc(title||'') + ' » <span class="mq-tb-sum-muted">(' + typeLabel + ')</span></div>' +
+      '<ul>' +
+      '<li><strong>Consigne(s) :</strong> ' + (consigneTxt ? esc(consigneTxt) : '<span class="mq-tb-sum-muted">aucune</span>') +
+        (introOn ? ' <span class="mq-tb-sum-muted">+ modale de consignes au démarrage (activée)</span>' : '') + '</li>' +
+      '<li><strong>Points attribuables :</strong> ' + esc(ptsTxt) + '</li>' +
+      (qCountTxt != null ? '<li><strong>Questions :</strong> ' + esc(qCountTxt) + '</li>' : '') +
+      '</ul>';
+  }
   function tableBarHtml() {
     const tables = App.state.tables();
     const cur = App.state.tableIndex();
@@ -1157,7 +1263,12 @@
       parts.push('<button type="button" class="mq-tb-pill mq-tb-test" data-tb-act="test" data-tb-i="' + cur + '"' +
         ' title="Essayer « ' + esc(App.state.tableTitle(cur)) + ' » comme le verra l\'élève">▶ Tester</button>');
     }
-    return '<div class="mq-tables"><span class="mq-tables-title">Enchaînement</span>' + parts.join('') + '</div>';
+    if (!blankMode) {
+      parts.push('<button type="button" class="mq-tb-pill mq-tb-info' + (tbSummaryOpen ? ' is-open' : '') +
+        '" data-tb-act="info" title="Résumé de l\'activité sélectionnée : consignes, points attribuables, nombre de questions">ⓘ Résumé</button>');
+    }
+    return '<div class="mq-tables"><span class="mq-tables-title">Enchaînement</span>' + parts.join('') + '</div>' +
+      (tbSummaryOpen ? '<div class="mq-tb-drawer">' + tableSummaryHtml(cur) + '</div>' : '');
   }
 
   function renderPreview() {
@@ -1214,6 +1325,18 @@
     const style = Object.keys(vars).map((k) => k + ':' + vars[k]).join(';') + ';--pv:' + pv;
 
     const assoc = draft.modules.filter((m) => m.role === 'associate');
+    /* v139 : l'ordre des bacs des RÉSERVES peut être DISSOCIÉ de l'ordre des
+       colonnes du plateau (draft.poolOrder). Sans ordre mémorisé, même ordre. */
+    const poolsList = (() => {
+      const wanted = (draft.poolOrder || []).map(String);
+      const out = [];
+      wanted.forEach((id) => {
+        const m = assoc.find((x) => String(x.id) === id);
+        if (m) out.push(m);
+      });
+      assoc.forEach((m) => { if (out.indexOf(m) === -1) out.push(m); });
+      return out;
+    })();
     const LD = (App.state.config() && App.state.config().layout) || {};
     const inZone = (z) => draft.modules.filter((m) => m.role === 'informative' && m.zone === z);
 
@@ -1251,17 +1374,17 @@
        (un bac par ligne), comme chez l'élève. */
     const verticalPools = draft.poolsSide === 'left' || draft.poolsSide === 'right';
     if (verticalPools) {
-      poolsInner = assoc.map((m) =>
+      poolsInner = poolsList.map((m) =>
         '<div class="mq-mrow">' + miniChip(m, true) + '</div>').join('');
     } else if (poolsOneLine) {
       const n = assoc.length;
       const fair = n > 1 ? 'calc((100% - ' + (9 * (n - 1)) + 'px)/' + n + ')' : '100%';
       const poolParts = [];
       assoc.forEach((m, i) => { if (i) poolParts.push('9px'); poolParts.push('minmax(min(190px,' + fair + '),' + poolSpanOf(m) + 'fr)'); });
-      poolsInner = assoc.map((m) => miniChip(m, false)).join(RESIZER);
+      poolsInner = poolsList.map((m) => miniChip(m, false)).join(RESIZER);
       poolsMiniAttr = ' style="grid-template-columns:' + poolParts.join(' ') + '"';
     } else {
-      poolsInner = chunkOf(assoc, pc).map((g) =>
+      poolsInner = chunkOf(poolsList, pc).map((g) =>
         '<div class="mq-mrow">' + g.map((m) => miniChip(m, true)).join(RESIZER) + '</div>').join('');
     }
     const poolsChip = '<div class="mq-chip mq-chip-pools" data-drag-kind="pools" data-drag-id="pools">' +
@@ -1711,6 +1834,9 @@
 
   /* Réordonne les modules à associer depuis la mini-grille des Réserves.
      Un module informatif déposé dans les Réserves devient « à associer ». */
+  /* v139 : réordonner les bacs des RÉSERVES ne touche PLUS à l'ordre des
+     colonnes du plateau : on mémorise un ordre propre (poolOrder, liste
+     d'ids de modules). Le plateau garde l'ordre naturel des modules. */
   function moveInPools(id, index) {
     const m = draft.modules.find((x) => x.id === id);
     if (!m) return;
@@ -1718,12 +1844,12 @@
       m.role = 'associate';
       delete m.zone;
     }
-    const members = draft.modules.filter((x) => x.role === 'associate');
-    members.splice(members.indexOf(m), 1);
-    const at = members[Math.max(0, Math.min(index, members.length))];
-    draft.modules = draft.modules.filter((x) => x !== m);
-    if (!at) draft.modules.push(m);
-    else draft.modules.splice(draft.modules.indexOf(at), 0, m);
+    const assocIds = draft.modules.filter((x) => x.role === 'associate').map((x) => String(x.id));
+    const wanted = (draft.poolOrder || []).map(String).filter((x) => assocIds.indexOf(x) !== -1);
+    assocIds.forEach((x) => { if (wanted.indexOf(x) === -1) wanted.push(x); });
+    const rest = wanted.filter((x) => x !== String(id));
+    rest.splice(Math.max(0, Math.min(Number(index) || 0, rest.length)), 0, String(id));
+    draft.poolOrder = rest;
   }
 
   function moveRow(id, index) {

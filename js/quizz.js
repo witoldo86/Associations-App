@@ -25,7 +25,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.quizz = 138;
+  window.App.__v.quizz = 139;
   const App = window.App;
   const esc = App.utils.escapeHtml;
 
@@ -185,15 +185,14 @@
       '<section class="panel">' +
       '<h2>Quizz</h2>' +
       /* v135 : tableau de bord \u00e0 ONGLETS \u2014 Style g\u00e9n\u00e9ral / Score et
-         r\u00e9compenses / Consignes / Maquette. v138 : la liste des questions
-         reste sous les onglets ; le bouton \uff0b Question est dans l'onglet
-         Maquette. */
+         r\u00e9compenses / Consignes / Maquette. v139 : onglets Consignes et Maquette FUSIONNES ; la liste des questions
+         reste sous les onglets ; le bouton \uff0b Question vit dans l'onglet
+         fusionne. */
       '<div class="dash-tabs" id="quizz-dash">' +
       '<div class="dash-tab-btns" role="tablist">' +
       '<button type="button" class="dash-tab" data-quizz-tab="style">Style g\u00e9n\u00e9ral</button>' +
       '<button type="button" class="dash-tab" data-quizz-tab="score">Score et r\u00e9compenses</button>' +
-      '<button type="button" class="dash-tab" data-quizz-tab="consignes">Consignes</button>' +
-      '<button type="button" class="dash-tab" data-quizz-tab="maquette">Maquette</button>' +
+      '<button type="button" class="dash-tab" data-quizz-tab="maquette">Consignes &amp; maquette</button>' +
       '</div>' +
       '<div class="dash-tabpane" data-quizz-pane="style">' +
       '<div id="quizz-genstyle"></div>' +
@@ -201,7 +200,7 @@
       '<div class="dash-tabpane" data-quizz-pane="score">' +
       '<div id="quizz-scorebar" aria-label="Score et r\u00e9compenses de ce quizz"></div>' +
       '</div>' +
-      '<div class="dash-tabpane" data-quizz-pane="consignes">' +
+      '<div class="dash-tabpane" data-quizz-pane="maquette">' +
       '<div class="inline tri-head-tools">' +
       '<button type="button" class="btn" id="quizz-title-edit">\u270e Titre &amp; consigne</button>' +
       '<button type="button" class="btn" id="quizz-intro-edit" title="Modale de consignes affich\u00e9e \u00e0 l\'\u00e9l\u00e8ve \u00e0 son arriv\u00e9e sur ce quizz (option)">\ud83d\udcac Consignes au d\u00e9marrage</button>' +
@@ -210,8 +209,6 @@
          d\u00e9j\u00e0 valid\u00e9e ? (r\u00e9ponse \u00e0 la question laiss\u00e9e ouverte en v129) */
       '<label class="tri-style-field qz-flag-row"><input type="checkbox" data-quizz-flag="reanswer"' + (q.reanswer ? ' checked' : '') + '> <strong>Autoriser l\'\u00e9l\u00e8ve \u00e0 revenir sur ses r\u00e9ponses</strong> (ajoute un bouton \u00ab Modifier ma r\u00e9ponse \u00bb sur les questions d\u00e9j\u00e0 valid\u00e9es)</label>' +
       '<p class="hint">La modale de consignes (optionnelle) s\'affiche \u00e0 chaque arriv\u00e9e sur ce tableau.</p>' +
-      '</div>' +
-      '<div class="dash-tabpane" data-quizz-pane="maquette">' +
       '<div class="tri-dispo tri-stylebar" role="group" aria-label="Allure des zones question et réponse">' +
       '<span class="tri-dispo-label">Apparence :</span>' +
       '<span class="tri-dispo-label">Question</span>' +

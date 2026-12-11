@@ -3,7 +3,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.student = 138;
+  window.App.__v.student = 139;
   const App = window.App;
   const S = (App.student = {});
   const esc = App.utils.escapeHtml;
@@ -57,6 +57,21 @@
   const $ = (sel) => root.querySelector(sel);
   const cfg = () => App.state.config();
   const assocMods = () => cfg().modules.filter((m) => m.role === 'associate');
+  /* v139 : ordre des bacs des RÉSERVES dissocié de l'ordre des colonnes du
+     plateau (cfg.layout.poolOrder = liste d'ids de modules). Ids absents de
+     la liste ou inconnus : ajoutés à la fin dans l'ordre naturel. */
+  const poolOrderedMods = () => {
+    const mods = assocMods();
+    const po = (cfg().layout && Array.isArray(cfg().layout.poolOrder))
+      ? cfg().layout.poolOrder.map(String) : [];
+    const out = [];
+    po.forEach((id) => {
+      const m = mods.find((x) => String(x.id) === id);
+      if (m) out.push(m);
+    });
+    mods.forEach((m) => { if (out.indexOf(m) === -1) out.push(m); });
+    return out;
+  };
   const infoMods = () => cfg().modules.filter((m) => m.role === 'informative');
   const modLabel = (m) => m.label || m.id;
   const cssId = (id) => CSS.escape(String(id));
@@ -286,7 +301,8 @@
     move(asideR, bodyRow, null);
     zone.classList.remove('pools-with-infos');
     zone.classList.remove('has-expanded-module');
-    const poolPlan = gridPlan(mods, c.layout && c.layout.poolsCols, 'poolSpan');
+    const poolMods = poolOrderedMods();
+    const poolPlan = gridPlan(poolMods, c.layout && c.layout.poolsCols, 'poolSpan');
     const colHtml = (m) => {
       /* Nombre de colonnes du bac : choix du prof, sinon « Auto »
          intelligent (estimation de lisibilité des éléments saisis). */
@@ -327,10 +343,10 @@
         </div>`;
     };
     const poolsInner = poolPlan.lines > 1
-      ? chunk(mods, poolPlan.cols).map((g) =>
+      ? chunk(poolMods, poolPlan.cols).map((g) =>
           '<div class="pools-line" style="grid-template-columns:' + groupTpl(g, 'poolSpan') + '">' +
           g.map((m) => colHtml(m)).join('') + '</div>').join('')
-      : mods.map((m) => colHtml(m)).join('');
+      : poolMods.map((m) => colHtml(m)).join('');
     /* Contour global des éléments (réglé dans ⌗ réserves) : variables CSS
        posées sur le conteneur, chaque bac pouvant les redéfinir. */
     const gl = c.layout || {};

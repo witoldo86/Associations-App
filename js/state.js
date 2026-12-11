@@ -3,7 +3,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.state = 138;
+  window.App.__v.state = 139;
   const App = window.App;
 
   App.state = {
@@ -76,6 +76,21 @@
         } else { delete cfg.scoring.timeBonuses; }
       }
       cfg.modules = cfg.modules.filter((m) => App.schema.kindExists(m.kind));
+      /* v139 : ordre des bacs des RÉSERVES (layout.poolOrder) — nettoyé :
+         ids inconnus retirés, modules manquants ajoutés à la fin, clé
+         supprimée si l'ordre égale l'ordre naturel des modules. */
+      if (cfg.layout && cfg.layout.poolOrder !== undefined) {
+        if (Array.isArray(cfg.layout.poolOrder)) {
+          const ids = cfg.modules.filter((m) => m.role === 'associate').map((m) => String(m.id));
+          const po = [];
+          cfg.layout.poolOrder.map(String).forEach((x) => {
+            if (ids.indexOf(x) !== -1 && po.indexOf(x) === -1) po.push(x);
+          });
+          ids.forEach((x) => { if (po.indexOf(x) === -1) po.push(x); });
+          if (po.length && po.join('|') !== ids.join('|')) cfg.layout.poolOrder = po;
+          else delete cfg.layout.poolOrder;
+        } else { delete cfg.layout.poolOrder; }
+      }
       if (!cfg.modules.some((m) => m.role === 'associate')) {
         cfg.modules.push.apply(cfg.modules, App.schema.defaultConfig().modules);
       }
