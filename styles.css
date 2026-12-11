@@ -2735,3 +2735,8 @@ body.student-mode #s-pools-zone .pool-col.is-expanded .item-image img{
 .mq-rewards-line .btn{ flex:0 0 auto; }
 /* v136 : mode flat (tri) — pas de tiroir, tout est visible directement */
 .mq-scorebar-flat{ margin-top:0; }
+/* v137 : la ligne d'intensité ne bouge PLUS quand on déplace le curseur :
+   largeur FIGÉE du curseur et du libellé (le texte « Normale / Forte /
+   Très forte / Énorme » ne repousse plus les autres réglages). */
+.mq-rewards-line input[type="range"]{ flex:0 0 120px; width:120px; min-width:0; }
+.mq-rewards-boost-val{ flex:0 0 auto; min-width:5.6rem; display:inline-block; }

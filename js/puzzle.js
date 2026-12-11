@@ -37,7 +37,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.puzzle = 136;
+  window.App.__v.puzzle = 137;
   const App = window.App;
   const esc = App.utils.escapeHtml;
 

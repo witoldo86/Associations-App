@@ -6,7 +6,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.maquette = 136;
+  window.App.__v.maquette = 137;
   const App = (window.App = window.App || {});
   const M = (App.maquette = {});
   const T = App.theme;
@@ -308,9 +308,8 @@
           <label for="mq-rewards-fx">Forme</label>
           <select id="mq-rewards-fx" class="compact">${rewardsPackOptions(fx)}</select>
           <label for="mq-rewards-boost">Intensité</label>
-          <input type="range" id="mq-rewards-boost" min="0" max="3" step="1" value="${boost}"
-                 style="flex:1 1 90px; min-width:70px; max-width:160px">
-          <span class="hint" id="mq-rewards-boost-val">${boostLabels[boost]}</span>
+          <input type="range" id="mq-rewards-boost" min="0" max="3" step="1" value="${boost}">
+          <span class="hint mq-rewards-boost-val" id="mq-rewards-boost-val">${boostLabels[boost]}</span>
           <button type="button" class="btn small" id="mq-rewards-try"
                   title="Déclenche tout de suite ce pack pour le voir">Tester</button>
         </div>
