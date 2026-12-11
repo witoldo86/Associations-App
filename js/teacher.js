@@ -3,7 +3,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.teacher = 140;
+  window.App.__v.teacher = 141;
   const App = window.App;
   const T = (App.teacher = {});
   const esc = App.utils.escapeHtml;
@@ -2473,6 +2473,10 @@ function onToggleFlattenAll() {
     });
   }
 
+  /* Types de contenu pour lesquels le bouton œil « Aperçu élève » est
+     affiché (v141 — auparavant limité au texte enrichi). */
+  const PREVIEW_KINDS = ['richtext', 'image', 'audio', 'video', 'url'];
+
   function renderModuleFieldset(m, value, idKey) {
     const type = App.schema.Types[m.kind];
     const fields = type.formSchema(value || type.createEmpty());
@@ -2487,10 +2491,12 @@ function onToggleFlattenAll() {
            <div class="rte-shared-hint">Barre commune — met en forme l'éditeur dans lequel vous cliquez (titre ou contenu)</div>
          </div>`
       : '';
-    /* Texte enrichi : UN SEUL bouton œil, en bas du formulaire — il montre
-       la fenêtre de lecture telle que l'élève la verra (titre + contenu
-       mis en forme). Les œils de la barre d'outils ont été retirés. */
-    const preview = m.kind === 'richtext'
+    /* UN SEUL bouton œil, en bas du formulaire — il montre la fenêtre de
+       lecture telle que l'élève la verra. v141 : disponible pour TOUS les
+       types de contenu affichables (texte enrichi, image, son, vidéo, page
+       web) — donc aussi dans les modales des étapes de transition. Les
+       œils de la barre d'outils ont été retirés. */
+    const preview = PREVIEW_KINDS.indexOf(m.kind) !== -1
       ? `<div class="form-actions">
            <button type="button" class="btn" data-richtext-preview="${esc(m.id)}"
                    title="Montrer la fenêtre de lecture vue par l'élève">👁 Aperçu élève</button>
@@ -2732,10 +2738,12 @@ function onToggleFlattenAll() {
            toutes les modales génériques — consignes, élément du tri, contenu
            de question… — le bouton ne faisait rien). */
         const fs = prevBtn.closest('.module-fieldset');
-        if (fs && (fs.dataset.kind || 'richtext') === 'richtext') {
-          const kind = fs.dataset.kind;
-          const v = App.schema.buildPayload(kind, collectFields(kind, fs.dataset.module));
-          openReadingPreview({ label: fs.dataset.label || '' }, v);
+        if (fs) {
+          const kind = fs.dataset.kind || 'richtext';
+          if (PREVIEW_KINDS.indexOf(kind) !== -1) {
+            const v = App.schema.buildPayload(kind, collectFields(kind, fs.dataset.module));
+            openReadingPreview({ label: fs.dataset.label || '' }, v, kind);
+          }
         }
         return;
       }
@@ -3004,17 +3012,56 @@ function applyRteLineHeight(editor, lineHeightVal) {
      titre et contenu mis en forme, bandeau coloré. Affichée en calque
      par-dessus le formulaire d'édition : fermer l'aperçu ne perd aucune
      modification en cours. */
-  function openReadingPreview(m, value) {
-    const T = App.schema.Types.richtext;
-    const titleHtml = T.modalTitleHtml(value);
-    const titleText = (value && value.title && App.utils.stripHtml(String(value.title))) ||
-      (m.label || 'Texte enrichi');
-    const body = '<div class="modal-rich">' +
-      ((value && value.html) ? App.utils.resolveMediaInHtml(value.html) : '<p class="muted">(Contenu vide)</p>') +
-      '</div>';
-    const tc = (value && typeof value.titleColor === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(value.titleColor))
-      ? ' style="background:' + esc(value.titleColor) + ';color:' + App.utils.contrastText(value.titleColor) +
-        ';border-bottom-color:' + esc(value.titleColor) + '"' : '';
+  /* v141 — aperçu élève pour TOUS les types de contenu affichables :
+     texte enrichi (fenêtre de lecture complète, bandeau coloré), image,
+     son, vidéo (lecteur + éventuelle présentation enrichie) et page web
+     (cadre intégré + barre 🌐, comme chez l'élève). Calque indépendant :
+     le formulaire d'édition reste intact dessous. */
+  function openReadingPreview(m, value, kind) {
+    kind = kind || 'richtext';
+    let titleHtml = '', titleText = '', body = '', tc = '';
+    if (kind === 'richtext') {
+      const T = App.schema.Types.richtext;
+      titleHtml = T.modalTitleHtml(value);
+      titleText = (value && value.title && App.utils.stripHtml(String(value.title))) ||
+        (m.label || 'Texte enrichi');
+      body = '<div class="modal-rich">' +
+        ((value && value.html) ? App.utils.resolveMediaInHtml(value.html) : '<p class="muted">(Contenu vide)</p>') +
+        '</div>';
+      tc = (value && typeof value.titleColor === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(value.titleColor))
+        ? ' style="background:' + esc(value.titleColor) + ';color:' + App.utils.contrastText(value.titleColor) +
+          ';border-bottom-color:' + esc(value.titleColor) + '"' : '';
+    } else {
+      const cap = (value && (value.caption || value.title)) || '';
+      titleText = App.utils.stripHtml(String(cap)) || m.label ||
+        (App.schema.Types[kind] || {}).label || 'Aperçu';
+      const src = (value && value.src) ? String(resolveSrc(value.src)) : '';
+      const mediaEmpty = '<p class="muted">(Contenu vide — rien de choisi)</p>';
+      if (kind === 'image') {
+        body = src
+          ? '<img src="' + esc(src) + '" alt="" style="max-width:100%;max-height:65vh;display:block;margin:0 auto;border-radius:8px">'
+          : mediaEmpty;
+      } else if (kind === 'audio') {
+        body = src
+          ? '<audio controls src="' + esc(src) + '" style="width:100%"></audio>'
+          : mediaEmpty;
+      } else if (kind === 'video') {
+        body = src
+          ? '<video controls src="' + esc(src) + '" style="width:100%;max-height:60vh"></video>'
+          : mediaEmpty;
+      } else if (kind === 'url') {
+        body = src
+          ? '<iframe class="modal-web-frame" src="' + esc(src) + '" sandbox="allow-scripts allow-same-origin"></iframe>' +
+            App.utils.webFrameBar(value.src)
+          : mediaEmpty;
+      }
+      /* Présentation enrichie facultative (son/vidéo/page web). */
+      if (value && value.html) {
+        body += '<div class="modal-rich" style="margin-top:.75rem">' +
+          App.utils.resolveMediaInHtml(value.html) + '</div>';
+      }
+    }
+    const wide = (kind === 'url');
 
     /* Calque indépendant du modal-root : le formulaire d'édition reste
        intact dessous (App.modal ne gère qu'une fenêtre à la fois). */
@@ -3026,7 +3073,7 @@ function applyRteLineHeight(editor, lineHeightVal) {
     }
     layer.innerHTML =
       '<div class="modal-backdrop reading-preview-backdrop">' +
-        '<div class="modal" role="dialog" aria-modal="true">' +
+        '<div class="modal' + (wide ? ' modal-wide' : '') + '" role="dialog" aria-modal="true">' +
           '<div class="modal-head"' + tc + '>' +
             '<h3>' + (titleHtml || App.utils.escapeHtml(titleText)) + '</h3>' +
             '<button type="button" class="modal-close" data-preview-close aria-label="Fermer l\'aperçu">✕</button>' +

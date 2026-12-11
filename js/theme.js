@@ -3,7 +3,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.theme = 140;
+  window.App.__v.theme = 141;
   const App = (window.App = window.App || {});
 
   const FONTS = {
