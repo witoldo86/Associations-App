@@ -135,6 +135,19 @@ input:focus,textarea:focus{ outline:2px solid #bfdbfe; border-color:var(--primar
 }
 .rte-select:hover{ background:#eef2ff; }
 
+/* v138 : barre d'outils COMMUNE aux éditeurs enrichis d'un même fieldset
+   (titre + contenu) : un seul jeu d'outils, appliqué à l'éditeur actif. */
+.rte.rte-shared{
+  border:1px dashed #94a3b8;
+  background:#f8fafc;
+  margin:0 0 .6rem;
+}
+.rte.rte-shared .rte-toolbar{ border-bottom:none; }
+.rte-shared-hint{
+  font-size:.78rem; color:#64748b;
+  margin:.25rem 0 .5rem; padding:0 .5rem;
+}
+
 /* Aperçu élève (œil unique d'un module enrichi) : calque au-dessus du
    formulaire d'édition, mêmes classes que la fenêtre de lecture réelle. */
 #reading-preview-root .reading-preview-backdrop{ z-index:950; }

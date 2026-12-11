@@ -25,7 +25,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.quizz = 137;
+  window.App.__v.quizz = 138;
   const App = window.App;
   const esc = App.utils.escapeHtml;
 
@@ -185,8 +185,9 @@
       '<section class="panel">' +
       '<h2>Quizz</h2>' +
       /* v135 : tableau de bord \u00e0 ONGLETS \u2014 Style g\u00e9n\u00e9ral / Score et
-         r\u00e9compenses / Consignes / Maquette. La liste des questions et le
-         bouton \uff0b Question restent SOUS les onglets. */
+         r\u00e9compenses / Consignes / Maquette. v138 : la liste des questions
+         reste sous les onglets ; le bouton \uff0b Question est dans l'onglet
+         Maquette. */
       '<div class="dash-tabs" id="quizz-dash">' +
       '<div class="dash-tab-btns" role="tablist">' +
       '<button type="button" class="dash-tab" data-quizz-tab="style">Style g\u00e9n\u00e9ral</button>' +
@@ -226,14 +227,16 @@
       '<input type="color" data-quizz-style="ansBorderC" value="' + esc(L.ansBorderC || '#cbd5e1') + '" title="Couleur du contour de la zone réponse">' +
       '<select data-quizz-style="ansBorderS" title="Type de trait du contour de la zone réponse">' + traitOptions(L.ansBorderS) + '</select>' +
       '</div>' +
-      '</div>' +
-      '</div>' +
+      /* v138 : le bouton «＋ Question» et son aide quittent le Style général
+         et vivent désormais dans l'onglet Maquette (comme les outils du tri). */
       '<p class="hint">Cliquez sur <strong>\uff0b Question</strong> : une SEULE fen\u00eatre permet de ' +
       'composer la question \u2014 texte enrichi avec images, sons, vid\u00e9os et pages web \u2014 et de r\u00e9gler la r\u00e9ponse : ' +
       '<strong>QCM</strong> (une ou plusieurs bonnes r\u00e9ponses) ou <strong>saisie libre</strong> ' +
       '(mots attendus facultatifs), ainsi que les points. Tout est enregistr\u00e9 automatiquement.</p>' +
       '<div class="inline tri-head-tools quizz-add-row">' +
       '<button type="button" class="btn primary" id="quizz-add-question">\uff0b Question</button>' +
+      '</div>' +
+      '</div>' +
       '</div>' +
       '<div class="quizz-qlist">' +
       (qs.map((qq) => questionRow(qq)).join('') ||

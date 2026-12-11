@@ -3,7 +3,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.schema = 137;
+  window.App.__v.schema = 138;
   const App = (window.App = window.App || {});
   const esc = App.utils.escapeHtml;
 
@@ -180,7 +180,7 @@
         return box2.innerHTML;
       },
       formSchema: (v) => [
-        { name:'title',      type:'richtext', label:'Titre (facultatif — mêmes outils de mise en forme que le contenu)', value:(v&&v.title)||'' },
+        { name:'title',      type:'richtext', label:'Titre (facultatif — mis en forme avec la barre d’outils commune ci-dessus)', value:(v&&v.title)||'' },
         { name:'titleColor', type:'color',    label:'Couleur de l\'étiquette de titre (bandeau de la fenêtre de lecture)', value:(v&&v.titleColor)||'', allowEmpty:true,
           hint:'Colore le bandeau supérieur de la fenêtre de lecture — le texte reste lisible (contraste automatique)' },
         { name:'html',  type:'richtext', label:'Contenu',            value:(v&&v.html)||'' }

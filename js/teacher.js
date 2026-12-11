@@ -3,7 +3,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.teacher = 137;
+  window.App.__v.teacher = 138;
   const App = window.App;
   const T = (App.teacher = {});
   const esc = App.utils.escapeHtml;
@@ -2477,6 +2477,16 @@ function onToggleFlattenAll() {
     const type = App.schema.Types[m.kind];
     const fields = type.formSchema(value || type.createEmpty());
     const key = idKey || m.id;
+    /* v138 : dès que la modale contient PLUSIEURS éditeurs enrichis
+       (titre + contenu), une SEULE barre d'outils est affichée, au-dessus
+       des champs : elle met en forme l'éditeur dans lequel on a cliqué
+       (plus de répétition des mêmes boutons sous chaque zone). */
+    const rtCount = fields.filter((f) => f.type === 'richtext').length;
+    const sharedBar = rtCount >= 2
+      ? `<div class="rte rte-shared">${rteToolbarHtml()}
+           <div class="rte-shared-hint">Barre commune — met en forme l'éditeur dans lequel vous cliquez (titre ou contenu)</div>
+         </div>`
+      : '';
     /* Texte enrichi : UN SEUL bouton œil, en bas du formulaire — il montre
        la fenêtre de lecture telle que l'élève la verra (titre + contenu
        mis en forme). Les œils de la barre d'outils ont été retirés. */
@@ -2486,14 +2496,15 @@ function onToggleFlattenAll() {
                    title="Montrer la fenêtre de lecture vue par l'élève">👁 Aperçu élève</button>
          </div>` : '';
     return `
-      <fieldset class="module-fieldset" data-module="${esc(m.id)}">
+      <fieldset class="module-fieldset" data-module="${esc(m.id)}" data-kind="${esc(m.kind)}" data-label="${esc(m.label || '')}">
         <legend>${esc(m.label || m.id)} <span class="badge">${esc(type.label)}</span></legend>
-        ${fields.map((f) => renderField(key, f)).join('')}
+        ${sharedBar}
+        ${fields.map((f) => renderField(key, f, rtCount >= 2)).join('')}
         ${preview}
       </fieldset>`;
   }
 
-  function renderField(moduleId, field) {
+  function renderField(moduleId, field, noToolbar) {
     const id = 'f_' + moduleId + '_' + field.name;
     const label = esc(field.label || field.name);
     const value = field.value == null ? '' : String(field.value);
@@ -2553,7 +2564,7 @@ function onToggleFlattenAll() {
         <div class="field">
           <label>${label}</label>
           <div class="rte" data-rte-module="${esc(moduleId)}" data-rte-field="${esc(field.name)}">
-            ${rteToolbarHtml()}
+            ${noToolbar ? '' : rteToolbarHtml()}
             <div class="rte-editor" contenteditable="true" data-placeholder="${esc(field.label||'')}">${rteEditorHtml(value)}</div>
           </div>
         </div>`;
@@ -2647,6 +2658,21 @@ function onToggleFlattenAll() {
             </div>`;
   }
 
+  /* v138 : barre commune — l'éditeur visé est celui du bloc .rte voisin,
+     sinon le DERNIER éditeur cliqué (barre partagée titre + contenu),
+     sinon le premier éditeur de la fenêtre. */
+  let rteActive = null;
+  function rteTargetEditor(el) {
+    const rteEl = el && el.closest && el.closest('.rte');
+    if (rteEl) {
+      const own = rteEl.querySelector('.rte-editor');
+      if (own) return own;
+    }
+    if (rteActive && document.contains(rteActive)) return rteActive;
+    const scope = (el && el.closest && el.closest('.modal, form')) || document;
+    return scope.querySelector('.rte-editor');
+  }
+
   function fieldHtml(id, label, inputHtml) {
     return `<div class="field"><label for="${id}">${label}</label>${inputHtml}</div>`;
   }
@@ -2656,16 +2682,23 @@ function onToggleFlattenAll() {
        sortir le focus de l'éditeur (sinon la sélection était perdue et la
        mise en forme s'appliquait au mauvais passage — comportement
        erratique signalé par le prof). */
+    /* v138 : barre commune — on retient le DERNIER éditeur cliqué : c'est
+       lui que la barre d'outils unique mettra en forme. */
+    formEl.addEventListener('focusin', (e) => {
+      const ed = e.target.closest ? e.target.closest('.rte-editor') : null;
+      if (ed) rteActive = ed;
+    });
     formEl.addEventListener('mousedown', (e) => {
       const btn = e.target.closest('.rte-btn');
       if (btn) { e.preventDefault(); return; }
+      const edM = e.target.closest ? e.target.closest('.rte-editor') : null;
+      if (edM) rteActive = edM;
       /* Menus déroulants et sélecteurs de couleur : on ne peut pas empêcher
          le changement de focus (il faut pouvoir choisir dans la liste), alors
          on mémorise la sélection AVANT qu'elle ne soit perdue. */
       const ctl = e.target.closest('.rte-select, .rte-color-input');
       if (ctl) {
-        const rteEl = ctl.closest('.rte');
-        const editor = rteEl && rteEl.querySelector('.rte-editor');
+        const editor = rteTargetEditor(ctl);
         if (editor) rteRemember(editor);
       }
     });
@@ -2674,8 +2707,7 @@ function onToggleFlattenAll() {
       if (imgBtn) {
         e.preventDefault();
         e.stopPropagation();
-        const rteEl = imgBtn.closest('.rte');
-        if (rteEl) pickAndInsertImage(rteEl.querySelector('.rte-editor'));
+        pickAndInsertImage(rteTargetEditor(imgBtn));
         return;
       }
       /* 👁 Aperçu élève (un seul par module enrichi, en bas du formulaire) :
@@ -2684,11 +2716,15 @@ function onToggleFlattenAll() {
       const prevBtn = e.target.closest('[data-richtext-preview]');
       if (prevBtn) {
         e.preventDefault();
+        /* v138 : correctif — l'aperçu ne dépend plus de la liste des modules
+           de l'exercice (il ne marchait QUE pour les vrais modules ; dans
+           toutes les modales génériques — consignes, élément du tri, contenu
+           de question… — le bouton ne faisait rien). */
         const fs = prevBtn.closest('.module-fieldset');
-        const m = fs && allMods().find((x) => String(x.id) === String(fs.dataset.module));
-        if (m && m.kind === 'richtext') {
-          const v = App.schema.buildPayload(m.kind, collectFields(m.kind, m.id));
-          openReadingPreview(m, v);
+        if (fs && (fs.dataset.kind || 'richtext') === 'richtext') {
+          const kind = fs.dataset.kind;
+          const v = App.schema.buildPayload(kind, collectFields(kind, fs.dataset.module));
+          openReadingPreview({ label: fs.dataset.label || '' }, v);
         }
         return;
       }
@@ -2700,8 +2736,8 @@ function onToggleFlattenAll() {
         const rteEl = applyColorBtn.closest('.rte');
         const colorInput = rteEl && rteEl.querySelector('.rte-color-input[data-color="' + applyColorBtn.dataset.applyColor + '"]');
         if (rteEl && colorInput) {
-          const editor = rteEl.querySelector('.rte-editor');
-          rteExec(editor, colorInput.dataset.color === 'fore' ? 'foreColor' : 'hiliteColor', colorInput.value);
+          rteExec(rteTargetEditor(applyColorBtn),
+            colorInput.dataset.color === 'fore' ? 'foreColor' : 'hiliteColor', colorInput.value);
         }
         return;
       }
@@ -2709,14 +2745,13 @@ function onToggleFlattenAll() {
       const clearHilite = e.target.closest('[data-clear-hilite]');
       if (clearHilite) {
         e.preventDefault();
-        const editor = clearHilite.closest('.rte').querySelector('.rte-editor');
-        rteExec(editor, 'hiliteColor', 'transparent');
+        rteExec(rteTargetEditor(clearHilite), 'hiliteColor', 'transparent');
         return;
       }
       const btn = e.target.closest('.rte-btn');
       if (btn) {
         e.preventDefault();
-        const editor = btn.closest('.rte').querySelector('.rte-editor');
+        const editor = rteTargetEditor(btn);
         const cmd = btn.dataset.cmd;
         rteExec(editor, cmd === 'clear' ? 'removeFormat' : cmd, null);
         return;
@@ -2767,8 +2802,7 @@ function onToggleFlattenAll() {
     });
     formEl.addEventListener('change', (e) => {
       if (e.target.classList && e.target.classList.contains('rte-color-input')) {
-        const editor = e.target.closest('.rte').querySelector('.rte-editor');
-        rteExec(editor, e.target.dataset.color === 'fore' ? 'foreColor' : 'hiliteColor', e.target.value);
+        rteExec(rteTargetEditor(e.target), e.target.dataset.color === 'fore' ? 'foreColor' : 'hiliteColor', e.target.value);
         return;
       }
       if (e.target.id && e.target.id.endsWith('_file')) {
@@ -2776,20 +2810,17 @@ function onToggleFlattenAll() {
         onFileField(e.target, baseId);
       }
       if (e.target.classList.contains('rte-font')) {
-        const editor = e.target.closest('.rte').querySelector('.rte-editor');
-        applyRteSpanStyle(editor, 'fontFamily', e.target.value);
+        applyRteSpanStyle(rteTargetEditor(e.target), 'fontFamily', e.target.value);
         e.target.value = '';
         return;
       }
       if (e.target.classList.contains('rte-size')) {
-        const editor = e.target.closest('.rte').querySelector('.rte-editor');
-        applyRteSpanStyle(editor, 'fontSize', e.target.value);
+        applyRteSpanStyle(rteTargetEditor(e.target), 'fontSize', e.target.value);
         e.target.value = '';
         return;
       }
       if (e.target.classList.contains('rte-lineheight')) {
-        const editor = e.target.closest('.rte').querySelector('.rte-editor');
-        applyRteLineHeight(editor, e.target.value);
+        applyRteLineHeight(rteTargetEditor(e.target), e.target.value);
         e.target.value = '';
         return;
       }
