@@ -6,7 +6,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.maquette = 141;
+  window.App.__v.maquette = 142;
   const App = (window.App = window.App || {});
   const M = (App.maquette = {});
   const T = App.theme;
@@ -230,8 +230,28 @@
       ? `<div class="field"><label>Quizz</label>
           <span class="hint">Points fixés question par question (bouton ✎ de chaque question)</span></div>`
       : tri
-      ? `<div class="field"><label>Classement</label>
-          <span class="hint">Valeur en points de chaque élément — au choix du prof, réglée sur sa carte (champ « … pt », 1 par défaut)</span></div>`
+      ? (function () {
+          /* v142 — points des éléments : même valeur pour tous (saisie
+             ici, appliquée à l'unanimité) OU individualisée sur chaque
+             carte de l'atelier (les éditeurs « … pt » n'apparaissent
+             sur les cartes QUE dans ce mode). */
+          const trd = (App.state && typeof App.state.tri === 'function') ? App.state.tri() : null;
+          const per = !!(trd && trd.ptsMode === 'perItem');
+          const sameVal = (trd && trd.items && trd.items.length) ? Number(trd.items[0].pts) : 1;
+          return `<div class="field"><label>Points des éléments</label>
+            <div class="inline" style="gap:.5rem;flex-wrap:wrap">
+              <label class="inline" style="gap:.3rem">
+                <input type="radio" name="tri-pts-mode" value="same" ${per ? '' : 'checked'}>
+                La même pour tous</label>
+              <input type="number" id="tri-pts-same" min="0" max="100" step="0.5" value="${esc(String(sameVal))}"
+                     ${per ? 'disabled' : ''} title="Points gagnés pour chaque élément bien placé (appliqué à tous)" style="width:4.5rem">
+              <span class="hint">pt</span>
+            </div>
+            <label class="inline" style="gap:.3rem;margin-top:.25rem">
+              <input type="radio" name="tri-pts-mode" value="perItem" ${per ? 'checked' : ''}>
+              Selon les éléments — réglés sur chaque carte (maquette)</label>
+          </div>`;
+        })()
       : `<div class="field"><label for="mq-score-mode">Associations</label>
           <select id="mq-score-mode">
             <option value="all-or-nothing"${sc.mode==='all-or-nothing'?' selected':''}>Ligne entière juste = 1 point</option>
@@ -271,7 +291,7 @@
       : quizz
       ? `<span class="hint mq-scorebar-note">Vaut pour CE quizz — le nombre de points de chaque question se règle DANS la question (bouton ✎ de la liste ci-dessous).</span>`
       : tri
-      ? `<span class="hint mq-scorebar-note">Vaut pour CE tableau de tri — la valeur en points de chaque élément se règle sur sa carte (champ « … pt »).</span>`
+      ? `<span class="hint mq-scorebar-note">Vaut pour CE tableau de tri — en mode « selon les éléments », la valeur en points de chacun se règle sur sa carte (champ « … pt » de l'atelier).</span>`
       : `<span class="hint mq-scorebar-note">Vaut pour tout l'exercice — sauf récompense
           particulière choisie dans l'onglet « Questions » d'un module.</span>`;
     /* Tiroir : la barre Score se replie/déplie (état gardé d'un
@@ -359,6 +379,34 @@
       if (body) body.hidden = !scorebarOpen;
       toggleBtn.textContent = scorebarOpen ? '▾ Replier' : '▸ Déplier';
       toggleBtn.setAttribute('aria-expanded', scorebarOpen ? 'true' : 'false');
+    });
+    /* TRI — points des éléments (v142) : valeur commune (mode « même
+       pour tous », appliquée à tous les éléments) ou bascule vers
+       « selon les éléments » (réglage sur chaque carte de l'atelier). */
+    const triSame = bar.querySelector('#tri-pts-same');
+    if (triSame) {
+      triSame.addEventListener('change', () => {
+        const trd = (App.state && typeof App.state.tri === 'function') ? App.state.tri() : null;
+        if (!trd || trd.ptsMode === 'perItem') return;
+        const v = Math.round((Number(triSame.value) || 0) * 2) / 2;
+        const val = (v >= 0 && v <= 100) ? v : 1;
+        trd.items.forEach((it) => { it.pts = val; });
+        triSame.value = String(val);
+        App.state.persist();
+      });
+    }
+    bar.querySelectorAll('input[name="tri-pts-mode"]').forEach((radio) => {
+      radio.addEventListener('change', () => {
+        if (!radio.checked) return;
+        const trd = (App.state && typeof App.state.tri === 'function') ? App.state.tri() : null;
+        if (!trd) return;
+        trd.ptsMode = radio.value === 'perItem' ? 'perItem' : 'same';
+        if (trd.ptsMode === 'same') {
+          const v = trd.items.length ? Number(trd.items[0].pts) : 1;
+          trd.items.forEach((it) => { it.pts = v; });
+        }
+        App.state.persist();
+      });
     });
     const write = (fn) => {
       const c2 = JSON.parse(JSON.stringify(App.state.config()));

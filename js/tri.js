@@ -18,7 +18,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.tri = 141;
+  window.App.__v.tri = 142;
   const App = window.App;
   const esc = App.utils.escapeHtml;
 
@@ -47,6 +47,11 @@
   const itemById = (id) => itemsOf().find((it) => String(it.id) === String(id));
   const binById = (id) => binsOf().find((b) => String(b.id) === String(id));
   const binName = (id) => { const b = id && binById(id); return b ? b.label : ''; };
+  /* v142 : mode de valorisation des éléments (onglet « Score et
+     récompenses »). 'same' = une valeur commune pour tous (réglée dans
+     l'onglet) ; 'perItem' = valeur réglée sur chaque carte de l'atelier —
+     les éditeurs « … pt » n'apparaissent sur les cartes QUE dans ce mode. */
+  const perItemPts = () => { const tr = tridata(); return !!tr && tr.ptsMode === 'perItem'; };
   const labelOf = (it) => {
     const ty = App.schema.Types[it.kind];
     const s = (ty && ty.summary && ty.summary(it.data)) || '';
@@ -311,10 +316,10 @@
     const t = tridata();
     const layout = t.layoutMix || 'top';
     const mixItems = itemsOf().filter((it) => !expectedOf(it.id));
-    const mixHtml = mixItems.map((it) => itemHtml(it, { ptsEditor: true })).join('');
+    const mixHtml = mixItems.map((it) => itemHtml(it, { ptsEditor: perItemPts() })).join('');
     const binsHtml = binsOf().map((b) => {
       const inBin = itemsOf().filter((it) => String(expectedOf(it.id)) === String(b.id));
-      return binCardHtml(b, inBin.map((it) => itemHtml(it, { ptsEditor: true })).join(''),
+      return binCardHtml(b, inBin.map((it) => itemHtml(it, { ptsEditor: perItemPts() })).join(''),
         'data-tri-drop="bin:' + esc(b.id) + '"', true);
     }).join('');
 
@@ -398,7 +403,9 @@
        présent en tête de TOUS les tableaux de bord. */
     const gs = teacherRoot.querySelector('#tri-genstyle');
     if (gs && App.maquette && App.maquette.renderGeneralStyle) App.maquette.renderGeneralStyle(gs);
-    /* Valeur en points de chaque élément (v134) : saisie sur la carte. */
+    /* Valeur en points de chaque élément (v134) : saisie sur la carte —
+       v142 : uniquement en mode « selon les éléments » (sinon la valeur
+       commune de l'onglet Score s'applique à tous, voir js/maquette.js). */
     teacherRoot.querySelectorAll('[data-tri-pts]').forEach((inp) => {
       inp.addEventListener('change', () => {
         const it = itemById(inp.getAttribute('data-tri-pts'));

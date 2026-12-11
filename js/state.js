@@ -3,7 +3,7 @@
   /* Version du fichier (badge de l'en-tête : contrôle que TOUS les fichiers
      remplacés sont bien ceux qui sont chargés). */
   (window.App = window.App || {}).__v = (window.App.__v || {});
-  window.App.__v.state = 141;
+  window.App.__v.state = 142;
   const App = window.App;
 
   App.state = {
@@ -308,6 +308,19 @@
           return { id: String(it.id || App.utils.uid('ti')), kind: it.kind, data,
                    pts: (pts >= 0 && pts <= 100) ? pts : 1 };
         });
+      /* Valeur des points (v142) : 'same' = la même valeur pour TOUS les
+         éléments (réglée dans l'onglet Score, appliquée à tous à la saisie),
+         'perItem' = valeur réglée sur chaque carte. Ici, on se contente de
+         DÉDUIRE le mode des anciens documents (sans ptsMode) :
+         personnalisation préservée si les valeurs DIFFÈRENT. Pas de forçage
+         d'unanimité ici : il se fait au moment des écritures (handlers de
+         la barre Score, js/maquette.js). */
+      /* 'perItem' est collant (choix explicite du prof) ; en revanche un
+         mode 'same' est r\u00e9\u00e9valu\u00e9 si les valeurs des \u00e9l\u00e9ments divergent. */
+      if (tr.ptsMode !== 'perItem') {
+        const ptsList = tr.items.map((it) => Number(it.pts));
+        tr.ptsMode = ptsList.some((v) => v !== ptsList[0]) ? 'perItem' : 'same';
+      }
       if (!tr.correct || typeof tr.correct !== 'object') tr.correct = {};
       const itemIds = {};
       const binIds = {};
