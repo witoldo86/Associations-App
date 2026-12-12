@@ -73,6 +73,9 @@
       poolOrder: (c.layout && Array.isArray(c.layout.poolOrder)) ? c.layout.poolOrder.map(String) : [],
       boardCols: gridN(c.layout && c.layout.boardCols),
       poolsCols: gridN(c.layout && c.layout.poolsCols),
+      /* v144 : largeur de l'ensemble des réserves (40 à 100 %), réglée par les
+         poignées extérieures de la maquette ; 100 = pleine largeur. */
+      poolsWidth: (() => { const v = Math.round(Number(c.layout && c.layout.poolsWidth)); return (v >= 40 && v < 100) ? v : 100; })(),
       modules: clone(c.modules),
       rowIds: App.state.rows().map((r) => String(r.id))
     };
@@ -103,13 +106,22 @@
       <div class="dash-tab-btns" role="tablist">
         ${tab('style', 'Style général')}
         ${tab('score', 'Score et récompenses')}
+        ${tab('consigne', 'Consigne')}
         ${tab('maquette', 'Maquette')}
         ${tab('rows', 'Lignes de l\'exercice')}
+        ${tab('resume', 'Résumé')}
       </div>
-      ${pane('style', styleBarHtml() + '<div id="mq-imgmodal-slot"></div>')}
+      ${pane('style', styleBarHtml() + '<div id="mq-imgmodal-slot"></div><div id="mq-wallpaper-slot"></div>')}
       ${pane('score', scoreBarHtml())}
+      ${pane('consigne', '<div class="inline tri-head-tools">' +
+        '<button type="button" class="btn" data-mq-dialog="title">✎ Titre</button>' +
+        '<button type="button" class="btn" data-mq-dialog="subtitle">✎ Consigne</button>' +
+        '<button type="button" class="btn" data-mq-dialog="intro" title="Modale de consignes affichée à l\'élève à son arrivée sur l\'activité (option)">💬 Consignes au démarrage</button>' +
+        '</div>' +
+        '<p class="hint">Le titre et la consigne (bandeau de l\'élève) se règlent avec « ✎ Titre » et « ✎ Consigne ». La modale de consignes (optionnelle) s\'affiche à chaque arrivée sur le tableau.</p>')}
       ${pane('maquette', '<div class="mq-preview-col" id="mq-preview"></div>')}
       ${pane('rows', '<div id="mq-pane-rows"></div>')}
+      ${pane('resume', '<div id="mq-pane-resume"></div>')}
     </div>`;
   }
 
@@ -224,8 +236,7 @@
     const boost = Math.max(0, Math.min(3, Number(l.rewardsBoost) || 0));
     const boostLabels = ['Normale', 'Forte', 'Très forte', 'Énorme'];
     const modeField = puzzle
-      ? `<div class="field"><label>Puzzle</label>
-          <span class="hint">Points par pièce bien placée + bonus si assemblé à temps (réglages de l'atelier Puzzle ci-dessus)</span></div>`
+      ? ''
       : quizz
       ? `<div class="field"><label>Quizz</label>
           <span class="hint">Points fixés question par question (bouton ✎ de chaque question)</span></div>`
@@ -276,18 +287,24 @@
       const t = ts[App.state.tableIndex ? App.state.tableIndex() : 0];
       return (t && t.puzzle) || null;
     })();
-    const pzPtsField = puzzle
-      ? `<div class="field"><label for="mq-pz-pts">Points / pièce</label>
+    /* v143 : points / pièce, bonus et malus sur UNE SEULE ligne. */
+    const pzLine = puzzle
+      ? `<div class="mq-score-line mq-pz-line" style="gap:.5rem 1.2rem;flex-wrap:wrap;align-items:center">
+          <label for="mq-pz-pts">Points / pièce</label>
           <input type="number" id="mq-pz-pts" min="0" step="0.5" data-pz-setting="ptsPerPiece"
-                 value="${esc(String(Number(pz && pz.ptsPerPiece) || 0))}" title="Points attribués pour chaque pièce bien placée" style="width:5rem"></div>`
-      : '';
-    const pzBonusField = puzzle
-      ? `<div class="field"><label for="mq-pz-bonus">Bonus si tout assemblé à temps</label>
+                 value="${esc(String(Number(pz && pz.ptsPerPiece) || 0))}" title="Points attribués pour chaque pièce bien placée" style="width:5rem">
+          <label for="mq-pz-bonus">Bonus si assemblé à temps</label>
           <input type="number" id="mq-pz-bonus" min="0" step="0.5" data-pz-setting="bonus"
-                 value="${esc(String(Number(pz && pz.bonus) || 0))}" title="Points bonus si le puzzle est assemblé avant la fin du chrono (0 = pas de bonus)" style="width:5rem"></div>`
+                 value="${esc(String(Number(pz && pz.bonus) || 0))}" title="Points bonus si le puzzle est assemblé avant la fin du chrono (0 = pas de bonus)" style="width:5rem">
+          <label for="mq-pz-malus">Malus par affichage du modèle</label>
+          <input type="number" id="mq-pz-malus" min="0" step="0.5" data-pz-setting="previewMalus"
+                 value="${esc(String(Number(pz && pz.previewMalus) || 0))}" title="Points retirés chaque fois que l'élève rouvre le modèle pendant la partie (0 = pas de malus). Sans effet si le modèle ne peut pas être revu." style="width:5rem">
+        </div>`
       : '';
+    const chSec = Math.max(0, Math.round(Number(sc.chrono && sc.chrono.sec) || 0));
+    const chOn = !!(sc.chrono && sc.chrono.on);
     const note = puzzle
-      ? `<span class="hint mq-scorebar-note">Vaut pour CE puzzle — points par pièce et bonus se règlent ci-dessus (partie Points).</span>`
+      ? `<span class="hint mq-scorebar-note">Vaut pour CE puzzle — points, bonus, malus et chrono se règlent ici.</span>`
       : quizz
       ? `<span class="hint mq-scorebar-note">Vaut pour CE quizz — le nombre de points de chaque question se règle DANS la question (bouton ✎ de la liste ci-dessous).</span>`
       : tri
@@ -311,9 +328,16 @@
         <div class="mq-score-sec"><span class="mq-score-sec-title">Points</span></div>
         ${modeField}
         ${questionsField}
-        ${pzPtsField}
-        ${pzBonusField}
+        ${pzLine}
         <div class="mq-score-sec"><span class="mq-score-sec-title">Chrono &amp; bonus de temps</span></div>
+        <div class="mq-score-line mq-chrono-line" style="gap:.5rem .8rem;flex-wrap:wrap;align-items:center">
+          <label class="inline" style="gap:.35rem"><input type="checkbox" id="mq-chrono-on"${chOn ? ' checked' : ''}> <strong>Activer un chrono</strong> (compte à rebours)</label>
+          <label for="mq-chrono-min">Temps imparti</label>
+          <input type="number" id="mq-chrono-min" min="0" max="180" step="1" value="${Math.floor(chSec / 60)}"${chOn ? '' : ' disabled'} style="width:4.5rem"> <span>min</span>
+          <input type="number" id="mq-chrono-sec" min="0" max="59" step="5" value="${chSec % 60}"${chOn ? '' : ' disabled'} style="width:4.5rem"> <span>s</span>
+          <span class="hint">Quand le temps est écoulé, l'activité s'arrête et le score obtenu est enregistré.</span>
+        </div>
+        <div class="mq-score-line"><span class="hint"><strong>Bonus de temps</strong> — points accordés si l'activité est terminée dans un délai :</span></div>
         <div id="mq-time-bonuses">${timeBonusRowsHtml(sc)}</div>
         <div class="mq-score-line">
           <button type="button" class="btn small" id="mq-tb-add"
@@ -448,6 +472,15 @@
         return;
       }
       const id = e.target.id;
+      if (id === 'mq-chrono-on' || id === 'mq-chrono-min' || id === 'mq-chrono-sec') {
+        const mi = bar.querySelector('#mq-chrono-min');
+        const se = bar.querySelector('#mq-chrono-sec');
+        const on = !!bar.querySelector('#mq-chrono-on').checked;
+        let tot = Math.max(0, Math.round(Number(mi && mi.value) || 0)) * 60 + Math.max(0, Math.min(59, Math.round(Number(se && se.value) || 0)));
+        if (on && tot <= 0) tot = 300;           // 5 min par défaut à l'activation
+        write((sc) => { sc.chrono = { on: on, sec: tot }; });
+        return;
+      }
       if (id === 'mq-score-mode') write((sc) => { sc.mode = e.target.value; });
       else if (id === 'mq-score-questions') write((sc) => { sc.questions = e.target.value; });
       else if (id === 'mq-rewards') write((sc, l) => { l.rewards = e.target.value; });
@@ -537,6 +570,15 @@
     };
     set('mq-score-mode', sc.mode || 'all-or-nothing');
     set('mq-score-questions', sc.questions || 'points');
+    {
+      const ch = sc.chrono || {};
+      const tot = Math.max(0, Math.round(Number(ch.sec) || 0));
+      const chk = bar2 && bar2.querySelector('#mq-chrono-on');
+      if (chk) chk.checked = !!ch.on;
+      set('mq-chrono-min', Math.floor(tot / 60));
+      set('mq-chrono-sec', tot % 60);
+      ['mq-chrono-min', 'mq-chrono-sec'].forEach((i2) => { const e2 = bar2 && bar2.querySelector('#' + i2); if (e2) e2.disabled = !ch.on; });
+    }
     const rMode = (l.rewards === 'on' || l.rewards === true) ? 'on'
       : (l.rewards === 'progressive' ? 'progressive' : 'off');
     set('mq-rewards', rMode);
@@ -559,11 +601,88 @@
     updateEndState(rootEl);
   }
 
+  /* v143 : titre du tableau de bord = TYPE d'activité en grand + champ
+     « Nom de l'activité » (prof seulement). Partagé par les 4 types. */
+  M.titleHtml = function (type) {
+    const TL = { assoc: 'ASSOCIATIONS', tri: 'TRI', quizz: 'QUIZZ', puzzle: 'PUZZLE' };
+    let nm = '';
+    try { nm = App.state.tableName(App.state.tableIndex()); } catch (err) { nm = ''; }
+    return '<div class="dash-title-row"><h2 class="dash-title">' + (TL[type] || 'ASSOCIATIONS') + '</h2>' +
+      '<input type="text" class="dash-name" data-table-name maxlength="40" ' +
+      'placeholder="Nom de l\u2019activit\u00e9" aria-label="Nom de l\u2019activit\u00e9" value="' + esc(nm) + '"></div>';
+  };
+  /* Un seul écouteur pour tous les types : enregistrement à la validation. */
+  document.addEventListener('change', (e) => {
+    const inp = e.target && e.target.closest ? e.target.closest('[data-table-name]') : null;
+    if (!inp) return;
+    App.state.setTableName(App.state.tableIndex(), inp.value);
+  });
+  /* Titre du tableau de bord : en parcours vierge, « NOUVEAU PARCOURS » +
+     nom du parcours ; sinon type d'activité + nom de l'activité. */
+  function syncNameInput() {
+    if (!root) return;
+    const blank = !!(App.state.isBlank && App.state.isBlank());
+    const h = root.querySelector('.dash-title');
+    const inp = root.querySelector('.dash-name');
+    if (h && inp) {
+      let val = '';
+      try {
+        val = blank ? App.state.course().name : App.state.tableName(App.state.tableIndex());
+      } catch (err) { val = ''; }
+      h.textContent = blank ? 'NOUVEAU PARCOURS' : 'ASSOCIATIONS';
+      if (blank) {
+        inp.removeAttribute('data-table-name'); inp.setAttribute('data-course-name', '');
+        inp.placeholder = 'Nom du parcours'; inp.setAttribute('aria-label', 'Nom du parcours');
+      } else {
+        inp.removeAttribute('data-course-name'); inp.setAttribute('data-table-name', '');
+        inp.placeholder = 'Nom de l\u2019activité'; inp.setAttribute('aria-label', 'Nom de l\u2019activité');
+      }
+      if (document.activeElement !== inp && inp.value !== val) inp.value = val;
+    }
+    /* Parcours vierge : pas d'onglets ni d'outils, seulement le choix. */
+    const hide = (el, on) => { if (el) el.style.display = on ? 'none' : ''; };
+    hide(root.querySelector('.panel-head .tools'), blank);
+    hide(root.querySelector(':scope > p.hint'), blank);
+    hide(root.querySelector('.dash-tab-btns'), blank);
+    if (blank) {
+      maqTab = 'maquette';
+      root.querySelectorAll('[data-mq-pane]').forEach((p) => { p.hidden = p.dataset.mqPane !== 'maquette'; });
+      root.querySelectorAll('[data-mq-tab]').forEach((b) => b.classList.toggle('is-active', b.dataset.mqTab === 'maquette'));
+    }
+  }
+
+  /* Double-clic sur « Présentation » : édition de la fenêtre. */
+  document.addEventListener('dblclick', (e) => {
+    const c = e.target && e.target.closest && e.target.closest('[data-tb-act="course"]');
+    if (!c) return;
+    e.preventDefault();
+    if (App.teacher && App.teacher.openCourseIntroDialog) App.teacher.openCourseIntroDialog();
+  });
+
+  /* Nom du parcours + option « fenêtre d'information » (niveau séquence). */
+  document.addEventListener('change', (e) => {
+    const t = e.target;
+    if (!t || !t.closest) return;
+    const cn = t.closest('[data-course-name]');
+    if (cn) { App.state.setCourseName(cn.value); return; }
+    const ci = t.closest('[data-course-intro-on]');
+    if (ci) {
+      const c = App.state.course();
+      const cur = (c.intro && typeof c.intro === 'object') ? c.intro : { on: false, html: { title: '', html: '' } };
+      c.intro = { on: !!ci.checked, html: cur.html || { title: '', html: '' } };
+      App.state.saveCourse();
+      if (ci.checked && App.teacher && App.teacher.openCourseIntroDialog) {
+        const h = c.intro.html || {};
+        if (!String(h.html || '').trim() && !String(h.title || '').trim()) App.teacher.openCourseIntroDialog();
+      }
+    }
+  });
+
   M.mount = function (container) {
     root = container;
     root.innerHTML = `
       <div class="panel-head">
-        <h2>Maquette de l'exercice</h2>
+        ${M.titleHtml('assoc')}
         <div class="tools">
           <button type="button" class="btn small" id="mq-questions-btn"
                   title="Voir toutes les questions de l'exercice et les modules auxquels elles sont rattachées">❓ Questions</button>
@@ -719,6 +838,19 @@
   /* Double-clic sur un bloc de module (plateau, tiroirs, masqués) ou sur un
      bloc de réserve : ouvre la fenêtre d'édition à onglets du module. */
   function onDblClick(e) {
+    const cwEl = e.target.closest('[data-cw]');
+    if (cwEl) {
+      const chip = cwEl.parentNode;
+      const mm = draft.modules.find((x) => x.id === (chip.dataset.dragId || chip.dataset.spanId));
+      if (mm) { delete mm[cwEl.dataset.cwKind === 'pool' ? 'poolW' : 'boardW']; renderPreview(); scheduleApply(); }
+      return;
+    }
+    if (e.target.closest('[data-pw]')) {
+      draft.poolsWidth = 100;
+      renderPreview();
+      scheduleApply();
+      return;
+    }
     const chip = e.target.closest('.mq-mini, .mq-chip-module');
     if (!chip || !root.contains(chip)) return;
     if (chip.dataset.dragKind !== 'module') return;
@@ -744,6 +876,12 @@
     }
     /* Parcours vierge : choix de la première activité (crée le tableau et
        fait sortir du mode vierge — addTable remet blank à false). */
+    const ciEdit = e.target.closest('[data-course-intro-edit]');
+    if (ciEdit) {
+      e.preventDefault(); e.stopPropagation();
+      if (App.teacher && App.teacher.openCourseIntroDialog) App.teacher.openCourseIntroDialog();
+      return;
+    }
     const blankNew = e.target.closest('[data-blank-new]');
     if (blankNew) {
       e.preventDefault();
@@ -767,11 +905,26 @@
          pastille), le clic résiduel ne doit ni changer de tableau ni
          rouvrir la fenêtre de transition. */
       if ((act === 'switch' || act === 'chain') && seqSuppressClick) { seqSuppressClick = false; return; }
-      if (act === 'switch') St.switchTable(i);
+      if (act === 'switch') {
+        const wasCourse = seqCourseSel;
+        seqCourseSel = false;
+        St.switchTable(i);
+        if (wasCourse) renderSeqBar(document.getElementById('seq-bar') || document.getElementById('mq-tables-slot'));
+      }
       else if (act === 'test') {
         /* ▶ Tester : le tableau demandé devient le tableau courant, puis on
            passe dans la vue élève (comme un clic sur « Espace élève »). */
-        if (i !== St.tableIndex()) St.switchTable(i);
+        if (seqCourseSel) {
+          /* Test de la PRÉSENTATION : on repart du premier tableau, la fenêtre
+             d'information s'ouvre comme chez l'élève. */
+          const cs0 = St.course ? St.course() : {};
+          if (!(cs0.intro && cs0.intro.on)) {
+            window.alert('La présentation est désactivée : double-cliquez sur la pastille « Présentation » pour la rédiger et l\u2019activer.');
+            return;
+          }
+          if (St.tableIndex() !== 0) St.switchTable(0);
+          if (App.student && App.student.resetCourseIntro) App.student.resetCourseIntro();
+        } else if (i !== St.tableIndex()) St.switchTable(i);
         /* Si un écran de fin était resté affiché d'une session élève
            précédente, le retirer : il recouvrirait la vue élève. */
         if (App.student && App.student.dismissEndScreen) App.student.dismissEndScreen();
@@ -779,9 +932,19 @@
         if (stuBtn) stuBtn.click();
       }
       else if (act === 'add') openSeqAddMenu(St);
+      else if (act === 'course') {
+        /* Simple clic : on sélectionne la présentation (sans rien rouvrir ni
+           re-rendre — le double-clic suivant doit retrouver la même pastille). */
+        seqCourseSel = true;
+        const bar = tb.closest('.mq-tables') || document;
+        bar.querySelectorAll('.mq-tb-pill.is-current').forEach((x) => x.classList.remove('is-current'));
+        tb.classList.add('is-current');
+      }
+      else if (act === 'chainfinal' && App.teacher && App.teacher.openTransitionDialog) App.teacher.openTransitionDialog('final');
+      else if (act === 'final' && App.teacher && App.teacher.openFinalDialog) App.teacher.openFinalDialog();
       else if (act === 'del') {
         if (St.tableCount() > 1 &&
-            window.confirm('Supprimer le tableau \u00ab ' + St.tableTitle(i) + ' \u00bb et sa transition ?')) {
+            window.confirm('Supprimer le tableau \u00ab ' + St.tableLabel(i) + ' \u00bb et sa transition ?')) {
           St.removeTable(i);
         }
       }
@@ -907,6 +1070,8 @@
     c.layout = Object.assign({}, c.layout, {
       poolsSide: draft.poolsSide, boardCols: draft.boardCols, poolsCols: draft.poolsCols
     });
+    if (draft.poolsWidth >= 40 && draft.poolsWidth < 100) c.layout.poolsWidth = draft.poolsWidth;
+    else delete c.layout.poolsWidth;
     /* v139 : ordre des bacs des réserves DISSOCIÉ de l'ordre du plateau.
        On ne l'enregistre que s'il diffère de l'ordre naturel (fichiers propres). */
     {
@@ -935,6 +1100,14 @@
 
   const SPANS = [[0.75, 'Étroite'], [1, 'Normale'], [1.5, 'Large'], [2, 'Très large']];
 
+  /* v145 : largeur INDIVIDUELLE d'un module (en % de la zone) : poolW pour les
+     réserves, boardW pour le plateau. 0 = automatique (largeur relative). */
+  const cwOf = (m, key) => { const v = Number(m && m[key]); return (v >= 15 && v < 100) ? Math.round(v) : 0; };
+  const CW_HANDLE = 'position:absolute;top:18%;bottom:18%;width:6px;border-radius:3px;background:#2563eb;opacity:.55;cursor:ew-resize;z-index:5;touch-action:none;';
+  const cwHandles = (kind) =>
+    '<span data-cw="L" data-cw-kind="' + kind + '" title="Glisser : largeur de ce module (double-clic : automatique)" style="' + CW_HANDLE + 'left:1px"></span>' +
+    '<span data-cw="R" data-cw-kind="' + kind + '" title="Glisser : largeur de ce module (double-clic : automatique)" style="' + CW_HANDLE + 'right:1px"></span>';
+  const PW_HANDLE = 'position:absolute;top:0;bottom:0;width:8px;border-radius:4px;background:#2563eb;opacity:.55;cursor:ew-resize;z-index:4;touch-action:none;';
   const RESIZER = '<div class="mq-resizer" title=""></div>';
 
   // Petits boutons d'édition placés dans l'aperçu (✎ textes, ⌗ grille, 🔀 lignes)
@@ -985,7 +1158,9 @@
   function moduleChip(m, showWidth) {
     const span = Number(m.span) || 1;
     const slotDecls = showWidth ? slotChipStyle(m) : '';
-    const decls = 'flex-grow:' + span + ';flex-basis:0;min-width:0' +
+    const bw = showWidth ? cwOf(m, 'boardW') : 0;
+    const decls = (bw ? 'flex:0 1 ' + bw + '%;margin-inline:auto;min-width:0' : 'flex-grow:' + span + ';flex-basis:0;min-width:0') +
+      (showWidth ? ';position:relative' : '') +
       (slotDecls ? ';' + slotDecls : '');
     const style = showWidth ? ' style="' + decls + '"' : '';
     const badge = showWidth ? '' : '<span class="badge">' + esc(kindLabel(m)) + '</span>';
@@ -1001,7 +1176,7 @@
       '<span class="mq-grip" aria-hidden="true">⣿</span>' +
       '<span class="mq-name">' + esc(modLabel(m)) + '</span>' +
       badge + lock + qmark +
-      actions + '</div>';
+      actions + (showWidth ? cwHandles('board') : '') + '</div>';
   }
 
   function zoneHtml(name, title, inner, cls, itemsAttr, labelExtra) {
@@ -1196,7 +1371,7 @@
     const t = St.tables()[i];
     if (!t) return '';
     const type = St.tableType(i);
-    const title = St.tableTitle(i);
+    const title = St.tableLabel(i);
     const typeLabel = type === 'tri' ? 'Tri' : type === 'quizz' ? 'Quizz' : type === 'puzzle' ? 'Puzzle' : 'Associations';
     const strip = (h) => (App.utils.stripHtml ? String(App.utils.stripHtml(h)) : String(h).replace(/<[^>]*>/g, ' '));
     const fmt = (n) => (Math.round((Number(n) || 0) * 2) / 2).toString().replace('.', ',');
@@ -1276,50 +1451,75 @@
       (qCountTxt != null ? '<li><strong>Questions :</strong> ' + esc(qCountTxt) + '</li>' : '') +
       '</ul>';
   }
+  M.summaryHtml = function (i) { return tableSummaryHtml(i); };
+
   function tableBarHtml() {
     const tables = App.state.tables();
     const cur = App.state.tableIndex();
     /* Parcours vierge : sans activité, « Tester » n'a pas de sens. */
     const blankMode = !!(App.state.isBlank && App.state.isBlank());
-    const parts = [];
+    if (lastSeqCur !== cur) { seqCourseSel = false; lastSeqCur = cur; }
+    const seq = [];     // zone « tableaux et transitions »
+    const tools = [];   // zone « outils »
+    const cs = (App.state.course && App.state.course()) || {};
+    const introOn = !!(cs.intro && cs.intro.on);
+    const finOn = !!(cs.final && cs.final.on);
+    /* Début de l'enchaînement : fenêtre de présentation du parcours. */
+    if (!blankMode) {
+      seq.push('<button type="button" class="mq-tb-pill mq-tb-course' + (introOn ? ' is-on' : ' is-off') + (seqCourseSel ? ' is-current' : '') + '" data-tb-act="course" ' +
+        'title="Fenêtre d\'information affichée avant le début du parcours — cliquez pour la sélectionner (▶ Tester la joue), double-cliquez pour la rédiger">📋 Présentation' + (introOn ? '' : ' (désactivée)') + '</button>');
+    }
     tables.forEach((t, i) => {
       if (i) {
-        parts.push('<button type="button" class="mq-tb-chain" data-tb-act="chain" data-tb-i="' + (i - 1) + '"' +
-          ' title="Transition entre \u00ab ' + esc(App.state.tableTitle(i - 1)) + ' \u00bb et \u00ab ' + esc(App.state.tableTitle(i)) +
+        seq.push('<button type="button" class="mq-tb-chain" data-tb-act="chain" data-tb-i="' + (i - 1) + '"' +
+          ' title="Transition entre \u00ab ' + esc(App.state.tableLabel(i - 1)) + ' \u00bb et \u00ab ' + esc(App.state.tableLabel(i)) +
           ' \u00bb — cliquez pour la régler, ou glissez-la sur une autre pour les échanger">⛓</button>');
       }
-      /* Pastille typée : un tableau d'exercice de tri porte la mention
-         « Tri » (séquence pouvant mélanger les types de tableaux). */
       const isTri = App.state.tableType ? App.state.tableType(i) === 'tri' : false;
       const isQuizz = App.state.tableType ? App.state.tableType(i) === 'quizz' : false;
       const isPuzzle = App.state.tableType ? App.state.tableType(i) === 'puzzle' : false;
-      parts.push('<button type="button" class="mq-tb-pill' + (i === cur ? ' is-current' : '') + (isTri ? ' mq-tb-type-tri' : '') + '" data-tb-act="switch" data-tb-i="' + i + '"' +
-        ' title="Travailler sur ce tableau — ou glisser la pastille pour réordonner la séquence' + (isTri ? ' (exercice de tri)' : (isQuizz ? ' (quizz)' : (isPuzzle ? ' (puzzle)' : ''))) + '">' + esc(App.state.tableTitle(i)) +
-        (isTri ? ' <span class="mq-tb-tag">Tri</span>' : '') +
-        (isQuizz ? ' <span class="mq-tb-tag">Quizz</span>' : '') +
-        (isPuzzle ? ' <span class="mq-tb-tag">Puzzle</span>' : '') + '</button>');
+      seq.push('<button type="button" class="mq-tb-pill' + (i === cur && !seqCourseSel ? ' is-current' : '') + (isTri ? ' mq-tb-type-tri' : '') + '" data-tb-act="switch" data-tb-i="' + i + '"' +
+        ' title="Travailler sur ce tableau — ou glisser la pastille pour réordonner la séquence' + (isTri ? ' (exercice de tri)' : (isQuizz ? ' (quizz)' : (isPuzzle ? ' (puzzle)' : ''))) + '">' + '<span class="mq-tb-label">' + esc(App.state.tableLabel(i)) + '</span></button>');
     });
-    parts.push('<button type="button" class="mq-tb-pill mq-tb-add" data-tb-act="add" title="Ajouter un tableau à la suite">＋ Tableau</button>');
+    /* Fin de l'enchaînement : transition vers la fenêtre finale, puis la fenêtre. */
+    if (!blankMode && tables.length) {
+      seq.push('<button type="button" class="mq-tb-chain mq-tb-chain-final" data-tb-act="chainfinal" data-tb-final="1"' +
+        ' title="Transition entre \u00ab ' + esc(App.state.tableLabel(tables.length - 1)) + ' \u00bb et la fenêtre finale — cliquez pour la régler">⛓</button>');
+      seq.push('<button type="button" class="mq-tb-pill mq-tb-final' + (finOn ? ' is-on' : ' is-off') + '" data-tb-act="final" ' +
+        'title="Fenêtre affichée à la fin du dernier tableau : réussites et message de fin — cliquez pour la rédiger">🏁 Fenêtre finale' + (finOn ? '' : ' (désactivée)') + '</button>');
+    }
+    /* Outils : ajouter, tester… la poubelle toujours en dernier. */
+    tools.push('<button type="button" class="mq-tb-pill mq-tb-add" data-tb-act="add" title="Ajouter un tableau à la suite">＋ Tableau</button>');
+    if (!blankMode) {
+      tools.push('<button type="button" class="mq-tb-pill mq-tb-test" data-tb-act="test" data-tb-i="' + cur + '"' +
+        ' title="Essayer « ' + esc(App.state.tableLabel(cur)) + ' » comme le verra l\'élève">▶ Tester</button>');
+    }
     if (tables.length > 1) {
-      parts.push('<button type="button" class="mq-tb-pill mq-tb-del" data-tb-act="del" data-tb-i="' + cur + '" title="Supprimer le tableau courant">🗑</button>');
+      tools.push('<button type="button" class="mq-tb-pill mq-tb-del" data-tb-act="del" data-tb-i="' + cur + '" title="Supprimer le tableau courant">🗑</button>');
     }
-    /* Tester le tableau sélectionné : bascule vers la vue élève sur CE
-       tableau (le brouillon de la maquette est d'abord enregistré).
-       (Absent du parcours vierge : rien à tester tant qu'aucune activité
-       n'a été créée.) */
-    if (!blankMode) {
-      parts.push('<button type="button" class="mq-tb-pill mq-tb-test" data-tb-act="test" data-tb-i="' + cur + '"' +
-        ' title="Essayer « ' + esc(App.state.tableTitle(cur)) + ' » comme le verra l\'élève">▶ Tester</button>');
-    }
-    if (!blankMode) {
-      parts.push('<button type="button" class="mq-tb-pill mq-tb-info' + (tbSummaryOpen ? ' is-open' : '') +
-        '" data-tb-act="info" title="Résumé de l\'activité sélectionnée : consignes, points attribuables, nombre de questions">ⓘ Résumé</button>');
-    }
-    return '<div class="mq-tables"><span class="mq-tables-title">Enchaînement</span>' + parts.join('') + '</div>' +
-      (tbSummaryOpen ? '<div class="mq-tb-drawer">' + tableSummaryHtml(cur) + '</div>' : '');
+    let courseName = '';
+    try { courseName = App.state.course().name; } catch (err) {}
+    return '<div class="mq-tables"><span class="mq-tables-title">Enchaînement</span>' +
+      (blankMode ? '' : '<input type="text" class="mq-course-name" data-course-name maxlength="60" ' +
+        'placeholder="Nom du parcours" aria-label="Nom du parcours" value="' + esc(courseName) + '">') +
+      '<div class="mq-tb-zones">' +
+      '<div class="mq-seq-zone"><span class="mq-zone-cap">Tableaux et transitions</span>' +
+      '<div class="mq-seq-row">' + seq.join('') + '</div></div>' +
+      '<div class="mq-tools-zone"><span class="mq-zone-cap">Outils</span>' +
+      '<div class="mq-tools-row">' + tools.join('') + '</div></div>' +
+      '</div></div>';
+  }
+
+  function blankIntroOn() {
+    try { const c = App.state.course(); return !!(c.intro && c.intro.on); } catch (err) { return false; }
   }
 
   function renderPreview() {
+    syncNameInput();
+    const wpSlot = root && root.querySelector('#mq-wallpaper-slot');
+    if (wpSlot && !(App.state.isBlank && App.state.isBlank()) && !wpSlot.contains(document.activeElement)) M.renderWallpaper(wpSlot);
+    const rpane = root && root.querySelector('#mq-pane-resume');
+    if (rpane) rpane.innerHTML = (App.state.isBlank && App.state.isBlank()) ? '' : tableSummaryHtml(App.state.tableIndex());
     /* =============================================================
        PARCOURS VIERGE : après « Tout effacer », aucune activité n'existe
        encore. La maquette affiche alors UNIQUEMENT un panneau de choix
@@ -1353,6 +1553,11 @@
                 '<strong>🧩 Puzzle</strong>' +
                 '<small>Une image découpée en pièces à reconstituer (chrono et points au choix).</small>' +
               '</button>' +
+            '</div>' +
+            '<div class="mq-blank-options" style="margin-top:1rem;padding-top:.75rem;border-top:1px solid #e2e8f0">' +
+              '<label class="inline" style="gap:.45rem"><input type="checkbox" data-course-intro-on' + (blankIntroOn() ? ' checked' : '') + '> ' +
+              'Afficher une fenêtre d\u2019information sur le parcours avant le début (texte enrichi)</label> ' +
+              '<button type="button" class="btn small" data-course-intro-edit>✎ Rédiger le contenu</button>' +
             '</div>' +
           '</div>';
       }
@@ -1401,7 +1606,8 @@
       const bc = m.poolBorderC || LD.poolBorderC || '#2563eb';
       const bs = m.poolBorderS || LD.poolBorderS || 'dashed';
       const st = [
-        flex ? 'flex-grow:' + poolSpanOf(m) + ';flex-basis:0' : '',
+        flex ? (cwOf(m, 'poolW') ? 'flex:0 1 ' + cwOf(m, 'poolW') + '%;margin-inline:auto' : 'flex-grow:' + poolSpanOf(m) + ';flex-basis:0') : '',
+        'position:relative',
         m.poolColor ? 'background:' + esc(m.poolColor) : '',
         (bw != null && Number(bw) >= 1) ? 'border:' + Number(bw) + 'px ' + esc(bs) + ' ' + esc(bc) : ''
       ].filter(Boolean).join(';');
@@ -1413,7 +1619,7 @@
         '" data-span-id="' + esc(m.id) + '"' +
         (st ? ' style="' + st + '"' : '') +
         ' title="' + esc(m.id) + ' — double-cliquez pour régler ce module"><span class="mq-mini-label" title="' + esc(modLabel(m)) + '">' +
-        esc(modLabel(m)) + '</span>' + chipActions(m.id, false, m.role === 'informative') + '</span>';
+        esc(modLabel(m)) + '</span>' + chipActions(m.id, false, m.role === 'informative') + cwHandles('pool') + '</span>';
     };
     let poolsInner;
     let poolsMiniAttr = '';
@@ -1428,17 +1634,21 @@
       const n = assoc.length;
       const fair = n > 1 ? 'calc((100% - ' + (9 * (n - 1)) + 'px)/' + n + ')' : '100%';
       const poolParts = [];
-      assoc.forEach((m, i) => { if (i) poolParts.push('9px'); poolParts.push('minmax(min(190px,' + fair + '),' + poolSpanOf(m) + 'fr)'); });
+      assoc.forEach((m, i) => { if (i) poolParts.push('9px'); poolParts.push(cwOf(m, 'poolW') ? cwOf(m, 'poolW') + '%' : 'minmax(min(190px,' + fair + '),' + poolSpanOf(m) + 'fr)'); });
       poolsInner = poolsList.map((m) => miniChip(m, false)).join(RESIZER);
-      poolsMiniAttr = ' style="grid-template-columns:' + poolParts.join(' ') + '"';
+      poolsMiniAttr = ' style="justify-content:center;grid-template-columns:' + poolParts.join(' ') + '"';
     } else {
       poolsInner = chunkOf(poolsList, pc).map((g) =>
         '<div class="mq-mrow">' + g.map((m) => miniChip(m, true)).join(RESIZER) + '</div>').join('');
     }
     const poolsChip = '<div class="mq-chip mq-chip-pools" data-drag-kind="pools" data-drag-id="pools">' +
       '<span class="mq-grip" aria-hidden="true">⠿</span>' +
-      '<div class="mq-pools-body"><div class="mq-pools-title">Réserves</div>' +
-      '<div class="mq-mini-pools" data-zone="pools-order"' + poolsMiniAttr + '>' + poolsInner + '</div></div></div>';
+      '<div class="mq-pools-body"><div class="mq-pools-title">Réserves' + (draft.poolsWidth < 100 ? ' — ' + draft.poolsWidth + ' % de la largeur' : '') + '</div>' +
+      '<div class="mq-pools-wrap" style="position:relative;box-sizing:border-box;margin:0 auto;padding:0 12px;width:' + draft.poolsWidth + '%">' +
+      '<span data-pw="L" title="Glisser pour réduire la largeur des réserves (double-clic : pleine largeur)" style="' + PW_HANDLE + 'left:0"></span>' +
+      '<div class="mq-mini-pools" data-zone="pools-order"' + poolsMiniAttr + '>' + poolsInner + '</div>' +
+      '<span data-pw="R" title="Glisser pour réduire la largeur des réserves (double-clic : pleine largeur)" style="' + PW_HANDLE + 'right:0"></span>' +
+      '</div></div></div>';
 
     // Plateau : rangées de N modules (poignées entre voisins de la même
     // rangée), ou une seule ligne si N vaut 0 ou que la grille tient de toute
@@ -1498,7 +1708,9 @@
             ? poolsZone('pools-left', 'left') + mainRow
             : mainRow + poolsZone('pools-right', 'right')) +
         '</div>'
-      : poolsZone('pools-top', 'top') + mainRow + poolsZone('pools-bottom', 'bottom');
+      : (draft.poolsSide === 'top'
+          ? poolsZone('pools-top', 'top') + mainRow
+          : mainRow + poolsZone('pools-bottom', 'bottom'));   // une seule zone de réserves : celle du côté choisi
 
     /* Sélecteur de disposition réserves/plateau, sur la ligne du titre
        (au centre) : 4 choix, appliqués à la maquette comme à l'élève. */
@@ -1585,10 +1797,20 @@
       startSeqDrag(e, tbPill, 'table');
       return;
     }
-    const trChip = e.target.closest('.mq-tb-chain');
+    const trChip = e.target.closest('.mq-tb-chain:not([data-tb-final])');
     if (trChip) {
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       startSeqDrag(e, trChip, 'transition');
+      return;
+    }
+    if (e.target.closest('[data-cw]')) {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      startChipWidth(e);
+      return;
+    }
+    if (e.target.closest('[data-pw]')) {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      startPoolsWidth(e);
       return;
     }
     if (e.target.closest('.mq-resizer')) {
@@ -1655,6 +1877,86 @@
 
   let rz = null;
 
+  /* v144 : poignées EXTÉRIEURES des réserves — réduisent (symétriquement) la
+     largeur de l'ensemble des réserves ; l'élève voit la même largeur. */
+  let cwz = null;
+  function startChipWidth(e) {
+    const h = e.target.closest('[data-cw]');
+    const chip = h && h.parentNode;
+    const m = chip && draft.modules.find((x) => x.id === (chip.dataset.dragId || chip.dataset.spanId));
+    if (!m || !chip.parentNode) return;
+    cwz = {
+      chip, m, side: h.dataset.cw,
+      key: h.dataset.cwKind === 'pool' ? 'poolW' : 'boardW',
+      full: chip.parentNode.getBoundingClientRect().width,
+      w0: chip.getBoundingClientRect().width,
+      startX: e.clientX
+    };
+    window.addEventListener('pointermove', onChipWidthMove);
+    window.addEventListener('pointerup', onChipWidthEnd);
+    window.addEventListener('pointercancel', onChipWidthEnd);
+    e.preventDefault();
+    e.stopPropagation();
+  }
+  function onChipWidthMove(e) {
+    if (!cwz || !cwz.full) return;
+    const dx = e.clientX - cwz.startX;
+    const shrink = cwz.side === 'L' ? dx : -dx;
+    let pct = Math.round((cwz.w0 - 2 * shrink) / cwz.full * 100);
+    pct = Math.max(15, Math.min(100, pct));
+    if (pct >= 97) pct = 100;
+    if (pct >= 100) delete cwz.m[cwz.key]; else cwz.m[cwz.key] = pct;
+    const par = cwz.chip.parentNode;
+    if (par && par.classList && par.classList.contains('mq-mini-pools') && par.style.gridTemplateColumns) syncMiniTemplate(par);
+    else if (pct < 100) { cwz.chip.style.flex = '0 1 ' + pct + '%'; cwz.chip.style.marginInline = 'auto'; }
+    else { cwz.chip.style.flex = ''; cwz.chip.style.marginInline = ''; }
+  }
+  function onChipWidthEnd() {
+    window.removeEventListener('pointermove', onChipWidthMove);
+    window.removeEventListener('pointerup', onChipWidthEnd);
+    window.removeEventListener('pointercancel', onChipWidthEnd);
+    cwz = null;
+    renderPreview();
+    scheduleApply();
+  }
+  let pwz = null;
+  function startPoolsWidth(e) {
+    const h = e.target.closest('[data-pw]');
+    const wrap = h && h.parentNode;
+    const body = wrap && wrap.parentNode;
+    if (!wrap || !body) return;
+    pwz = {
+      wrap, body, side: h.dataset.pw,
+      full: body.getBoundingClientRect().width,
+      w0: wrap.getBoundingClientRect().width,
+      startX: e.clientX
+    };
+    window.addEventListener('pointermove', onPoolsWidthMove);
+    window.addEventListener('pointerup', onPoolsWidthEnd);
+    window.addEventListener('pointercancel', onPoolsWidthEnd);
+    e.preventDefault();
+    e.stopPropagation();
+  }
+  function onPoolsWidthMove(e) {
+    if (!pwz || !pwz.full) return;
+    const dx = e.clientX - pwz.startX;
+    const shrink = pwz.side === 'L' ? dx : -dx;
+    let pct = Math.round((pwz.w0 - 2 * shrink) / pwz.full * 100);
+    pct = Math.max(40, Math.min(100, pct));
+    if (pct >= 96) pct = 100;
+    draft.poolsWidth = pct;
+    pwz.wrap.style.width = pct + '%';
+    const t = pwz.body.querySelector('.mq-pools-title');
+    if (t) t.textContent = 'Réserves' + (pct < 100 ? ' — ' + pct + ' % de la largeur' : '');
+  }
+  function onPoolsWidthEnd() {
+    window.removeEventListener('pointermove', onPoolsWidthMove);
+    window.removeEventListener('pointerup', onPoolsWidthEnd);
+    window.removeEventListener('pointercancel', onPoolsWidthEnd);
+    pwz = null;
+    scheduleApply();
+  }
+
   function startResize(e) {
     const sep = e.target.closest('.mq-resizer');
     if (!sep) return;
@@ -1670,7 +1972,11 @@
     const widths = mods.map((m) => Math.max(0.5, Number(m[wKey]) || 1));
     const lr = left.getBoundingClientRect();
     const rr = right.getBoundingClientRect();
+    const ck = isPools ? 'poolW' : 'boardW';
+    const fx = mods.map((m) => cwOf(m, ck));
     rz = {
+      fixedMode: !!(fx[0] || fx[1]), ck, fx,
+      full: left.parentNode.getBoundingClientRect().width,
       chips: [left, right], mods, wKey,
       sep,
       spans: widths,
@@ -1687,6 +1993,23 @@
 
   function onResizeMove(e) {
     if (!rz) return;
+    /* Un voisin a une largeur individuelle : la poignée intermédiaire déplace
+       la frontière en agissant sur la ou les largeurs fixes (cohérent, sans
+       toucher aux largeurs relatives). */
+    if (rz.fixedMode) {
+      if (!rz.full) return;
+      const d = (e.clientX - rz.startX) / rz.full * 100;
+      const cl = (v) => Math.round(Math.max(15, Math.min(95, v)));
+      let a = rz.fx[0], b = rz.fx[1];
+      if (a && b) { a = cl(a + d); b = cl(rz.fx[0] + rz.fx[1] - a); }
+      else if (a) a = cl(a + d);
+      else b = cl(b - d);
+      if (a) rz.mods[0][rz.ck] = a;
+      if (b) rz.mods[1][rz.ck] = b;
+      if (rz.grid) syncMiniTemplate(rz.grid);
+      else rz.chips.forEach((c, i) => { const v = i ? b : a; if (c && v) c.style.flex = '0 1 ' + v + '%'; });
+      return;
+    }
     const clampSpan = (v) => Math.min(3, Math.max(0.5, v));
     const pair = rz.spans[0] + rz.spans[1];
     let delta = (e.clientX - rz.startX) / rz.pxPerSpan;
@@ -1717,7 +2040,7 @@
     container.style.gridTemplateColumns = [...container.children].map((el) => {
       if (el.classList.contains('mq-resizer')) return '9px';
       const m = draft.modules.find((x) => x.id === el.dataset.spanId);
-      return 'minmax(0,' + poolSpanOf(m || {}) + 'fr)';
+      return cwOf(m, 'poolW') ? cwOf(m, 'poolW') + '%' : 'minmax(0,' + poolSpanOf(m || {}) + 'fr)';
     }).join(' ');
   }
 
@@ -1756,10 +2079,12 @@
      souris ET tactile). Un clic sans déplacement reste un clic.
      ========================================================= */
   let seqDrag = null;
+  let seqCourseSel = false;   // la pastille « Présentation » est la sélection courante
+  let lastSeqCur = -1;
   let seqSuppressClick = false;
 
   const seqHoverSel = (kind) =>
-    (kind === 'transition' ? '.mq-tb-chain' : '.mq-tb-pill[data-tb-act="switch"]');
+    (kind === 'transition' ? '.mq-tb-chain:not([data-tb-final])' : '.mq-tb-pill[data-tb-act="switch"]');
 
   function startSeqDrag(e, el, kind) {
     seqSuppressClick = false;
@@ -1974,7 +2299,10 @@
   }
   M.renderGeneralStyle = function (container) {
     if (!container) return;
-    container.innerHTML = generalStyleHtml();
+    container.innerHTML = generalStyleHtml() + '<div data-wp-slot></div>';
+    M.renderWallpaper(container.querySelector('[data-wp-slot]'));
+    if (container.__gsBound) return;
+    container.__gsBound = true;
     container.addEventListener('change', (e) => {
       if (!e.target.closest('[data-gs]')) return;
       const c2 = JSON.parse(JSON.stringify(App.state.config()));
@@ -1985,6 +2313,118 @@
       if (pal) { th.primary = pal.primary; th.bg = pal.bg; th.ink = pal.ink; }
       c2.theme = T.resolve(th);
       App.state.updateConfig(c2);
+    });
+  };
+
+
+  /* =========================================================
+     PAPIER PEINT (v143) — image de fond de la vue élève, avec une opacité
+     plus atténuée encore derrière les zones à compléter. Réglable pour
+     TOUTES les activités (papier peint commun du parcours) ou propre à
+     une activité. Rendu : js/wallpaper.js.
+     ========================================================= */
+  function wallpaperHtml() {
+    const St = App.state;
+    const c = St.config() || {};
+    const use = (c.wallpaper && c.wallpaper.use) || 'common';
+    const own = use === 'own';
+    const w = own ? (c.wallpaper || {}) : ((St.course && St.course().wallpaper) || {});
+    const nz = (v, d) => (v != null && v !== '' && isFinite(Number(v))) ? Number(v) : d;
+    const op = nz(w.opacity, 20), zn = nz(w.zone, 35), tile = nz(w.tile, 200);
+    const mode = w.mode || 'cover';
+    const shown = w.img ? ((App.media && App.media.resolve) ? App.media.resolve(w.img) : w.img) : '';
+    const isUrl = /^https?:\/\//i.test(w.img || '');
+    const sel = (v, cur) => v === cur ? ' selected' : '';
+    const edit = use === 'none' ? '' : `
+      <p class="hint">${own ? 'Réglages du papier peint de CETTE activité.' : 'Réglages du papier peint COMMUN : ils valent pour toutes les activités qui l\u2019utilisent.'}</p>
+      <div class="field"><label>Image</label>
+        <div class="inline">
+          <input type="url" data-wp="url" placeholder="URL (https://…)" value="${isUrl ? esc(w.img) : ''}">
+          <span class="or">ou</span>
+          <input type="file" data-wp="file" accept="image/*">
+        </div>
+        ${shown ? `<div class="image-preview"><img alt="" src="${esc(shown)}" style="max-height:70px"><button type="button" class="btn link" data-wp-clear>Retirer</button></div>` : ''}
+      </div>
+      <div class="field"><label>Opacité du papier peint : <output data-wp-out="opacity">${op} %</output></label>
+        <input type="range" min="0" max="100" step="1" data-wp="opacity" value="${op}"></div>
+      <div class="field"><label>Opacité derrière les zones à compléter (plateau, réserves, bacs…) : <output data-wp-out="zone">${zn} %</output></label>
+        <input type="range" min="0" max="100" step="1" data-wp="zone" value="${zn}">
+        <span class="hint">En pourcentage de l\u2019opacité ci-dessus : 0 = l\u2019image disparaît derrière les zones.</span></div>
+      <div class="field"><label>Affichage</label>
+        <select data-wp="mode">
+          <option value="cover"${sel('cover', mode)}>Remplir la fenêtre (recadré, proportions gardées)</option>
+          <option value="stretch"${sel('stretch', mode)}>Étirer pour remplir toute la fenêtre</option>
+          <option value="tile"${sel('tile', mode)}>Répéter comme un motif</option>
+        </select>
+        <label class="inline" style="gap:.4rem;margin-top:.3rem"${mode === 'tile' ? '' : ' hidden'} data-wp-tile>Taille du motif
+          <input type="number" min="40" max="800" step="10" data-wp="tile" value="${tile}" style="width:5rem"> px</label>
+      </div>`;
+    return `<div class="mq-stylebar mq-wallpaper">
+      <span class="mq-stylebar-title">Papier peint</span>
+      <div class="field"><label>Papier peint de cette activité</label>
+        <select data-wp="use">
+          <option value="common"${sel('common', use)}>Celui commun à toutes les activités</option>
+          <option value="own"${sel('own', use)}>Un papier peint propre à cette activité</option>
+          <option value="none"${sel('none', use)}>Aucun papier peint</option>
+        </select></div>
+      ${edit}
+    </div>`;
+  }
+  function wpWrite(patch) {
+    const St = App.state;
+    const c2 = JSON.parse(JSON.stringify(St.config()));
+    const use = (c2.wallpaper && c2.wallpaper.use) || 'common';
+    if (patch.use) {
+      const base = Object.assign({}, c2.wallpaper || {});
+      if (patch.use === 'own' && !base.img) {
+        /* Point de départ : les réglages du papier peint commun. */
+        const com = St.course().wallpaper || {};
+        ['img', 'opacity', 'zone', 'mode', 'tile'].forEach((k) => { if (com[k] != null) base[k] = com[k]; });
+      }
+      base.use = patch.use;
+      c2.wallpaper = base;
+      St.updateConfig(c2);
+      return;
+    }
+    if (use === 'own') {
+      c2.wallpaper = Object.assign({}, c2.wallpaper || {}, patch, { use: 'own' });
+      St.updateConfig(c2);
+    } else {
+      const course = St.course();
+      course.wallpaper = Object.assign({}, course.wallpaper || {}, patch);
+      St.saveCourse();
+    }
+  }
+  M.renderWallpaper = function (container) {
+    if (!container) return;
+    container.innerHTML = wallpaperHtml();
+    if (container.__wpBound) return;
+    container.__wpBound = true;
+    container.addEventListener('input', (e) => {
+      const k = e.target && e.target.dataset && e.target.dataset.wp;
+      if (k !== 'opacity' && k !== 'zone') return;
+      const out = container.querySelector('[data-wp-out="' + k + '"]');
+      if (out) out.textContent = e.target.value + ' %';
+    });
+    container.addEventListener('change', (e) => {
+      const t = e.target;
+      const k = t && t.dataset && t.dataset.wp;
+      if (!k) return;
+      if (k === 'use') wpWrite({ use: t.value });
+      else if (k === 'opacity' || k === 'zone' || k === 'tile') wpWrite({ [k]: Number(t.value) });
+      else if (k === 'mode') wpWrite({ mode: t.value });
+      else if (k === 'url') wpWrite({ img: String(t.value || '').trim() });
+      else if (k === 'file') {
+        const file = t.files && t.files[0];
+        if (!file) return;
+        const done = (ref) => wpWrite({ img: ref });
+        const fb = () => { const fr = new FileReader(); fr.onload = () => done(String(fr.result)); fr.readAsDataURL(file); };
+        if (App.media && typeof App.media.putFile === 'function') App.media.putFile(file).then(done).catch(fb);
+        else fb();
+      }
+    });
+    container.addEventListener('click', (e) => {
+      if (e.target.closest && e.target.closest('[data-wp-clear]')) { e.preventDefault(); wpWrite({ img: '' }); }
     });
   };
 

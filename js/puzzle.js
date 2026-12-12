@@ -114,10 +114,38 @@
     const rows = Math.max(2, Math.min(6, Math.round(Number(p.rows) || 4)));
     const pw = bw / cols, ph = bh / rows;
     const T = 0.22 * Math.max(pw, ph) + 2;    // débord des languettes
-    const bx = TRAY_W + 20, by = 20;
-    const WS_W = bx + bw + 20;
-    const WS_H = Math.max(505, by + bh + 20);
-    return { iw, ih, cols, rows, pw, ph, T, bx, by, boardW: bw, boardH: bh, WS_W, WS_H, trayW: TRAY_W };
+    /* v143 : l'espace de jeu épouse le FORMAT DE LA FENÊTRE. Le modèle garde sa
+       taille ; la zone d'accueil des pièces reçoit tout le reste (à gauche),
+       et l'espace d'assemblage est centré verticalement avec de vraies marges
+       (il ne colle plus au bord droit). */
+    const MG = 40;
+    const A = currentAspect();
+    const Hbase = bh + 2 * MG;
+    const minTray = 320;
+    const minW = bw + minTray + 3 * MG;
+    let WS_W = A * Hbase, WS_H = Hbase;
+    if (WS_W < minW) { WS_W = minW; WS_H = Math.max(Hbase, WS_W / A); }
+    WS_W = Math.round(WS_W); WS_H = Math.round(Math.max(WS_H, 420));
+    const trayW = WS_W - bw - 3 * MG;
+    const trayX = MG, trayY = MG, trayH = WS_H - 2 * MG;
+    const bx = trayX + trayW + MG;
+    const by = Math.round((WS_H - bh) / 2);
+    return { iw, ih, cols, rows, pw, ph, T, bx, by, boardW: bw, boardH: bh, WS_W, WS_H,
+      trayW, trayX, trayY, trayH, aspect: A };
+  }
+
+  /* Format (largeur / hauteur) de la place disponible pour l'espace de jeu. */
+  function currentAspect() {
+    let w = 0, h = 0;
+    try {
+      const wrap = studentRoot && studentRoot.querySelector('.pz-scale-wrap');
+      if (wrap && wrap.clientWidth) {
+        w = wrap.clientWidth;
+        h = (window.innerHeight || 800) - (wrap.getBoundingClientRect().top || 0) - 16;
+      }
+    } catch (err) { /* repli ci-dessous */ }
+    if (!(w > 0) || !(h > 200)) { w = (window.innerWidth || 1200) * 0.9; h = (window.innerHeight || 800) - 170; }
+    return Math.max(1.2, Math.min(3, w / Math.max(240, h)));
   }
 
   /* Languettes : pour chaque frontière intérieure, un signe ±1 (creux ou
@@ -201,16 +229,74 @@
     } catch (err) { return false; }
   })();
 
+  /* v143 : image sombre ? — luminance moyenne (échantillon 32×32) ; sur une
+     image sombre les contours des pièces passent du noir au blanc. Résultat
+     mémorisé sur l'image ; en cas d'échec (image distante protégée), on
+     garde les traits sombres. */
+  function imgIsDark(img) {
+    if (!img || !img.complete || !img.naturalWidth || !CANVAS_OK) return false;
+    if (img.__dark !== undefined) return img.__dark;
+    let dark = false;
+    try {
+      const c = document.createElement('canvas');
+      c.width = 32; c.height = 32;
+      const x = c.getContext('2d');
+      x.drawImage(img, 0, 0, 32, 32);
+      const d = x.getImageData(0, 0, 32, 32).data;
+      let sum = 0, n = 0;
+      for (let i = 0; i < d.length; i += 4) {
+        if (d[i + 3] < 16) continue;
+        sum += (0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]) / 255;
+        n++;
+      }
+      dark = n > 0 && (sum / n) < 0.42;
+    } catch (err) { return false; }
+    img.__dark = dark;
+    return dark;
+  }
+
+  /* Contours clairs ? — réglage du prof (auto / noirs / blancs). */
+  function outlineLight(img) {
+    const mode = pdata().outline;
+    if (mode === 'light') return true;
+    if (mode === 'dark') return false;
+    return imgIsDark(img);
+  }
+
+  /* Résolution des canvas (pixels par unité virtuelle) : suit l'agrandissement
+     de l'espace de jeu pour que les pièces restent nettes (voir fitWorkspace). */
+  let pxRatio = 2;
+
+  /* Puzzle entièrement assemblé : les contours des pièces s'estompent (fade),
+     puis disparaissent — l'image se révèle sans aucun trait. */
+  const outlineAlphaOf = (s) => (s && s.completed) ? (typeof s.fade === 'number' ? s.fade : 0) : 1;
+  function startOutlineFade(s) {
+    s.fade = 1;
+    const t0 = Date.now();
+    const DUR = 1600;
+    const step = () => {
+      if (!s || sessions[s.idx] !== s) return;
+      const f = Math.max(0, 1 - (Date.now() - t0) / DUR);
+      s.fade = f;
+      redrawAll(s);
+      drawShapes(s);
+      const gh = studentRoot && studentRoot.querySelector('.pz-ghost');
+      if (gh) gh.style.opacity = String(ghostOpacity() + (1 - ghostOpacity()) * (1 - f));
+      if (f > 0) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+
   function drawPiece(cv, s, p) {
     const g = s.g;
-    cv.width = Math.ceil((g.pw + 2 * g.T) * 2);
-    cv.height = Math.ceil((g.ph + 2 * g.T) * 2);
+    cv.width = Math.ceil((g.pw + 2 * g.T) * pxRatio);
+    cv.height = Math.ceil((g.ph + 2 * g.T) * pxRatio);
     cv.style.width = (g.pw + 2 * g.T) + 'px';
     cv.style.height = (g.ph + 2 * g.T) + 'px';
     if (!CANVAS_OK) return;                    // jsdom sans canvas : structure seule
     const ctx = cv.getContext('2d');
     if (!ctx) return;
-    ctx.setTransform(2, 0, 0, 2, 0, 0);
+    ctx.setTransform(pxRatio, 0, 0, pxRatio, 0, 0);
     ctx.clearRect(0, 0, g.pw + 2 * g.T, g.ph + 2 * g.T);
     ctx.translate(g.T, g.T);
     buildPath(ctx, g, s.edges, p.r, p.c);
@@ -224,17 +310,49 @@
       } catch (err) {}
     }
     ctx.restore();
-    buildPath(ctx, g, s.edges, p.r, p.c);
-    ctx.lineWidth = 1.5;
-    ctx.strokeStyle = 'rgba(15,23,42,.85)';
-    ctx.stroke();
+    const fa = outlineAlphaOf(s);
+    if (fa > 0) {
+      buildPath(ctx, g, s.edges, p.r, p.c);
+      ctx.lineWidth = 1.5;
+      ctx.globalAlpha = fa;
+      ctx.strokeStyle = outlineLight(s.imgEl) ? 'rgba(255,255,255,.92)' : 'rgba(15,23,42,.85)';
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
   }
 
   /* =========================================================
      SESSION DE JEU
      ========================================================= */
+  /* v143 : le chrono se règle dans l'onglet « Score et récompenses »
+     (config.scoring.chrono), commun à toutes les activités. */
+  function chronoSec() {
+    const c = App.state.config && App.state.config();
+    const ch = c && c.scoring && c.scoring.chrono;
+    return (ch && ch.on) ? Math.max(0, Math.round(Number(ch.sec) || 0)) : 0;
+  }
+
   function sessionSig(p) {
     return [p.img, p.cut, p.cols, p.rows, p.__imgW, p.__imgH].join('|');
+  }
+
+  function loadSessionImage(s, idx, sig, p) {
+    const url = msrc(p.img);
+    s.imgSrc = url || '';
+    const im = new Image();
+    im.onload = () => {
+      p.__imgW = im.naturalWidth; p.__imgH = im.naturalHeight;
+      if (sessions[idx] && sessions[idx].sig === sig) {
+        sessions[idx].g = computeGeometry(p);
+        sessions[idx].edges = computeEdges(sessions[idx].g, p.cut || 'jigsaw');
+        repositionPiecesInTray(sessions[idx]);
+        redrawAll(sessions[idx]);
+        drawShapes(sessions[idx]);
+        if (studentRoot && !studentRoot.hidden) renderStudent();
+      }
+    };
+    if (url) im.src = url;
+    s.imgEl = im;
   }
 
   function getSession() {
@@ -243,6 +361,7 @@
     const sig = sessionSig(p);
     let s = sessions[idx];
     if (s && s.sig !== sig) { delete sessions[idx]; s = null; }  // l'atelier a changé la découpe
+    if (s && !s.started) { s.timerOn = chronoSec() > 0; s.remainMs = chronoSec() * 1000; }   // chrono réglé dans Score
     if (!s) {
       const g = computeGeometry(p);
       const edges = computeEdges(g, p.cut || 'jigsaw');
@@ -256,37 +375,30 @@
              rangement à chaque lancement de l'exercice). */
           pieces.push({
             r, c, locked: false,
-            cx: 40 + Math.random() * (g.trayW - 80),
-            cy: 40 + Math.random() * (g.WS_H - 80),
+            cx: g.trayX + 40 + Math.random() * (g.trayW - 80),
+            cy: g.trayY + 40 + Math.random() * (g.trayH - 80),
             rot: Math.floor(Math.random() * 8) % 8
           });
         }
       }
       s = sessions[idx] = {
         idx, sig, g, edges, pieces,
-        started: false, introShown: false,
+        started: false, introShown: false, previewCount: 0, fxDone: {},
         finished: false, completed: false,
-        timerOn: Number(p.minutes) > 0,
-        remainMs: Math.max(0, Math.round(Number(p.minutes) || 0) * 60000),
+        timerOn: chronoSec() > 0,
+        remainMs: chronoSec() * 1000,
         lastTick: 0, running: false
       };
       /* Image réelle : recharger pour connaître les dimensions exactes
          (et redessiner les pièces une fois chargée). */
-      if (p.img) {
-        const im = new Image();
-        im.onload = () => {
-          p.__imgW = im.naturalWidth; p.__imgH = im.naturalHeight;
-          if (sessions[idx] && sessions[idx].sig === sig) {
-            sessions[idx].g = computeGeometry(p);
-            sessions[idx].edges = computeEdges(sessions[idx].g, p.cut || 'jigsaw');
-            repositionPiecesInTray(sessions[idx]);
-            redrawAll(sessions[idx]);
-            if (studentRoot && !studentRoot.hidden) renderStudent();
-          }
-        };
-        im.src = msrc(p.img);
-        s.imgEl = im;
-      }
+      if (p.img) loadSessionImage(s, idx, sig, p);
+    }
+    /* Rechargement de la page : le magasin de médias se remplit après le premier
+       affichage — l'image (référence « media: ») n'était alors jamais chargée
+       (pièces vides). On la recharge dès que son adresse devient disponible. */
+    if (s && p.img) {
+      const cur = msrc(p.img);
+      if (cur && s.imgSrc !== cur) loadSessionImage(s, idx, sig, p);
     }
     return s;
   }
@@ -294,8 +406,8 @@
     const g = s.g;
     s.pieces.forEach((p2) => {
       if (!p2.locked) {
-        p2.cx = Math.min(Math.max(40, p2.cx), g.trayW - 40);
-        p2.cy = Math.min(Math.max(40, p2.cy), g.WS_H - 40);
+        p2.cx = Math.min(Math.max(g.trayX + 40, p2.cx), g.trayX + g.trayW - 40);
+        p2.cy = Math.min(Math.max(g.trayY + 40, p2.cy), g.trayY + g.trayH - 40);
       }
     });
   }
@@ -331,13 +443,21 @@
     s.completed = true;
     s.running = false;
     navPulse = true;
+    s.fade = 1;                      // les contours sont encore là au moment de la dernière pose
     if (App.student && App.student.tableCompleted) App.student.tableCompleted();
     renderStudent();
+    startOutlineFade(s);
   }
 
   /* =========================================================
      SCORE (intégration au cumul, comme les autres exercices)
      ========================================================= */
+  /* v143 : fonctions attribuées aux pièces (bonus, fenêtre avec contenu et
+     questions). Clé « ligne,colonne » (à partir de 0). */
+  const fxMap = () => { const q = pdata().pieceFx; return (q && typeof q === 'object') ? q : {}; };
+  const pieceStepKeys = () => Object.keys(fxMap()).filter((k) => fxMap()[k] && fxMap()[k].step)
+    .map((k) => 'qa_' + fxMap()[k].step.id);
+
   P.currentResults = function () {
     const p = pdata();
     const s = sessions[App.state.tableIndex()];
@@ -361,8 +481,72 @@
         scored: bonus > 0, ok: done, counted: done
       }
     ];
-    const total = placed * pts + (done ? bonus : 0);
-    const max = totalPieces * pts + bonus;
+    let total = placed * pts + (done ? bonus : 0);
+    let max = totalPieces * pts + bonus;
+
+    /* Fonctions des pièces : points bonus à la pose + questions des fenêtres. */
+    const sc = (App.state.config && App.state.config() && App.state.config().scoring) || {};
+    const qmode = sc.questions || 'points';
+    const fx = fxMap();
+    let fxBonus = 0, fxBonusMax = 0;
+    Object.keys(fx).forEach((key) => {
+      const f = fx[key];
+      if (!f) return;
+      const rc = key.split(',').map(Number);
+      const pc = s && s.pieces.find((x) => x.r === rc[0] && x.c === rc[1]);
+      const isPlaced = !!(pc && pc.locked);
+      if (Number(f.bonus) > 0) {
+        fxBonusMax += Number(f.bonus);
+        if (isPlaced) fxBonus += Number(f.bonus);
+      }
+      if (f.step && App.utils.qNormalize) {
+        const qs = App.utils.qNormalize(f.step);
+        const saved = (App.student && App.student.getStepAnswers) ? App.student.getStepAnswers('qa_' + f.step.id) : {};
+        qs.forEach((q, qi) => {
+          const resp = isPlaced ? saved[qi] : undefined;
+          const hasResp = Array.isArray(resp) ? resp.length > 0 : (resp != null && String(resp).length > 0);
+          const chk = hasResp ? App.utils.qCheck(q, resp) : { correct: false, points: 0 };
+          const sc2 = qmode === 'off' ? { points: 0, maxPoints: 0 }
+            : qmode === 'one' ? { points: chk.correct ? 1 : 0, maxPoints: 1 }
+            : { points: chk.points, maxPoints: App.utils.qMaxPoints(q) };
+          total += sc2.points; max += sc2.maxPoints;
+          const exp = q.type === 'choice'
+            ? (q.options || []).filter((o) => o.correct).map((o) => o.text).join(' ; ')
+            : (Array.isArray(q.expected) ? q.expected.join(' ; ') : String(q.expected || ''));
+          answers.push({
+            id: 'q_' + key + '_' + qi,
+            label: 'Question ' + (qi + 1) + ' — pièce (ligne ' + (rc[0] + 1) + ', colonne ' + (rc[1] + 1) + ')',
+            given: hasResp ? (Array.isArray(resp) ? resp.join(' ; ') : String(resp)) : '(pas de réponse)',
+            expected: exp || '—',
+            pts: fmtPts(sc2.points), maxPoints: fmtPts(sc2.maxPoints),
+            scored: qmode !== 'off', ok: !!chk.correct, counted: hasResp
+          });
+        });
+      }
+    });
+    if (fxBonusMax > 0) {
+      answers.push({
+        id: 'fxbonus', label: 'Bonus de pose (pièces spéciales)',
+        given: fmtPts(fxBonus) + ' pt', expected: fmtPts(fxBonusMax) + ' pt',
+        pts: fmtPts(fxBonus), maxPoints: fmtPts(fxBonusMax),
+        scored: true, ok: fxBonus === fxBonusMax, counted: fxBonus > 0
+      });
+      total += fxBonus; max += fxBonusMax;
+    }
+
+    /* Malus : chaque affichage du modèle pendant la partie. */
+    const malusUnit = Math.max(0, Number(p.previewMalus) || 0);
+    const views = s ? (s.previewCount || 0) : 0;
+    if (malusUnit > 0) {
+      answers.push({
+        id: 'malus', label: 'Malus — modèle revu',
+        given: views + ' fois', expected: '0 fois',
+        pts: views ? '-' + fmtPts(views * malusUnit) : '0', maxPoints: '0',
+        scored: true, ok: views === 0, counted: views > 0
+      });
+      total -= views * malusUnit;
+    }
+    total = Math.max(0, total);
     return { answers, total, max, placed, totalPieces, done };
   };
   P.allPlaced = function () {
@@ -376,6 +560,7 @@
 
   P.reset = function () {
     const idx = App.state.tableIndex();
+    if (App.student && App.student.clearStepAnswers) App.student.clearStepAnswers(pieceStepKeys());
     delete sessions[idx];
     selected = null;
     navPulse = false;
@@ -419,9 +604,29 @@
           if (el) App.student.placementReward(el, pts);
         }
       } catch (err) {}
+      firePieceFx(s, p);
       return true;
     }
     return false;
+  }
+
+  /* v143 : fonctions attribuées par le prof à la pose d'une pièce. */
+  function firePieceFx(s, p) {
+    const key = p.r + ',' + p.c;
+    const f = fxMap()[key];
+    if (!f) return;
+    s.fxDone = s.fxDone || {};
+    if (s.fxDone[key]) return;
+    s.fxDone[key] = true;
+    try {
+      if (Number(f.bonus) > 0 && App.student && App.student.placementReward && studentRoot && !studentRoot.hidden) {
+        const el = studentRoot.querySelector('.pz-piece[data-pi="' + s.pieces.indexOf(p) + '"]');
+        if (el) App.student.placementReward(el, Number(f.bonus));
+      }
+    } catch (err) {}
+    if (f.step && App.student && App.student.showStep) {
+      setTimeout(() => { try { App.student.showStep(f.step, () => App.modal.close()); } catch (err) {} }, 250);
+    }
   }
 
   function rotatePiece(s, i, dir) {
@@ -576,7 +781,7 @@
     teacherRoot.innerHTML =
       '<div class="teacher puzzle-teacher-inner">' +
       '<section class="panel">' +
-      '<h2>Puzzle</h2>' +
+      (App.maquette && App.maquette.titleHtml ? App.maquette.titleHtml('puzzle') : '<h2>PUZZLE</h2>') +
       /* v135 : tableau de bord à ONGLETS. */
       '<div class="dash-tabs" id="pz-dash">' +
       '<div class="dash-tab-btns" role="tablist">' +
@@ -584,6 +789,7 @@
       '<button type="button" class="dash-tab" data-pz-tab="consignes">Consignes</button>' +
       '<button type="button" class="dash-tab" data-pz-tab="puzzle">Puzzle</button>' +
       '<button type="button" class="dash-tab" data-pz-tab="score">Score et récompenses</button>' +
+      '<button type="button" class="dash-tab" data-pz-tab="resume">Résumé</button>' +
       '</div>' +
       '<div class="dash-tabpane" data-pz-pane="style">' +
       '<div id="puzzle-genstyle"></div>' +
@@ -616,15 +822,21 @@
       '<span class="pz-npieces hint">→ ' + (Math.max(2, Math.min(6, Math.round(Number(p.cols) || 4))) * Math.max(2, Math.min(6, Math.round(Number(p.rows) || 4)))) + ' pièces</span>' +
       '</span>' +
       '</div>' +
+      '<div class="tri-dispo" role="group" aria-label="Couleur des contours des pièces">' +
+      '<span class="tri-dispo-label">Contours :</span>' +
+      [['auto', 'Automatique'], ['dark', 'Noirs'], ['light', 'Blancs']].map((o) =>
+        '<button type="button" class="tri-dispo-btn' + ((p.outline || 'auto') === o[0] ? ' is-current' : '') +
+        '" data-pz-outline="' + o[0] + '" aria-pressed="' + ((p.outline || 'auto') === o[0] ? 'true' : 'false') + '">' + o[1] + '</button>').join('') +
+      '<span class="hint">Automatique : blancs sur une image sombre, noirs sinon.</span>' +
+      '</div>' +
       '<div class="tri-dispo" role="group" aria-label="Temps et options">' +
-      '<span class="tri-dispo-label">Temps (min)</span>' +
-      '<input type="number" min="0" max="180" step="1" data-pz-setting="minutes" value="' + esc(String(Math.round(Number(p.minutes) || 0))) + '" title="Temps limite en minutes — 0 ou vide = pas de chrono" style="width:5rem">' +
       /* v135 : les points par pièce et le bonus vivent dans l'onglet
          « Score et récompenses » (partie Points du tiroir). */
       '<span class="tri-dispo-label">Opacité du modèle</span>' +
       '<input type="range" min="0" max="100" step="1" data-pz-setting="modelOpacity" value="' + esc(String(pdata().modelOpacity)) + '" title="Opacité de l\'image modèle dans le cadre de réalisation de l\'élève (0 = masquée)">' +
       '<span class="hint">' + pdata().modelOpacity + ' %</span>' +
       '<label class="tri-style-field"><input type="checkbox" data-pz-setting="allowPreview"' + (p.allowPreview === false ? '' : ' checked') + '> Autoriser à revoir le modèle pendant la partie</label>' +
+      '<label class="tri-style-field"><input type="checkbox" data-pz-setting="showShapes"' + (p.showShapes ? ' checked' : '') + '> Afficher la forme des pièces sur le plateau réponse</label>' +
       '</div>' +
       '<div class="tri-dispo tri-stylebar" role="group" aria-label="Allure des zones pièces et assemblage">' +
       '<span class="tri-dispo-label">Apparence :</span>' +
@@ -641,26 +853,42 @@
       '<input type="color" data-pz-style="boardBorderC" value="' + esc(L.boardBorderC || '#94a3b8') + '">' +
       '<select data-pz-style="boardBorderS">' + traitOptions(L.boardBorderS) + '</select>' +
       '</div>' +
+      '<div class="pz-mq"><h3 class="pz-mq-title" style="margin:1rem 0 .3rem">Maquette de ce que verra l\u2019élève</h3>' +
+      '<p class="hint">Cliquez sur une pièce pour lui attribuer une fonction à la pose : points bonus, fenêtre avec texte / image / son / vidéo / page web, avec ou sans questions. ⚙ = pièce qui a une fonction.</p>' +
+      '<div class="pz-mq-pair" style="display:flex;gap:2rem;flex-wrap:wrap;align-items:flex-start;justify-content:center">' +
+      '<div><div class="hint" style="text-align:center;margin-bottom:.3rem">Puzzle assemblé — cliquez une pièce</div>' +
+      '<div class="pz-mq-scale" data-pz-mqscale><div class="pz-mq-board" data-pz-mq></div></div></div>' +
+      '<div><div class="hint" style="text-align:center;margin-bottom:.3rem">Espace d\'assemblage de l\'élève — modèle à <span data-pz-oplab>' + pdata().modelOpacity + '</span> %</div>' +
+      '<div data-pz-asm></div></div>' +
+      '</div></div>' +
       '</div>' +
       '<div class="dash-tabpane" data-pz-pane="score">' +
       '<div id="puzzle-scorebar" aria-label="Score et récompenses de ce puzzle"></div>' +
       '</div>' +
+      '<div class="dash-tabpane" data-pz-pane="resume">' + (App.maquette && App.maquette.summaryHtml ? App.maquette.summaryHtml(App.state.tableIndex()) : '') + '</div>' +
       '</div>' +
       '</section>' +
       '</div>';
 
     const sb = teacherRoot.querySelector('#puzzle-scorebar');
-    if (sb && App.maquette && App.maquette.renderScoreBar) App.maquette.renderScoreBar(sb, { puzzle: true });
+    if (sb && App.maquette && App.maquette.renderScoreBar) App.maquette.renderScoreBar(sb, { puzzle: true, flat: true });
     /* Style général (layout, couleurs, taille du texte, coins) — v134 :
        présent en tête de TOUS les tableaux de bord. */
     const gs = teacherRoot.querySelector('#puzzle-genstyle');
     if (gs && App.maquette && App.maquette.renderGeneralStyle) App.maquette.renderGeneralStyle(gs);
+    drawTeacherMaquette();
     applyPzTabs();
   }
 
   function onTeacherInput(e) {
+    /* v143 : les champs colorés / numériques ne réagissent qu'à la
+       VALIDATION (change) — réagir à chaque cran reconstruisait le panneau
+       sous la main du prof (curseur d'opacité qui décroche, sélecteur de
+       couleur qui se referme, saisie qui perd le focus). Seul le curseur
+       d'opacité suit en direct, sans rien reconstruire. */
     const styleEl = e.target.closest('[data-pz-style]');
     if (styleEl) {
+      if (e.type === 'input') return;
       const L = layout();
       L[styleEl.dataset.pzStyle] = styleEl.value;
       App.state.persist();
@@ -668,6 +896,7 @@
     }
     const nobg = e.target.closest('[data-pz-nobg]');
     if (nobg) {
+      if (e.type === 'input') return;
       const L = layout();
       const key = nobg.dataset.pzNobg;
       if (nobg.checked) {
@@ -686,11 +915,26 @@
     if (setEl) {
       const p = pdata();
       const key = setEl.dataset.pzSetting;
-      if (key === 'allowPreview') { p.allowPreview = setEl.checked; App.state.persist(); return; }
+      if (key === 'modelOpacity') {
+        const v = Math.min(100, Math.max(0, Math.round(Number(setEl.value) || 0)));
+        p.modelOpacity = v;
+        const gh = teacherRoot && teacherRoot.querySelector('.pz-mq-ghost');
+        if (gh) gh.style.opacity = String(v / 100);
+        const ol = teacherRoot && teacherRoot.querySelector('[data-pz-oplab]');
+        if (ol) ol.textContent = String(v);
+        const lab = setEl.nextElementSibling;
+        if (lab) lab.textContent = v + ' %';
+        if (e.type === 'change') App.state.persist();
+        return;
+      }
+      if (e.type === 'input') return;
+      if (key === 'allowPreview' || key === 'showShapes') { p[key] = setEl.checked; App.state.persist(); return; }
       const v = Number(setEl.value);
       if (key === 'cols' || key === 'rows') {
         p[key] = Math.max(2, Math.min(6, Math.round(v) || 4));
         delete sessions[App.state.tableIndex()];   // la découpe change : nouvelle partie
+        mqSel = null;
+        if (p.pieceFx) delete p.pieceFx;           // la grille change : les fonctions des pièces n'ont plus de sens
       } else if (key === 'minutes') {
         p[key] = Math.max(0, Math.round(v) || 0);
         const s = sessions[App.state.tableIndex()];
@@ -699,7 +943,7 @@
         p[key] = Math.max(0, v || 0);
       }
       App.state.persist();
-      if (key === 'cols' || key === 'rows' || key === 'modelOpacity') renderTeacher();
+      if (key === 'cols' || key === 'rows') renderTeacher();
     }
   }
 
@@ -716,14 +960,246 @@
     if (e.target.closest('#puzzle-title-edit')) { editTitle(); return; }
     if (e.target.closest('#puzzle-intro-edit') && App.teacher.openIntroDialog) { App.teacher.openIntroDialog(); return; }
     if (e.target.closest('#puzzle-img-btn')) { editImage(); return; }
+    const olBtn = e.target.closest('[data-pz-outline]');
+    if (olBtn) {
+      const v = olBtn.dataset.pzOutline;
+      const p0 = pdata();
+      if (v === 'dark' || v === 'light') p0.outline = v; else delete p0.outline;
+      App.state.persist();
+      renderTeacher();
+      return;
+    }
+    const mqHost = e.target.closest('[data-pz-mq]');
+    if (mqHost) { onMaquetteClick(e, mqHost); return; }
     const cutBtn = e.target.closest('[data-pz-cut]');
     if (cutBtn) {
       const p = pdata();
       p.cut = cutBtn.dataset.pzCut === 'grid' ? 'grid' : 'jigsaw';
+      mqSel = null;
+      if (p.pieceFx) delete p.pieceFx;
       delete sessions[App.state.tableIndex()];     // la découpe change : nouvelle partie
       App.state.persist();
       renderTeacher();
     }
+  }
+
+
+  /* =========================================================
+     v143 — MAQUETTE DE L'ÉLÈVE (espace prof) : le puzzle assemblé, dont
+     chaque pièce est sélectionnable pour lui attribuer des fonctions à la
+     pose (points bonus, fenêtre avec contenu et/ou questions).
+     ========================================================= */
+  let mqImgEl = null;
+  let mqSel = null;
+  function mqImage(p) {
+    if (!p.img) return null;
+    const url = msrc(p.img);
+    /* Après un rechargement de la page l'adresse « media: » n'est pas encore
+       résolue : on ne garde l'image en cache que si son adresse l'est. */
+    if (mqImgEl && mqImgEl.__src === p.img && mqImgEl.__url === url) return mqImgEl;
+    const im = new Image();
+    im.__src = p.img;
+    im.__url = url;
+    im.onload = () => {
+      if (p.__imgW !== im.naturalWidth || p.__imgH !== im.naturalHeight) {
+        p.__imgW = im.naturalWidth; p.__imgH = im.naturalHeight;
+      }
+      if (teacherRoot && !teacherRoot.hidden) drawTeacherMaquette();
+    };
+    if (url) im.src = url;
+    mqImgEl = im;
+    return im;
+  }
+
+  function drawTeacherMaquette() {
+    if (!teacherRoot) return;
+    const host = teacherRoot.querySelector('[data-pz-mq]');
+    const wrap = teacherRoot.querySelector('[data-pz-mqscale]');
+    if (!host || !wrap) return;
+    const p = pdata();
+    if (!p.img) {
+      host.style.cssText = '';
+      host.innerHTML = '<p class="hint">⚠ Chargez d\u2019abord l\u2019image du puzzle pour voir la maquette.</p>';
+      wrap.style.height = '';
+      return;
+    }
+    const im = mqImage(p);
+    const g = computeGeometry(p);
+    const edges = computeEdges(g, p.cut || 'jigsaw');
+    const sess = { g, edges, imgEl: im };
+    const k = Math.min(1, 280 / g.boardW);   // maquette réduite (50 %)
+    const L = layout();
+    host.style.cssText = 'position:relative;width:' + g.boardW + 'px;height:' + g.boardH + 'px;' +
+      'transform:scale(' + k + ');transform-origin:top left;cursor:pointer;' +
+      (L.boardBg ? 'background:' + L.boardBg + ';' : '') + 'outline:1px dashed #94a3b8';
+    wrap.style.height = (g.boardH * k) + 'px';
+    wrap.style.width = (g.boardW * k) + 'px';
+    wrap.style.margin = '0 auto';              // centrée dans la fenêtre
+    wrap.style.position = 'relative';
+    wrap.style.overflow = 'visible';
+    const fx = fxMap();
+    let html = '';
+    for (let r = 0; r < g.rows; r++) {
+      for (let c = 0; c < g.cols; c++) {
+        html += '<canvas class="pz-mq-piece" data-r="' + r + '" data-c="' + c + '" style="position:absolute;pointer-events:none;' +
+          'left:' + (c * g.pw - g.T) + 'px;top:' + (r * g.ph - g.T) + 'px"></canvas>';
+        const f = fx[r + ',' + c];
+        if (f) {
+          const lab = (Number(f.bonus) > 0 ? '+' + fmtPts(f.bonus) : '') + (f.step ? (Number(f.bonus) > 0 ? ' ' : '') + '\u2753' : '');
+          html += '<span class="pz-mq-fx" style="position:absolute;pointer-events:none;left:' + (c * g.pw + g.pw / 2) + 'px;top:' + (r * g.ph + g.ph / 2) +
+            'px;transform:translate(-50%,-50%);background:#2563eb;color:#fff;border-radius:999px;padding:.1rem .5rem;font-size:' +
+            Math.max(12, Math.round(Math.min(g.pw, g.ph) * 0.2)) + 'px;box-shadow:0 1px 4px rgba(0,0,0,.4)">\u2699 ' + esc(lab) + '</span>';
+        }
+      }
+    }
+    if (mqSel) {
+      const rc = mqSel.split(',').map(Number);
+      if (!(rc[0] >= 0 && rc[0] < g.rows && rc[1] >= 0 && rc[1] < g.cols)) { mqSel = null; }
+    }
+    if (mqSel) {
+      const rc = mqSel.split(',').map(Number);
+      html += '<div class="pz-mq-sel" style="position:absolute;pointer-events:none;left:' + (rc[1] * g.pw) + 'px;top:' + (rc[0] * g.ph) +
+        'px;width:' + g.pw + 'px;height:' + g.ph + 'px;border:3px solid #f59e0b;box-sizing:border-box"></div>';
+    }
+    host.innerHTML = html;
+    host.querySelectorAll('.pz-mq-piece').forEach((cv) => {
+      drawPiece(cv, sess, { r: Number(cv.dataset.r), c: Number(cv.dataset.c) });
+    });
+    /* Espace d'assemblage tel que l'élève le verra : cadre (fond, contour) et
+       modèle en filigrane à l'opacité réglée — mise à jour en direct. */
+    const asm = teacherRoot.querySelector('[data-pz-asm]');
+    if (asm) {
+      const url = msrc(p.img);
+      asm.style.cssText = 'position:relative;margin:0 auto;width:' + (g.boardW * k) + 'px;height:' + (g.boardH * k) + 'px';
+      asm.innerHTML =
+        '<div class="pz-mq-asm" style="position:absolute;left:0;top:0;width:' + g.boardW + 'px;height:' + g.boardH + 'px;' +
+        'overflow:hidden;border-radius:10px;transform:scale(' + k + ');transform-origin:top left;' +
+        zoneStyle('boardBg', 'boardBorderW', 'boardBorderC', 'boardBorderS') + '">' +
+        (url ? '<img class="pz-ghost pz-mq-ghost" src="' + esc(url) + '" alt="" style="position:absolute;left:0;top:0;width:' + g.boardW +
+          'px;height:' + g.boardH + 'px;pointer-events:none;opacity:' + ghostOpacity() + '" draggable="false">' : '') +
+        (p.showShapes ? '<canvas class="pz-shapes" style="position:absolute;left:0;top:0;pointer-events:none;width:' + g.boardW + 'px;height:' + g.boardH + 'px"></canvas>' : '') +
+        '<span class="pz-zone-label">Espace d\u2019assemblage</span></div>';
+      drawShapes(sess, teacherRoot);
+    }
+  }
+
+  function onMaquetteClick(e, host) {
+    const p = pdata();
+    if (!p.img) return;
+    const g = computeGeometry(p);
+    const rect = host.getBoundingClientRect();
+    const k = rect.width ? rect.width / g.boardW : 1;
+    const x = (e.clientX - rect.left) / (k || 1);
+    const y = (e.clientY - rect.top) / (k || 1);
+    const c = Math.min(g.cols - 1, Math.max(0, Math.floor(x / g.pw)));
+    const r = Math.min(g.rows - 1, Math.max(0, Math.floor(y / g.ph)));
+    mqSel = r + ',' + c;
+    drawTeacherMaquette();
+    openPieceEditor(r, c);
+  }
+
+  const FX_KINDS = [['richtext', 'Texte enrichi (indice, consigne\u2026)'], ['image', 'Image'], ['audio', 'Son'],
+                    ['video', 'Vid\u00e9o'], ['url', 'Page web']];
+  function openPieceEditor(r, c) {
+    const T = App.teacher;
+    if (!T || !T.valueFieldsetHtml || !T.questionsBlockHtml || !App.modal) {
+      alert('\u00c9diteur indisponible : rechargez la page (Ctrl+F5).');
+      return;
+    }
+    const p = pdata();
+    const key = r + ',' + c;
+    const fx = (p.pieceFx && p.pieceFx[key]) || {};
+    const st = fx.step || null;
+    const fk = 'pzfx';
+    const kindLabel = (st && (FX_KINDS.filter((x) => x[0] === st.kind)[0] || [])[1]) || '';
+    const bonusBlock =
+      '<fieldset class="module-fieldset"><legend>Points bonus \u00e0 la pose</legend>' +
+      '<label class="inline" style="gap:.45rem"><input type="checkbox" id="pzfx-bonus-on"' + (Number(fx.bonus) > 0 ? ' checked' : '') + '> Accorder des points bonus quand cette pi\u00e8ce est bien pos\u00e9e</label> ' +
+      '<input type="number" id="pzfx-bonus" min="0.5" step="0.5" style="width:5rem" value="' + (Number(fx.bonus) > 0 ? esc(String(fx.bonus)) : '1') + '"> pt</fieldset>';
+    let stepBlock;
+    if (st) {
+      stepBlock =
+        '<fieldset class="module-fieldset"><legend>Fen\u00eatre \u00e0 la pose \u2014 ' + esc(kindLabel) + '</legend>' +
+        '<div class="field"><label for="pzfx-label">Titre de la fen\u00eatre (facultatif)</label>' +
+        '<input id="pzfx-label" type="text" value="' + esc(st.label || '') + '"></div>' +
+        T.valueFieldsetHtml(st.kind, st.data, fk, 'Contenu') +
+        T.questionsBlockHtml('pzfx-q', st.questions, { rewards: true, rewardsValue: st.qRewards, label: 'Poser des questions dans cette fen\u00eatre' }) +
+        '<button type="button" class="btn link danger" id="pzfx-del-step">Retirer la fen\u00eatre</button></fieldset>';
+    } else {
+      stepBlock =
+        '<fieldset class="module-fieldset"><legend>Fen\u00eatre \u00e0 la pose</legend>' +
+        '<p class="hint">Quand l\u2019\u00e9l\u00e8ve pose cette pi\u00e8ce au bon endroit, une fen\u00eatre s\u2019ouvre : indice, image, son, vid\u00e9o ou page web, avec ou sans questions (compt\u00e9es dans le score).</p>' +
+        '<div class="inline" style="gap:.5rem"><select id="pzfx-kind">' +
+        FX_KINDS.map((x) => '<option value="' + x[0] + '">' + esc(x[1]) + '</option>').join('') +
+        '</select><button type="button" class="btn" id="pzfx-add-step">Ajouter une fen\u00eatre</button></div></fieldset>';
+    }
+    App.modal.open({
+      title: 'Pi\u00e8ce (ligne ' + (r + 1) + ', colonne ' + (c + 1) + ') \u2014 fonctions \u00e0 la pose',
+      html:
+        '<form id="pzfx-form" novalidate onsubmit="return false">' + bonusBlock + stepBlock +
+        '<div class="form-actions"><button type="button" class="btn primary" id="pzfx-save">Enregistrer</button>' +
+        '<button type="button" class="btn" id="pzfx-clear">Retirer toute fonction</button>' +
+        '<button type="button" class="btn" data-close>Annuler</button></div></form>'
+    });
+    const $ = (id) => document.getElementById(id);
+    const form = $('pzfx-form');
+    if (st) {
+      if (T.valueBind && form) T.valueBind(form);
+      if (T.bindQuestions) T.bindQuestions('pzfx-q');
+    }
+    const readBonus = () => {
+      const on = $('pzfx-bonus-on');
+      const v = Math.round((Number($('pzfx-bonus').value) || 0) * 2) / 2;
+      return (on && on.checked && v > 0) ? v : 0;
+    };
+    const addBtn = $('pzfx-add-step');
+    if (addBtn) addBtn.addEventListener('click', () => {
+      const kind = $('pzfx-kind').value;
+      const type = App.schema.Types[kind];
+      const bonus = readBonus();
+      p.pieceFx = p.pieceFx || {};
+      const next = { step: { id: App.utils.uid('pzs'), kind, role: 'transition', label: '', data: type.createEmpty(), qRewards: 'correct' } };
+      if (bonus) next.bonus = bonus;
+      p.pieceFx[key] = next;
+      App.modal.close();
+      openPieceEditor(r, c);
+    });
+    const delStep = $('pzfx-del-step');
+    if (delStep) delStep.addEventListener('click', () => {
+      const bonus = readBonus();
+      if (bonus) p.pieceFx[key] = { bonus }; else if (p.pieceFx) delete p.pieceFx[key];
+      App.modal.close();
+      openPieceEditor(r, c);
+    });
+    $('pzfx-clear').addEventListener('click', () => {
+      if (p.pieceFx) { delete p.pieceFx[key]; if (!Object.keys(p.pieceFx).length) delete p.pieceFx; }
+      App.state.persist();
+      App.modal.close();
+    });
+    $('pzfx-save').addEventListener('click', () => {
+      const out = {};
+      const bonus = readBonus();
+      if (bonus) out.bonus = bonus;
+      if (st) {
+        const type = App.schema.Types[st.kind];
+        const data = App.schema.buildPayload(st.kind, T.valueCollect(st.kind, fk));
+        const qOn = $('q-on-pzfx-q');
+        const qs = (qOn && qOn.checked && T.collectQuestions) ? T.collectQuestions('pzfx-q') : [];
+        if (!type.validate(data) && !qs.length) {
+          alert('La fen\u00eatre est vide : ajoutez un contenu ou des questions, ou retirez-la.');
+          return;
+        }
+        const rw = $('q-rewards-pzfx-q');
+        const lab = $('pzfx-label');
+        out.step = { id: st.id, kind: st.kind, role: 'transition', label: lab ? lab.value.trim() : '', data, qRewards: rw ? rw.value : 'correct' };
+        if (qs.length) out.step.questions = qs;
+      }
+      p.pieceFx = p.pieceFx || {};
+      if (out.bonus || out.step) p.pieceFx[key] = out; else delete p.pieceFx[key];
+      if (!Object.keys(p.pieceFx).length) delete p.pieceFx;
+      App.state.persist();
+      App.modal.close();
+    });
   }
 
   function editTitle() {
@@ -767,7 +1243,6 @@
     studentRoot.addEventListener('pointermove', onPiecePointerMove);
     studentRoot.addEventListener('pointerup', onPiecePointerUp);
     studentRoot.addEventListener('wheel', onWheel, { passive: false });
-    studentRoot.addEventListener('keydown', onKeyDown);
     return studentRoot;
   };
 
@@ -811,11 +1286,12 @@
       '</div></div>' +
       '<div class="pz-scale-wrap"><div class="pz-workspace" style="width:' + g.WS_W + 'px;height:' + g.WS_H + 'px">' +
       /* Zone des pièces (à gauche) */
-      '<div class="pz-zone pz-tray" style="width:' + g.trayW + 'px;height:' + (g.WS_H - 20) + 'px;' + zoneStyle('piecesBg', 'piecesBorderW', 'piecesBorderC', 'piecesBorderS') + '">' +
+      '<div class="pz-zone pz-tray" style="left:' + g.trayX + 'px;top:' + g.trayY + 'px;width:' + g.trayW + 'px;height:' + g.trayH + 'px;' + zoneStyle('piecesBg', 'piecesBorderW', 'piecesBorderC', 'piecesBorderS') + '">' +
       '<span class="pz-zone-label">Pièces — molette ou ← → pour tourner</span></div>' +
       /* Espace d'assemblage (à droite) + modèle en filigrane */
       '<div class="pz-zone pz-board" style="left:' + g.bx + 'px;top:' + g.by + 'px;width:' + g.boardW + 'px;height:' + g.boardH + 'px;' + zoneStyle('boardBg', 'boardBorderW', 'boardBorderC', 'boardBorderS') + '">' +
-      (p.img ? '<img class="pz-ghost" src="' + esc(msrc(p.img)) + '" alt="" style="width:' + g.boardW + 'px;height:' + g.boardH + 'px;opacity:' + ghostOpacity() + '" draggable="false">' : '') +
+      (p.img ? '<img class="pz-ghost" src="' + esc(msrc(p.img)) + '" alt="" style="width:' + g.boardW + 'px;height:' + g.boardH + 'px;opacity:' + (s.completed ? 1 : ghostOpacity()) + '" draggable="false">' : '') +
+      (p.showShapes ? '<canvas class="pz-shapes" style="position:absolute;left:0;top:0;pointer-events:none;width:' + g.boardW + 'px;height:' + g.boardH + 'px"></canvas>' : '') +
       '<span class="pz-zone-label">Espace d\u2019assemblage</span></div>' +
       /* Pièces (canvases) */
       s.pieces.map((pp, i) =>
@@ -830,7 +1306,37 @@
       drawPiece(cv, s, pp);
       stylePiece(s, i);
     });
+    drawShapes(s);
     fitWorkspace();
+  }
+
+  /* v143 : forme des pièces tracée sur le plateau réponse (option du prof). */
+  function drawShapes(s, rootEl) {
+    const rt = rootEl || studentRoot;
+    if (!rt || !CANVAS_OK) return;
+    const cv = rt.querySelector('.pz-shapes');
+    if (!cv) return;
+    const g = s.g;
+    cv.width = Math.ceil(g.boardW * pxRatio);
+    cv.height = Math.ceil(g.boardH * pxRatio);
+    const ctx = cv.getContext('2d');
+    if (!ctx) return;
+    ctx.setTransform(pxRatio, 0, 0, pxRatio, 0, 0);
+    ctx.clearRect(0, 0, g.boardW, g.boardH);
+    const fa = outlineAlphaOf(s);
+    if (fa <= 0) return;
+    ctx.globalAlpha = fa;
+    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = outlineLight(s.imgEl) ? 'rgba(255,255,255,.75)' : 'rgba(15,23,42,.5)';
+    for (let r = 0; r < g.rows; r++) {
+      for (let c = 0; c < g.cols; c++) {
+        ctx.save();
+        ctx.translate(c * g.pw, r * g.ph);
+        buildPath(ctx, g, s.edges, r, c);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
   }
 
   /* Mise à l'échelle d'un bloc : le repère virtuel tient dans la place
@@ -842,11 +1348,41 @@
     if (!wrap || !ws) return;
     try {
       const availW = wrap.clientWidth || 0;
-      const availH = Math.max(320, (window.innerHeight || 800) * 0.72);
-      const g = getSession().g;
-      const k = availW > 0 ? Math.min(1, availW / g.WS_W, availH / g.WS_H) : 1;
+      /* Place restante dans la fenêtre sous la barre du puzzle (et non plus
+         72 % de la hauteur) ; l'espace de jeu S'AGRANDIT autant que possible
+         (plus de plafond à 100 %) : pièces et zone d'assemblage grossissent
+         ensemble, proportions gardées. */
+      const top = wrap.getBoundingClientRect().top || 0;
+      const availH = Math.max(320, (window.innerHeight || 800) - top - 16);
+      let ses = getSession();
+      /* Partie pas encore commencée et format de fenêtre très différent de celui
+         utilisé pour la mise en page : on la recompose (pièces redistribuées). */
+      if (!ses.started && ses.g && Math.abs(currentAspect() - ses.g.aspect) / ses.g.aspect > 0.1 && !ses.__refit) {
+        delete sessions[App.state.tableIndex()];
+        ses = getSession();
+        ses.__refit = true;
+        renderStudent();
+        return;
+      }
+      const g = ses.g;
+      const k = availW > 0 ? Math.max(0.2, Math.min(3, availW / g.WS_W, availH / g.WS_H)) : 1;
+      ws.style.transformOrigin = 'top left';
       ws.style.transform = 'scale(' + k + ')';
+      /* La feuille de style centre la boîte NON agrandie (justify-content:center) :
+         dès que l'espace de jeu est agrandi, il débordait donc à droite et
+         se faisait couper. On aligne à gauche et on centre par la marge. */
+      wrap.style.justifyContent = 'flex-start';
+      ws.style.marginLeft = Math.max(0, Math.floor((availW - g.WS_W * k) / 2)) + 'px';
       wrap.style.height = (g.WS_H * k) + 'px';
+      wrap.style.overflow = 'visible';
+      /* Pièces nettes : résolution des canvas proportionnelle à l'agrandissement. */
+      const need = Math.min(4, Math.max(2, Math.ceil(k * (window.devicePixelRatio || 1))));
+      if (need !== pxRatio) {
+        pxRatio = need;
+        const s = getSession();
+        redrawAll(s);
+        drawShapes(s);
+      }
     } catch (err) {}
   }
   window.addEventListener('resize', () => {
@@ -870,10 +1406,14 @@
     if (e.target.closest('#pz-preview')) {
       const p = pdata();
       const s = getSession();
+      const malus = Math.max(0, Number(p.previewMalus) || 0);
+      if (malus > 0 && !window.confirm('Revoir le modèle te coûte ' + fmtPts(malus) + ' point' + (malus > 1 ? 's' : '') + '. Continuer ?')) return;
+      s.previewCount = (s.previewCount || 0) + 1;
       App.modal.open({
         title: 'Modèle à reconstituer' + (s.timerOn ? ' — le chrono tourne toujours ⏱' : ''),
         html: (p.img ? '<div class="pz-intro"><img class="pz-intro-img" src="' + esc(msrc(p.img)) + '" alt="Modèle"></div>'
                      : '<p class="hint">(aucune image)</p>') +
+          (malus > 0 ? '<p class="hint">Malus : −' + esc(fmtPts(malus)) + ' pt (modèle revu ' + s.previewCount + ' fois)</p>' : '') +
           '<div class="form-actions" style="justify-content:center">' +
           '<button type="button" class="btn" data-close>Fermer</button></div>'
       });
@@ -936,6 +1476,22 @@
     if (selected == null) return;
     const s = getSession();
     if (rotatePiece(s, selected, e.deltaY > 0 ? 1 : -1)) e.preventDefault();
+  }
+  /* Les flèches ← → doivent fonctionner SANS que la pièce ait le focus clavier
+     (un canvas n'est pas focalisable : l'événement partait vers <body>) :
+     écoute au niveau du document, limitée à la vue élève du puzzle. */
+  if (!P.__kbBound) {
+    P.__kbBound = true;
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      if (!studentRoot || !document.body.contains(studentRoot)) return;
+      if (!document.body.classList.contains('student-mode')) return;
+      if (!App.state.docType || App.state.docType() !== 'puzzle') return;
+      const t = e.target;
+      if (t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable)) return;
+      if (document.querySelector('#modal-root .modal')) return;
+      onKeyDown(e);
+    });
   }
   function onKeyDown(e) {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;

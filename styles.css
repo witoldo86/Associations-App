@@ -2795,3 +2795,61 @@ body.student-mode #s-pools-zone .pool-col.is-expanded .item-image img{
    Très forte / Énorme » ne repousse plus les autres réglages). */
 .mq-rewards-line input[type="range"]{ flex:0 0 120px; width:120px; min-width:0; }
 .mq-rewards-boost-val{ flex:0 0 auto; min-width:5.6rem; display:inline-block; }
+
+/* ===== v143 : titre de tableau de bord + nom de l'activité ===== */
+.dash-title-row{display:flex;align-items:center;gap:1rem;flex-wrap:wrap;margin:0 0 .6rem}
+.dash-title-row h2.dash-title{margin:0;font-size:1.9rem;line-height:1.1;letter-spacing:.04em;text-transform:uppercase}
+.dash-name{flex:1 1 14rem;min-width:10rem;max-width:26rem;padding:.4rem .6rem;font-size:1rem;border:1px solid #cbd5e1;border-radius:6px}
+.mq-tb-pill .mq-tb-label{display:inline-block;max-width:16rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}
+
+/* ===== v143 : enchaînement — deux zones distinctes ===== */
+.mq-tables .mq-tb-zones{display:flex;flex-wrap:wrap;gap:.75rem;align-items:stretch;width:100%}
+.mq-tables .mq-seq-zone,.mq-tables .mq-tools-zone{position:relative;display:flex;flex-direction:column;gap:.35rem;padding:.4rem .7rem .6rem;border-radius:10px}
+.mq-tables .mq-seq-zone{flex:1 1 22rem;background:#f1f5f9;border:1px solid #cbd5e1}
+.mq-tables .mq-tools-zone{flex:0 0 auto;background:#fff7ed;border:1px dashed #fb923c}
+.mq-tables .mq-zone-cap{font-size:.72rem;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:#64748b}
+.mq-tables .mq-tools-zone .mq-zone-cap{color:#c2410c}
+.mq-tables .mq-seq-row,.mq-tables .mq-tools-row{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem}
+
+/* ===== v143 : bouton « suivant » pulsant = rouge, texte blanc ===== */
+.s-nav-pulse:not(:disabled){background:#dc2626!important;border-color:#b91c1c!important;color:#fff!important;animation:s-nav-red-pulse 1.1s ease-in-out infinite!important}
+@keyframes s-nav-red-pulse{0%,100%{box-shadow:0 0 0 0 rgba(220,38,38,.65)}50%{box-shadow:0 0 0 10px rgba(220,38,38,0)}}
+
+/* ===== v143 : nom du parcours (barre Enchaînement) et outils de parcours ===== */
+.mq-tables .mq-course-name{margin-left:.75rem;min-width:12rem;max-width:22rem;padding:.3rem .55rem;border:1px solid #cbd5e1;border-radius:6px;font-size:.95rem}
+.mq-tb-pill.mq-tb-course.is-on,.mq-tb-pill.mq-tb-final.is-on{border-color:#16a34a;color:#166534;background:#f0fdf4}
+.mq-tb-pill.mq-tb-course.is-off,.mq-tb-pill.mq-tb-final.is-off{opacity:.6;border-style:dashed}
+.mq-tb-drawer-title{font-weight:600;margin:.2rem 0 .5rem}
+
+/* ===== v143 : images des textes enrichis — miniature dans l'éditeur ===== */
+.rte-editor img{max-width:100%;max-height:180px;object-fit:contain;cursor:pointer;border-radius:4px;vertical-align:middle}
+.rte-editor img.rte-img-sel{outline:3px solid #2563eb;outline-offset:2px}
+.rte-editor::after{content:"";display:block;clear:both}
+.rte-img-size{padding:.2rem .3rem;border:1px solid #cbd5e1;border-radius:6px;font-size:.85rem}
+/* Lecture : le texte entoure une image flottante, sans déborder du cadre */
+.modal-rich img,.s-intro-body img{max-width:100%;height:auto}
+.modal-rich::after,.s-intro-body::after{content:"";display:block;clear:both}
+
+/* ===== v143 : chrono (compte à rebours) ===== */
+.s-chrono-low{color:#dc2626!important;font-weight:700}
+.mq-chrono-line input[type=number]{padding:.2rem .3rem}
+
+/* ===== v143 : maquette — bacs des réserves centrés dans le cadre de la réserve ===== */
+.mq-chip-pools{position:relative;justify-content:center}
+.mq-chip-pools > .mq-grip{position:absolute;left:.35rem;top:.3rem}
+.mq-chip-pools .mq-pools-body{width:100%;box-sizing:border-box;padding:0 1.5rem;align-items:stretch}
+.mq-chip-pools .mq-pools-title{text-align:center}
+.mq-chip-pools .mq-mini-pools{justify-content:center;justify-items:stretch}
+.mq-chip-pools .mq-mini-pools .mq-mrow{justify-content:center}
+
+/* ===== v143 : repère « ? » sur un élément à question + bouton Question qui clignote ===== */
+:where(.item.has-q){position:relative}   /* spécificité nulle : ne doit jamais l'emporter sur .item-ghost, .item-dragging… */
+.item-qmark{position:absolute;top:2px;right:3px;min-width:1.05rem;height:1.05rem;line-height:1.05rem;text-align:center;font-size:.72rem;font-weight:700;color:#fff;background:#2563eb;border-radius:50%;pointer-events:none;z-index:2;box-shadow:0 0 0 1.5px #fff}
+.item-qmark.is-answered{background:#16a34a}
+.q-badge.q-blink.is-pending{background:#dc2626!important;border-color:#b91c1c!important;color:#fff!important;animation:s-nav-red-pulse 1.1s ease-in-out infinite}
+
+/* ===== v144 (rév.) : réserves de l'association — éléments centrés DANS chaque réserve ===== */
+#s-pools-zone .pool{justify-content:center;align-content:center}
+
+/* ===== v145 : largeurs individuelles — colonnes centrées quand elles ne remplissent pas la zone ===== */
+body.student-mode .row,body.student-mode .row-line,body.student-mode .pools-line{justify-content:center}

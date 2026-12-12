@@ -83,6 +83,18 @@
   const DROP_TAGS = new Set(['SCRIPT', 'STYLE', 'IFRAME', 'OBJECT', 'EMBED', 'NOSCRIPT', 'TEMPLATE', 'SVG', 'MATH']);
   const ALLOWED_STYLES = ['color', 'background-color', 'font-weight', 'font-style',
     'text-decoration', 'font-family', 'font-size', 'line-height', 'text-align'];
+  /* v143 : mise en page d'une IMAGE dans un texte enrichi (alignement et
+     taille). Valeurs strictement contrôlées. */
+  const IMG_LEN = /^(auto|0|-?[\d.]+(px|rem|em|%))$/;
+  const IMG_STYLES = {
+    'float': /^(left|right|none)$/,
+    'display': /^(block|inline|inline-block)$/,
+    'margin-left': IMG_LEN, 'margin-right': IMG_LEN,
+    'margin-top': IMG_LEN, 'margin-bottom': IMG_LEN,
+    'width': /^[\d.]+(px|%|rem|em)$/,
+    'max-width': /^[\d.]+(px|%|rem|em)$/,
+    'height': /^auto$/
+  };
 
   function cleanNode(node) {
     [...node.childNodes].forEach((child) => {
@@ -110,13 +122,17 @@
       if (child.tagName === 'IMG') {
         const alt = child.getAttribute('alt') || '';
         const src = String(child.getAttribute('src') || '').trim();
-        [...child.attributes].forEach((a) => child.removeAttribute(a.name));
         const imgStyles = [];
         ALLOWED_STYLES.forEach((prop) => {
           const val = child.style.getPropertyValue(prop);
           if (val && val.indexOf('url(') === -1 &&
               val.toLowerCase().indexOf('javascript:') === -1) imgStyles.push(prop + ': ' + val);
         });
+        Object.keys(IMG_STYLES).forEach((prop) => {
+          const val = String(child.style.getPropertyValue(prop) || '').trim();
+          if (val && IMG_STYLES[prop].test(val)) imgStyles.push(prop + ': ' + val);
+        });
+        [...child.attributes].forEach((a) => child.removeAttribute(a.name));
         if (SAFE_SRC_RE.test(src)) child.setAttribute('src', src);
         child.setAttribute('alt', alt);
         if (imgStyles.length) child.setAttribute('style', imgStyles.join('; '));

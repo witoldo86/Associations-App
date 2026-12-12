@@ -843,13 +843,15 @@
   };
   function transitionsOf(b) {
     const d = App.state.data;
+    if (b === 'final') return Array.isArray(d.finalTransition) ? d.finalTransition : [];
     return (Array.isArray(d.transitions) && Array.isArray(d.transitions[b])) ? d.transitions[b] : [];
   }
   function openTransitionDialog(b) {
-    const bnd = Math.max(0, Number(b) || 0);
+    const isFinal = (b === 'final');
+    const bnd = isFinal ? 'final' : Math.max(0, Number(b) || 0);
     const steps = transitionsOf(bnd);
-    const from = App.state.tableTitle(bnd);
-    const to = App.state.tableTitle(bnd + 1);
+    const from = isFinal ? App.state.tableTitle(App.state.tableCount() - 1) : App.state.tableTitle(bnd);
+    const to = isFinal ? 'Fenêtre finale' : App.state.tableTitle(bnd + 1);
     const rows = steps.map((st, i) =>
       '<div class="tr-step" data-tr-i="' + i + '">' +
         '<span class="tr-step-name">' + esc(st.label || trKindLabel(st.kind)) + '</span>' +
@@ -911,7 +913,7 @@
   /* Éditeur d'une étape (nouvelle ou existante) : même formulaire qu'un
      module (renderModuleFieldset / collectFields) + bloc Questions. */
   function openStepEditor(b, stepId, kindForNew) {
-    const bnd = Math.max(0, Number(b) || 0);
+    const bnd = (b === 'final') ? 'final' : Math.max(0, Number(b) || 0);
     const steps = transitionsOf(bnd);
     const idx = steps.findIndex((s) => String(s.id) === String(stepId));
     const isNew = idx === -1;
@@ -1017,6 +1019,81 @@
         html: built || (c2.intro && c2.intro.html) || { title: '', html: '' }
       };
       St.updateConfig(c2);   // _normalize + persist + emit → re-rendus
+      App.modal.close();
+    });
+  };
+
+  /* =========================================================
+     v143 — FENÊTRES DU PARCOURS (niveau séquence)
+     - présentation : fenêtre d'information (texte enrichi) AVANT le début ;
+     - fenêtre finale : à la fin du dernier tableau, avec ou sans le détail
+       des points par tableau, et un message de fin (texte enrichi).
+     Stockées dans App.state.course() (intro / final).
+     ========================================================= */
+  const COURSE_INTRO_KEY = '__course_intro__';
+  const COURSE_FINAL_KEY = '__course_final__';
+  T.openCourseIntroDialog = function () {
+    const St = App.state;
+    const course = St.course();
+    const intro = (course.intro && typeof course.intro === 'object')
+      ? course.intro : { on: false, html: { title: '', html: '' } };
+    App.modal.open({
+      title: 'Fenêtre d\u2019information du parcours',
+      html: '<div class="course-dialog">' +
+        '<label class="quizz-mode-radio"><input type="checkbox" id="course-intro-on"' + (intro.on ? ' checked' : '') + '> ' +
+        '<strong>Afficher une fenêtre d\u2019information avant le début du parcours</strong>' +
+        '<span class="hint"> l\u2019élève la voit une fois, avant la première activité.</span></label>' +
+        (T.valueFieldsetHtml ? T.valueFieldsetHtml('richtext', intro.html, COURSE_INTRO_KEY, 'Contenu de la fenêtre')
+          : '<p class="hint">(éditeur de contenu indisponible)</p>') +
+        '<p class="hint">Si le contenu est vide, rien ne s\u2019affiche même si l\u2019option est cochée.</p>' +
+        '<div class="form-actions"><button type="button" class="btn" data-close>Annuler</button>' +
+        '<button type="button" class="btn primary" id="course-intro-save">Enregistrer</button></div></div>'
+    });
+    const box = document.querySelector('.course-dialog');
+    if (box && T.valueBind) T.valueBind(box);
+    const save = document.getElementById('course-intro-save');
+    if (save) save.addEventListener('click', () => {
+      const chk = document.getElementById('course-intro-on');
+      let built = null;
+      try { built = App.schema.buildPayload('richtext', T.valueCollect('richtext', COURSE_INTRO_KEY)); } catch (err) {}
+      const c = St.course();
+      c.intro = { on: !!(chk && chk.checked), html: built || (c.intro && c.intro.html) || { title: '', html: '' } };
+      St.saveCourse();
+      App.modal.close();
+    });
+  };
+
+  T.openFinalDialog = function () {
+    const St = App.state;
+    const course = St.course();
+    const fin = (course.final && typeof course.final === 'object')
+      ? course.final : { on: false, showScores: true, html: { title: '', html: '' } };
+    App.modal.open({
+      title: 'Fenêtre finale du parcours',
+      html: '<div class="course-dialog">' +
+        '<label class="quizz-mode-radio"><input type="checkbox" id="course-final-on"' + (fin.on ? ' checked' : '') + '> ' +
+        '<strong>Afficher une fenêtre à la fin du dernier tableau</strong></label>' +
+        '<label class="quizz-mode-radio"><input type="checkbox" id="course-final-scores"' + (fin.showScores !== false ? ' checked' : '') + '> ' +
+        'Afficher les réussites (points obtenus à chaque tableau et total)</label>' +
+        (T.valueFieldsetHtml ? T.valueFieldsetHtml('richtext', fin.html, COURSE_FINAL_KEY, 'Message de fin (facultatif)')
+          : '<p class="hint">(éditeur de contenu indisponible)</p>') +
+        '<div class="form-actions"><button type="button" class="btn" data-close>Annuler</button>' +
+        '<button type="button" class="btn primary" id="course-final-save">Enregistrer</button></div></div>'
+    });
+    const box = document.querySelector('.course-dialog');
+    if (box && T.valueBind) T.valueBind(box);
+    const save = document.getElementById('course-final-save');
+    if (save) save.addEventListener('click', () => {
+      const on = document.getElementById('course-final-on');
+      const sc = document.getElementById('course-final-scores');
+      let built = null;
+      try { built = App.schema.buildPayload('richtext', T.valueCollect('richtext', COURSE_FINAL_KEY)); } catch (err) {}
+      const c = St.course();
+      c.final = {
+        on: !!(on && on.checked), showScores: !!(sc && sc.checked),
+        html: built || (c.final && c.final.html) || { title: '', html: '' }
+      };
+      St.saveCourse();
       App.modal.close();
     });
   };
@@ -2602,8 +2679,12 @@ function onToggleFlattenAll() {
       if (!file) return;
       const done = (ref) => {
         editor.focus();
+        /* L'éditeur affiche l'image tout de suite (URL blob:) ; à l'enregistrement
+           elle redevient une référence « media: » (htmlWithMediaRefs). */
+        let shown = ref;
+        try { if (App.media && typeof App.media.resolve === 'function') shown = App.media.resolve(ref) || ref; } catch (err) {}
         document.execCommand('insertHTML', false,
-          '<p><img src="' + esc(ref) + '" alt=""></p>');
+          '<p><img src="' + esc(shown) + '" alt=""></p>');
       };
       if (App.media && typeof App.media.putFile === 'function') {
         App.media.putFile(file).then(done).catch(() => fallbackImageInsert(file, done));
@@ -2671,6 +2752,16 @@ function onToggleFlattenAll() {
               <button type="button" class="rte-btn" data-clear-hilite="1" title="Enlever totalement le surlignage" aria-label="Enlever totalement le surlignage">⬜</button>
               <span class="rte-sep"></span>
               <button type="button" class="rte-btn" data-action="rte-image" title="Insérer une image">🖼</button>
+              <button type="button" class="rte-btn" data-img-align="left" title="Image : à gauche (le texte l'entoure). Cliquez d'abord sur l'image." aria-label="Image à gauche">🖼◧</button>
+              <button type="button" class="rte-btn" data-img-align="center" title="Image : centrée. Cliquez d'abord sur l'image." aria-label="Image centrée">🖼▣</button>
+              <button type="button" class="rte-btn" data-img-align="right" title="Image : à droite (le texte l'entoure). Cliquez d'abord sur l'image." aria-label="Image à droite">🖼◨</button>
+              <select class="rte-img-size" data-img-size title="Taille de l'image sélectionnée" aria-label="Taille de l'image">
+                <option value="">Taille image</option>
+                <option value="25">25 %</option>
+                <option value="50">50 %</option>
+                <option value="75">75 %</option>
+                <option value="100">100 %</option>
+              </select>
               <button type="button" class="rte-btn" data-cmd="clear" title="Effacer la mise en forme">✕</button>
             </div>`;
   }
@@ -2719,7 +2810,46 @@ function onToggleFlattenAll() {
         if (editor) rteRemember(editor);
       }
     });
+    /* v143 : image d'un texte enrichi — sélection (clic sur la miniature),
+       alignement gauche / centre / droite et taille. */
+    const rteSelectedImage = (editor) => {
+      if (!editor) return null;
+      let im = editor.querySelector('img.rte-img-sel');
+      if (!im) {
+        const all = editor.querySelectorAll('img');
+        if (all.length === 1) im = all[0];
+      }
+      if (!im) alert('Cliquez d\u2019abord sur l\u2019image à modifier.');
+      return im;
+    };
+    const rteAlignImage = (im, how) => {
+      const s = im.style;
+      s.marginTop = '0.3rem'; s.marginBottom = '0.4rem';
+      if (how === 'left') { s.cssFloat = 'left'; s.display = ''; s.marginLeft = '0'; s.marginRight = '0.9rem'; }
+      else if (how === 'right') { s.cssFloat = 'right'; s.display = ''; s.marginLeft = '0.9rem'; s.marginRight = '0'; }
+      else { s.cssFloat = 'none'; s.display = 'block'; s.marginLeft = 'auto'; s.marginRight = 'auto'; }
+    };
+    formEl.addEventListener('change', (e) => {
+      const sz = e.target.closest && e.target.closest('[data-img-size]');
+      if (!sz) return;
+      const im = rteSelectedImage(rteTargetEditor(sz));
+      if (im && sz.value) { im.style.width = sz.value + '%'; im.style.height = 'auto'; im.style.maxWidth = '100%'; }
+      sz.value = '';
+    });
     formEl.addEventListener('click', (e) => {
+      const alignBtn = e.target.closest('[data-img-align]');
+      if (alignBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        const im = rteSelectedImage(rteTargetEditor(alignBtn));
+        if (im) rteAlignImage(im, alignBtn.dataset.imgAlign);
+        return;
+      }
+      if (!e.target.closest('[data-img-size]')) {
+        formEl.querySelectorAll('.rte-img-sel').forEach((x) => x.classList.remove('rte-img-sel'));
+        const picked = e.target.closest('.rte-editor img');
+        if (picked) picked.classList.add('rte-img-sel');
+      }
       const imgBtn = e.target.closest('[data-action="rte-image"]');
       if (imgBtn) {
         e.preventDefault();
@@ -3278,6 +3408,10 @@ function applyRteLineHeight(editor, lineHeightVal) {
   };
   T.valueCollect = function (kind, idKey) { return collectFields(kind, idKey); };
   T.valueBind = function (formEl) { bindFieldEvents(formEl); };
+  /* v143 : éditeur de questions réutilisé par les fenêtres de pièces du puzzle. */
+  T.questionsBlockHtml = function (key, qs, opts) { return questionsBlockHtml(key, qs, opts); };
+  T.bindQuestions = function (key) { bindQuestions(key); };
+  T.collectQuestions = function (key) { return collectQuestions(key); };
 
   function onSubmitRow(e) {
     e.preventDefault();
@@ -3393,9 +3527,9 @@ function applyRteLineHeight(editor, lineHeightVal) {
     <section class="panel">
       <h2>Données</h2>
       <div class="tools">
-        <button type="button" class="btn primary" id="data-portable">📦 Exporter pour la classe (data.js)</button>
+        <button type="button" class="btn primary" id="data-portable">📦 Exporter pour la classe (.js)</button>
         <button type="button" class="btn" id="data-export">Sauvegarder (JSON)</button>
-        <button type="button" class="btn" id="data-import-btn">Importer (JSON)</button>
+        <button type="button" class="btn" id="data-import-btn">📥 Charger une séquence (.js / .json)</button>
         <button type="button" class="btn" id="data-cleanup">🧽 Libérer de l'espace</button>
         <input type="file" id="data-import" accept="application/json,.json,application/javascript,.js" hidden>
         <button type="button" class="btn" id="data-results-btn">📂 Résultats élèves</button>
@@ -3408,17 +3542,65 @@ function applyRteLineHeight(editor, lineHeightVal) {
   /* Jeu de données autonome pour l'export : les références « media: »
      sont réintégrées en « data: » (fichiers réincrustés). */
   function exportData() {
-    if (App.media && typeof App.media.inline === 'function') return App.media.inline(App.state.data);
+    if (App.media && typeof App.media.inline === 'function') {
+      return App.media.inline(App.state.data).then(inlineWallpapers);
+    }
     return Promise.resolve(App.state.data);
+  }
+  /* Papier peint : une image rangée dans le magasin de médias (« media: »)
+     est réintégrée en « data: » pour que l'export soit autonome. */
+  async function inlineWallpapers(d) {
+    if (!d || !App.media || typeof App.media.resolve !== 'function') return d;
+    const ws = [];
+    const add = (w) => { if (w && typeof w.img === 'string' && w.img.indexOf('media:') === 0) ws.push(w); };
+    add(d.config && d.config.wallpaper);
+    (Array.isArray(d.tables) ? d.tables : []).forEach((t) => add(t && t.config && t.config.wallpaper));
+    add(d.course && d.course.wallpaper);
+    for (const w of ws) {
+      try {
+        const url = App.media.resolve(w.img);
+        if (!url) continue;
+        const blob = await (await fetch(url)).blob();
+        w.img = await new Promise((ok) => {
+          const fr = new FileReader();
+          fr.onload = () => ok(String(fr.result));
+          fr.onerror = () => ok(w.img);
+          fr.readAsDataURL(blob);
+        });
+      } catch (err) { /* image laissée en référence */ }
+    }
+    return d;
+  }
+
+  /* Nom de fichier sûr : sans accents ni espaces, sans extension. */
+  function seqFileSlug(s) {
+    return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .replace(/\.js$/i, '').toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50);
   }
 
   async function onExportPortable() {
+    let suggestion = 'data';
+    try { suggestion = seqFileSlug(App.state.course().name) || 'data'; } catch (err) {}
+    const ans = window.prompt(
+      'Nom du fichier de la séquence (sans « .js »).\n\n' +
+      '• « data » : chargé automatiquement à l\u2019ouverture de l\u2019application.\n' +
+      '• Autre nom : à placer dans le dossier « sequences », puis lien index.html?seq=nom.\n\n' +
+      'Pour un fichier « data.js », saisissez : data', suggestion === 'data' ? 'data' : suggestion);
+    if (ans === null) return;
+    const name = seqFileSlug(ans) || 'data';
     const data = await exportData();
     const content =
-      '/* Données de l\'exercice — générées le ' + new Date().toLocaleString('fr-FR') + ' */\n' +
+      '/* Séquence « ' + name + ' » — générée le ' + new Date().toLocaleString('fr-FR') + ' */\n' +
       'window.ASSOC3_SEED = ' + JSON.stringify(data, null, 2) + ';\n';
-    App.utils.download('data.js', content, 'application/javascript');
-    alert('Fichier "data.js" généré. Placez-le à côté de index.html.');
+    App.utils.download(name + '.js', content, 'application/javascript');
+    if (name === 'data') {
+      alert('Fichier "data.js" généré. Placez-le à côté de index.html : il s\u2019ouvrira automatiquement.');
+    } else {
+      alert('Fichier "' + name + '.js" généré.\n\n' +
+        '1. Placez-le dans le dossier « sequences » (à créer à côté de index.html).\n' +
+        '2. Donnez aux élèves le lien : index.html?seq=' + name + '\n\n' +
+        'Pour en faire la séquence par défaut, renommez-le « data.js » et placez-le à côté de index.html.');
+    }
   }
 
   async function onExport() {
