@@ -53,6 +53,7 @@
          miroir du type du tableau courant. */
       this._ensureTables();
       this._normalizeTri();
+      this._normalizeCourse();
 
       const cfg = this.data.config;
       /* Score : modes valides — associations (barre « Score & récompenses »)
@@ -60,6 +61,11 @@
       if (!cfg.scoring || typeof cfg.scoring !== 'object') cfg.scoring = {};
       if (['all-or-nothing','pairs','weighted'].indexOf(cfg.scoring.mode) === -1) cfg.scoring.mode = 'all-or-nothing';
       if (['points','one','off'].indexOf(cfg.scoring.questions) === -1) cfg.scoring.questions = 'points';
+      /* Papier peint (v143) : propre au tableau (use = 'common' | 'own' | 'none'). */
+      cfg.wallpaper = this._cleanWallpaper(cfg.wallpaper, true);
+      /* Chrono (v143) : compte à rebours pour TOUTES les activités. */
+      const ch0 = cfg.scoring.chrono;
+      cfg.scoring.chrono = { on: !!(ch0 && ch0.on), sec: Math.max(0, Math.min(10800, Math.round(Number(ch0 && ch0.sec) || 0))) };
       /* Bonus de temps (v134) : plusieurs possible — si l'exercice est
          terminé en ≤ sec secondes, le total gagne `pts` points (qui
          déclenchent les récompenses visuelles comme les autres points). */
@@ -91,8 +97,13 @@
           else delete cfg.layout.poolOrder;
         } else { delete cfg.layout.poolOrder; }
       }
+      /* Garde-fou : jamais de maquette sans module à associer — SAUF pour une
+         activité créée « vierge » (emptyMaquette) : le prof compose sa maquette
+         lui-même, sans rien avoir à effacer d'abord. */
       if (!cfg.modules.some((m) => m.role === 'associate')) {
-        cfg.modules.push.apply(cfg.modules, App.schema.defaultConfig().modules);
+        if (!cfg.emptyMaquette) cfg.modules.push.apply(cfg.modules, App.schema.defaultConfig().modules);
+      } else if (cfg.emptyMaquette) {
+        delete cfg.emptyMaquette;
       }
       // Disposition : zone des modules informatifs (migration de l'ancien réglage global infoSide)
       const legacySide = cfg.layout && cfg.layout.infoSide;
@@ -223,7 +234,7 @@
       };
       const TR_KINDS = ['image', 'audio', 'video', 'richtext', 'url'];
       if (!Array.isArray(this.data.transitions)) this.data.transitions = [];
-      this.data.transitions = this.data.transitions.map((list) => (!Array.isArray(list) ? [] :
+      const cleanSteps = (list) => (!Array.isArray(list) ? [] :
         list.filter((s) => s && typeof s === 'object' && TR_KINDS.indexOf(s.kind) !== -1)
             .map((s) => {
               const type = App.schema.Types[s.kind];
@@ -244,7 +255,10 @@
               }
               st.qRewards = ['correct', 'answer', 'none'].indexOf(s.qRewards) !== -1 ? s.qRewards : 'correct';
               return st;
-            })));
+            }));
+      this.data.transitions = this.data.transitions.map(cleanSteps);
+      /* v143 : transition entre le DERNIER tableau et la fenêtre finale. */
+      this.data.finalTransition = cleanSteps(this.data.finalTransition);
 
       // Textes enrichis : cartels, plus les présentations des son/vidéo/page web
       const rich = cfg.modules.filter((m) =>
@@ -410,6 +424,62 @@
        PAS recréer un tableau par défaut : l'espace prof n'affiche que les
        réglages généraux et l'enchaînement, la maquette reste vide. */
     isBlank() { return !!this.data.blank; },
+    /* v143 : données du PARCOURS (niveau séquence, hors tableaux) :
+       name, intro {on, html:{title,html}}, final {on, showScores, html}. */
+    course() {
+      const d = this.data;
+      if (!d.course || typeof d.course !== 'object') d.course = {};
+      if (typeof d.course.name !== 'string') d.course.name = '';
+      return d.course;
+    },
+    setCourseName(v) {
+      const c = this.course();
+      c.name = String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, 60);
+      this._touch();
+      this.persist();
+    },
+    /* Papier peint : réglages assainis (image, opacités, mode d'affichage). */
+    _cleanWallpaper(w, withUse) {
+      const o = (w && typeof w === 'object') ? w : {};
+      const img = (typeof o.img === 'string' && /^(https?:\/\/|data:image\/|media:)/i.test(o.img.trim())) ? o.img.trim() : '';
+      const num = (v, def, lo, hi) => {
+        const n = Number(v);
+        return (v != null && v !== '' && isFinite(n)) ? Math.max(lo, Math.min(hi, Math.round(n))) : def;
+      };
+      const out = {
+        img: img,
+        opacity: num(o.opacity, 20, 0, 100),
+        zone: num(o.zone, 35, 0, 100),
+        mode: ['cover', 'stretch', 'tile'].indexOf(o.mode) !== -1 ? o.mode : 'cover',
+        tile: num(o.tile, 200, 40, 800)
+      };
+      if (withUse) out.use = ['common', 'own', 'none'].indexOf(o.use) !== -1 ? o.use : 'common';
+      return out;
+    },
+    /* Papier peint EFFECTIF du tableau courant (ou null). */
+    wallpaper() {
+      const cfg = this.data.config;
+      const w = cfg && cfg.wallpaper;
+      const use = (w && w.use) || 'common';
+      if (use === 'none') return null;
+      const src = use === 'own' ? w : this.course().wallpaper;
+      return (src && src.img) ? src : null;
+    },
+    saveCourse() { this._normalizeCourse(); this._touch(); this.persist(); },
+    _normalizeCourse() {
+      const c = this.course();
+      c.wallpaper = this._cleanWallpaper(c.wallpaper, false);
+      const san = (h) => (typeof h === 'string' && App.utils.sanitizeRich) ? App.utils.sanitizeRich(h) : '';
+      const clean = (o) => {
+        const h = (o && o.html && typeof o.html === 'object') ? o.html : {};
+        return { title: san(h.title), html: san(h.html) };
+      };
+      if (c.intro && typeof c.intro === 'object') c.intro = { on: !!c.intro.on, html: clean(c.intro) };
+      else delete c.intro;
+      if (c.final && typeof c.final === 'object') {
+        c.final = { on: !!c.final.on, showScores: c.final.showScores !== false, html: clean(c.final) };
+      } else delete c.final;
+    },
     _ensureTables() {
       const d = this.data;
       if (d.blank) {
@@ -522,6 +592,29 @@
       }
       return (t && t.config && t.config.title && String(t.config.title).trim()) || ('Tableau ' + (i + 1));
     },
+    /* v143 : NOM DONNÉ PAR LE PROF à l'activité (réservé à l'espace prof,
+       distinct du titre vu par l'élève). Rangé dans le tableau lui-même :
+       valable pour les quatre types, sauvegardé avec le reste. */
+    tableName(i) {
+      const t = this.tables()[i];
+      return (t && typeof t.name === 'string') ? t.name.trim() : '';
+    },
+    setTableName(i, v) {
+      const t = this.tables()[i];
+      if (!t) return;
+      const nm = String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, 40);
+      if (nm) t.name = nm; else delete t.name;
+      this._touch();
+      this.persist();
+    },
+    /* Libellé d'une case de l'enchaînement : « TRI : nom » ou, sans nom,
+       « TRI - 1 » (numéro = position du tableau dans l'enchaînement). */
+    tableLabel(i) {
+      const TL = { assoc: 'ASSOCIATIONS', tri: 'TRI', quizz: 'QUIZZ', puzzle: 'PUZZLE' };
+      const lab = TL[this.tableType(i)] || 'ASSOCIATIONS';
+      const nm = this.tableName(i);
+      return nm ? (lab + ' : ' + nm) : (lab + ' - ' + (i + 1));
+    },
     /* Charge le tableau i dans data.config / data.rows (miroir) :
        _normalize + _touch + persist → emit → l'élève repart à zéro (S.reset). */
     switchTable(i) {
@@ -559,6 +652,13 @@
         const conf = (inherit !== false)
           ? JSON.parse(JSON.stringify(this.data.config || {}))
           : App.schema.defaultConfig();
+        /* Page blanche : MAQUETTE VIDE (plus de modules date / image / cartel
+           hérités de la démo d'origine) — le prof ajoute les siens avec les ＋. */
+        if (inherit === false) {
+          conf.modules = [];
+          if (conf.layout) delete conf.layout.poolOrder;
+          conf.emptyMaquette = true;
+        }
         nt = { type: 'assoc', config: conf, rows: [] };
       }
       /* La création de la première activité fait sortir du parcours vierge. */
@@ -693,6 +793,13 @@
     setTransition(b, steps) {
       this._ensureTables();
       this._syncCurrent();
+      if (b === 'final') {
+        this.data.finalTransition = (Array.isArray(steps) ? steps : []).slice();
+        this._normalize();
+        this._touch();
+        this.persist();
+        return;
+      }
       const idx = Math.max(0, Math.min(Math.floor(Number(b)) || 0, this.data.transitions.length - 1));
       this.data.transitions[idx] = (Array.isArray(steps) ? steps : []).slice();
       this._normalize();   // assainit les étapes (type, données, questions)

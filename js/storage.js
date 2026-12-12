@@ -14,6 +14,13 @@
     load() {
       const seed = window.ASSOC3_SEED;
       const seedValide = !!(seed && seed.config && Array.isArray(seed.rows));
+      /* Lien de séquence (index.html?seq=nom) : le fichier demandé fait foi,
+         la copie enregistrée dans le navigateur est ignorée. */
+      const forceSeed = /[?&]seq=/.test(location.search);
+      if (seedValide && forceSeed) {
+        console.info('[storage] séquence demandée par le lien (?seq=) chargée.');
+        return this.seedData();
+      }
 
       // 1) Cache localStorage
       let cache = null;
@@ -129,6 +136,9 @@
           out.tableIndex = Math.max(0, Math.min(Math.floor(Number(s.tableIndex)) || 0, s.tables.length - 1));
         }
         if (Array.isArray(s.transitions)) out.transitions = s.transitions;
+        /* Parcours : nom, fenêtre de présentation, fenêtre finale et sa transition. */
+        if (s.course && typeof s.course === 'object') out.course = s.course;
+        if (Array.isArray(s.finalTransition)) out.finalTransition = s.finalTransition;
         return out;
       }
 

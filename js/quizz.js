@@ -183,7 +183,7 @@
     teacherRoot.innerHTML =
       '<div class="teacher quizz-teacher-inner">' +
       '<section class="panel">' +
-      '<h2>Quizz</h2>' +
+      (App.maquette && App.maquette.titleHtml ? App.maquette.titleHtml('quizz') : '<h2>QUIZZ</h2>') +
       /* v135 : tableau de bord \u00e0 ONGLETS \u2014 Style g\u00e9n\u00e9ral / Score et
          r\u00e9compenses / Consignes / Maquette. v139 : onglets Consignes et Maquette FUSIONNES ; la liste des questions
          reste sous les onglets ; le bouton \uff0b Question vit dans l'onglet
@@ -193,6 +193,7 @@
       '<button type="button" class="dash-tab" data-quizz-tab="style">Style g\u00e9n\u00e9ral</button>' +
       '<button type="button" class="dash-tab" data-quizz-tab="score">Score et r\u00e9compenses</button>' +
       '<button type="button" class="dash-tab" data-quizz-tab="maquette">Consignes &amp; maquette</button>' +
+      '<button type="button" class="dash-tab" data-quizz-tab="resume">R\u00e9sum\u00e9</button>' +
       '</div>' +
       '<div class="dash-tabpane" data-quizz-pane="style">' +
       '<div id="quizz-genstyle"></div>' +
@@ -200,6 +201,7 @@
       '<div class="dash-tabpane" data-quizz-pane="score">' +
       '<div id="quizz-scorebar" aria-label="Score et r\u00e9compenses de ce quizz"></div>' +
       '</div>' +
+      '<div class="dash-tabpane" data-quizz-pane="resume">' + (App.maquette && App.maquette.summaryHtml ? App.maquette.summaryHtml(App.state.tableIndex()) : '') + '</div>' +
       '<div class="dash-tabpane" data-quizz-pane="maquette">' +
       '<div class="inline tri-head-tools">' +
       '<button type="button" class="btn" id="quizz-title-edit">\u270e Titre &amp; consigne</button>' +
@@ -233,11 +235,11 @@
       '<div class="inline tri-head-tools quizz-add-row">' +
       '<button type="button" class="btn primary" id="quizz-add-question">\uff0b Question</button>' +
       '</div>' +
-      '</div>' +
-      '</div>' +
       '<div class="quizz-qlist">' +
       (qs.map((qq) => questionRow(qq)).join('') ||
         '<p class="hint tri-empty-hint">Aucune question : cliquez sur « ＋ Question ».</p>') +
+      '</div>' +
+      '</div>' +
       '</div>' +
       '</section>' +
       '</div>';

@@ -10,10 +10,10 @@
 
 <header class="app-header">
   <div class="header-data-tools" role="toolbar" aria-label="Données et sauvegarde (espace prof)">
-    <button type="button" class="btn small primary" id="data-portable">📦 Exporter pour la classe (data.js)</button>
+    <button type="button" class="btn small primary" id="data-portable">📦 Exporter pour la classe (.js)</button>
     <button type="button" class="btn small" id="data-export">Sauvegarder (JSON)</button>
-    <button type="button" class="btn small" id="data-import-btn">Importer (JSON)</button>
-    <input type="file" id="data-import" accept="application/json,.json" hidden>
+    <button type="button" class="btn small" id="data-import-btn">📥 Charger une séquence (.js / .json)</button>
+    <input type="file" id="data-import" accept="application/json,.json,application/javascript,.js" hidden>
     <button type="button" class="btn small" id="data-results-btn">📁 Résultats élèves</button>
     <input type="file" id="data-results-input" accept="application/json,.json" multiple hidden>
     <button type="button" class="btn small danger" id="data-clear-all">Tout effacer</button>
@@ -34,7 +34,14 @@
 
 <div id="modal-root"></div>
 
-<script src="data.js?v=142"></script>
+<script>
+/* Séquence à charger : index.html?seq=nom → sequences/nom.js ; sinon data.js. */
+(function () {
+  var m = /[?&]seq=([A-Za-z0-9_-]+)/.exec(location.search);
+  var src = m ? 'sequences/' + m[1] + '.js' : 'data.js';
+  document.write('<script src="' + src + '?v=142"><\/script>');
+})();
+</script>
 <script src="js/utils.js?v=142"></script>
 <script src="js/theme.js?v=142"></script>
 <script src="js/schema.js?v=142"></script>
@@ -48,6 +55,7 @@
 <script src="js/tri.js?v=142"></script>
 <script src="js/quizz.js?v=142"></script>
 <script src="js/puzzle.js?v=142"></script>
+<script src="js/wallpaper.js?v=142"></script>
 <script src="js/app.js?v=142"></script>
 </body>
 </html>

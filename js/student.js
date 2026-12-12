@@ -76,8 +76,20 @@
   const modLabel = (m) => m.label || m.id;
   const cssId = (id) => CSS.escape(String(id));
   // Largeurs manuelles indépendantes : plateau (span) et réserves (poolSpan)
-  const colsTpl = (mods, wKey) => mods.map((m) =>
-    'minmax(0,' + (Math.max(0.5, Number(m[wKey]) || 1)) + 'fr)').join(' ');
+  /* v145 : largeur individuelle (poolW réserves / boardW plateau, en % de la
+     zone) : colonne à largeur fixe ; les autres se partagent le reste (fr).
+     Σ > 100 % : réduction proportionnelle. */
+  const widthTpl = (mods, wKey) => {
+    const pk = wKey === 'poolSpan' ? 'poolW' : 'boardW';
+    const pc = mods.map((m) => { const v = Number(m[pk]); return (v >= 15 && v < 100) ? v : 0; });
+    const sum = pc.reduce((a, b) => a + b, 0);
+    const k = sum > 100 ? 100 / sum : 1;
+    const gapRem = (wKey === 'poolSpan' ? mods.length : mods.length + 3);
+    return mods.map((m, i) => pc[i]
+      ? 'calc((100% - ' + gapRem + 'rem) * ' + (pc[i] * k / 100).toFixed(4) + ')'
+      : 'minmax(0,' + (Math.max(0.5, Number(m[wKey]) || 1)) + 'fr)').join(' ');
+  };
+  const colsTpl = (mods, wKey) => widthTpl(mods, wKey);
 
   // Modules par ligne : 0 = tous sur une ligne (largeurs réglables), sinon 1 à 4
   const gridN = (v) => { v = Math.floor(Number(v)); return v >= 1 && v <= 4 ? v : 0; };
@@ -103,8 +115,7 @@
     for (let i = 0; i < arr.length; i += n) out.push(arr.slice(i, i + n));
     return out;
   };
-  const groupTpl = (group, wKey) => group.map((m) =>
-    'minmax(0,' + (Math.max(0.5, Number(m[wKey]) || 1)) + 'fr)').join(' ');
+  const groupTpl = (group, wKey) => widthTpl(group, wKey);
 
   /* =========================================================
      MONTAGE
@@ -208,7 +219,10 @@
     });
     if (navNext) navNext.addEventListener('click', () => {
       const idx = App.state.tableIndex ? App.state.tableIndex() : 0;
-      if (!(App.state.tableCount && App.state.tableCount() > idx + 1)) return;
+      if (!(App.state.tableCount && App.state.tableCount() > idx + 1)) {
+        if (isLastTable() && finalOf()) { navPulse = false; syncNavButtons(); startFinal(); }
+        return;
+      }
       navPulse = false;                 // l'élève a cliqué : la pulsation cesse
       runTransition(idx);               // écrans de transition puis tableau suivant
     });
@@ -255,7 +269,7 @@
     completedPrev = null;   // pas de feux d'artifice au chargement initial
     /* Arrivée sur un AUTRE tableau : le chrono redémarre (v134). */
     const idxNow = App.state.tableIndex ? App.state.tableIndex() : 0;
-    if (chronoIdx !== idxNow) { tableStartTs = Date.now(); tableDoneTs = null; chronoIdx = idxNow; }
+    if (chronoIdx !== idxNow) { tableStartTs = Date.now(); tableDoneTs = null; chronoIdx = idxNow; chronoPausedAt = null; timeUpIdx = -1; unlockActivity(); }
     updateChrono();
 
     /* Repère « Tableau x / y » dans la barre d'outils (enchaînements). */
@@ -351,7 +365,10 @@
        posées sur le conteneur, chaque bac pouvant les redéfinir. */
     const gl = c.layout || {};
     const gw = Number(gl.poolBorderW);
-    const poolsStyle = '--cols:' + poolPlan.cols +
+    const pwv = Math.round(Number(gl.poolsWidth));
+    const poolsStyle = ((pwv >= 40 && pwv < 100) ? 'width:' + pwv + '%;max-width:' + pwv + '%;flex:0 1 auto;margin-left:auto;margin-right:auto;' : '') +
+      'justify-content:center;' +
+      '--cols:' + poolPlan.cols +
       (poolPlan.lines > 1 ? '' : ';--cols-tpl:' + poolPlan.tpl) +
       ((gw > 0) ? ';--pool-border-w:' + gw + 'px' : '') +
       (gl.poolBorderC ? ';--pool-border-c:' + esc(gl.poolBorderC) : '') +
@@ -419,16 +436,131 @@
     return hasContent ? it : null;
   };
 
+  /* v143 : fenêtre SANS étiquette de titre quand le titre est vide (le bandeau
+     disparaît ; seule la croix de fermeture reste) + classe optionnelle. */
+  (function () {
+    const M = App.modal;
+    if (!M || M.__noHead) return;
+    M.__noHead = true;
+    const orig = M.open;
+    M.open = function (opts) {
+      orig.call(this, opts);
+      try {
+        const modal = this.root && this.root.querySelector('.modal');
+        if (!modal) return;
+        const h3 = modal.querySelector('.modal-head h3');
+        if (h3 && !h3.textContent.trim() && !h3.querySelector('img')) {
+          const head = h3.parentNode;
+          const btn = head.querySelector('.modal-close');
+          modal.style.position = 'relative';
+          btn.style.cssText = 'position:absolute;top:.5rem;right:.6rem;z-index:3';
+          modal.insertBefore(btn, modal.firstChild);
+          head.remove();
+          const body = modal.querySelector('.modal-body');
+          if (body) body.style.paddingTop = '2.2rem';
+        }
+      } catch (err) {}
+      /* Rechargement de la page (F5) : le magasin de médias (IndexedDB) se
+         remplit APRÈS le premier affichage — les références « media: » d'une
+         fenêtre ouverte tout de suite restaient vides. On les résout dès que
+         les fichiers sont disponibles. */
+      try {
+        const rootEl = this.root;
+        let tries = 0;
+        const pending = () => Array.from(rootEl.querySelectorAll('[src^="media:"]'));
+        if (pending().length && App.media && typeof App.media.resolve === 'function') {
+          const iv = setInterval(() => {
+            const list = pending();
+            list.forEach((el) => {
+              const url = App.media.resolve(el.getAttribute('src'));
+              if (url) {
+                if (el.tagName === 'IMG') el.addEventListener('load', () => {
+                  const m = rootEl.querySelector('.modal');
+                  if (m && typeof m.__fit === 'function') m.__fit();
+                }, { once: true });
+                el.setAttribute('src', url);
+              }
+            });
+            if (!pending().length || ++tries > 40 || !rootEl.querySelector('.modal')) clearInterval(iv);
+          }, 150);
+        }
+      } catch (err) {}
+    };
+  })();
+
+  /* Étiquette de fenêtre issue d'un texte enrichi : vide → aucune étiquette. */
+  function richHead(data) {
+    const t = String((data && data.title) || '').trim();
+    const plain = t ? String(App.utils.stripHtml ? App.utils.stripHtml(t) : t.replace(/<[^>]*>/g, '')).trim() : '';
+    if (!plain) return { title: '', titleHtml: '', titleColor: '' };
+    const T = App.schema && App.schema.Types && App.schema.Types.richtext;
+    return {
+      title: plain,
+      titleHtml: (T && typeof T.modalTitleHtml === 'function') ? T.modalTitleHtml(data) : '',
+      titleColor: (data && data.titleColor) || ''
+    };
+  }
+
+  /* Fenêtre de présentation : ~90 % de la hauteur de l'écran, contenu réduit
+     (zoom) jusqu'à tenir SANS ascenseur. */
+  function fitCourseModal() {
+    const modal = document.querySelector('#modal-root .modal');
+    if (!modal) return;
+    modal.style.cssText += ';display:flex;flex-direction:column;height:90vh;max-height:90vh;width:min(94vw,1100px);max-width:94vw;overflow:hidden';
+    const body = modal.querySelector('.modal-body');
+    const wrap = modal.querySelector('.s-intro-wrap');
+    if (!body || !wrap) return;
+    body.style.cssText += ';flex:1 1 auto;min-height:0;max-height:none;height:auto;display:flex;flex-direction:column;overflow:hidden';
+    wrap.style.cssText += ';flex:1 1 auto;min-height:0;overflow:hidden';
+    const inner = wrap.firstElementChild;
+    if (!inner) return;
+    inner.style.display = 'flow-root';
+    /* Aucune sous-zone défilante : la feuille de style limitait la hauteur du
+       texte de consigne (ascenseur interne + grand vide en dessous). */
+    const unclip = (el) => {
+      el.style.maxHeight = 'none';
+      el.style.overflow = 'visible';
+      if (el.tagName !== 'IMG' && el.tagName !== 'VIDEO') el.style.height = 'auto';
+    };
+    unclip(inner);
+    inner.querySelectorAll('div,p,section,figure,span').forEach(unclip);
+    const medias = () => Array.from(inner.querySelectorAll('img,video'));
+    /* Les images se réduisent (proportions gardées) jusqu'à ce que l'image
+       ET le message en dessous tiennent dans la fenêtre, sans ascenseur. */
+    const fit = () => {
+      const H = wrap.clientHeight;
+      if (!H) return;
+      const ms = medias();
+      ms.forEach((m) => { m.style.maxWidth = '100%'; m.style.objectFit = 'contain'; m.style.height = 'auto'; });
+      let mh = H;
+      do {
+        ms.forEach((m) => { m.style.maxHeight = Math.round(mh) + 'px'; });
+        if (inner.offsetHeight <= H) break;
+        mh *= 0.92;
+      } while (mh > 40);
+      wrap.style.overflowY = (inner.offsetHeight > H + 1) ? 'auto' : 'hidden';   // texte seul trop long
+    };
+    modal.__fit = fit;
+    fit();
+    medias().forEach((m) => {
+      if (m.tagName === 'IMG' ? !m.complete : m.readyState < 1) {
+        m.addEventListener(m.tagName === 'IMG' ? 'load' : 'loadedmetadata', fit, { once: true });
+      }
+    });
+    setTimeout(fit, 150);
+    setTimeout(fit, 600);
+    const onResize = () => { if (!document.body.contains(wrap)) window.removeEventListener('resize', onResize); else fit(); };
+    window.addEventListener('resize', onResize);
+  }
+
   function showIntroModal() {
     const c = cfg();
     const data = (c.intro && c.intro.html) || {};
     const actTitle = App.state.activeTitle ? App.state.activeTitle() : (c.title || '');
     const tHtml = String(data.title || '').trim();
     App.modal.open({
-      title: 'Consignes' + (actTitle ? ' — ' + actTitle : ''),
+      title: richHead(data).title, titleHtml: richHead(data).titleHtml, titleColor: richHead(data).titleColor,
       html:
-        (tHtml ? '<h3 class="s-intro-title">' +
-          (App.utils.resolveMediaInHtml ? App.utils.resolveMediaInHtml(tHtml) : tHtml) + '</h3>' : '') +
         '<div class="s-intro-body">' +
         (App.utils.resolveMediaInHtml ? App.utils.resolveMediaInHtml(String(data.html || '')) : String(data.html || '')) +
         '</div>' +
@@ -445,9 +577,146 @@
     if (b) b.addEventListener('click', () => App.modal.close());
   }
 
+  /* =========================================================
+     v143 — PARCOURS : fenêtre d'information (avant le 1er tableau) et
+     fenêtre finale (après le dernier tableau). Réglées par le prof dans
+     l'enchaînement (App.state.course()).
+     ========================================================= */
+  let courseIntroKey = null;
+  let finalPending = false;
+  const courseOf = () => (App.state.course ? App.state.course() : {});
+  const hasRich = (h) => {
+    h = String(h || '');
+    return /<(img|audio|video|iframe)[\s>]/i.test(h) ||
+      (App.utils.stripHtml ? String(App.utils.stripHtml(h)).trim().length > 0
+                           : h.replace(/<[^>]*>/g, '').trim().length > 0);
+  };
+  function courseIntroOf() {
+    const it = courseOf().intro;
+    if (!it || !it.on || !it.html) return null;
+    return (hasRich(it.html.html) || hasRich(it.html.title)) ? it : null;
+  }
+  function finalOf() {
+    const f = courseOf().final;
+    return (f && f.on) ? f : null;
+  }
+  function isLastTable() {
+    const nT = App.state.tableCount ? App.state.tableCount() : 1;
+    const idx = App.state.tableIndex ? App.state.tableIndex() : 0;
+    return idx >= nT - 1;
+  }
+  function richBlock(data) {
+    const r = (x) => (App.utils.resolveMediaInHtml ? App.utils.resolveMediaInHtml(String(x || '')) : String(x || ''));
+    return '<div class="s-intro-body">' + r(data && data.html) + '</div>';
+  }
+  function showCourseIntroModal() {
+    const c = courseOf();
+    App.modal.open({
+      title: richHead(c.intro.html).title, titleHtml: richHead(c.intro.html).titleHtml, titleColor: richHead(c.intro.html).titleColor,
+      html: '<div class="s-intro-wrap"><div class="s-intro-inner">' + richBlock(c.intro.html) + '</div></div>' +
+        '<div class="form-actions"><button type="button" class="btn primary" id="s-intro-start">C\'est parti !</button></div>',
+      onClose: () => {
+        /* Chaînage : consignes du tableau, puis (puzzle) fenêtre du modèle. */
+        setTimeout(() => {
+          try {
+            if (introOf()) maybeIntro(true);
+            else if (App.state.tableType && App.state.tableType(App.state.tableIndex()) === 'puzzle' &&
+                     App.puzzle && App.puzzle.showIntro) App.puzzle.showIntro();
+          } catch (err) {}
+        }, 50);
+      }
+    });
+    const b = document.getElementById('s-intro-start');
+    if (b) b.addEventListener('click', () => App.modal.close());
+    fitCourseModal();
+  }
+
+  /* Réussites du parcours : un score par tableau + transitions + jeux. */
+  function finalScoreData() {
+    const nT = App.state.tableCount ? App.state.tableCount() : 1;
+    let rows = [];
+    if (nT > 1) {
+      snapshotCurrentTable();
+      rows = tableResults.slice().sort((a, b) => a.index - b.index)
+        .map((t) => ({ title: t.title, total: t.score.total, max: t.score.max }));
+    } else {
+      const sn = computeCurrentScore();
+      rows = [{ title: App.state.tableTitle ? App.state.tableTitle(0) : 'Tableau 1', total: sn.total, max: sn.max }];
+    }
+    const steps = stepQuestionScore();
+    const games = stepGameScore();
+    if (steps.max) rows.push({ title: 'Questions des transitions', total: steps.total, max: steps.max });
+    if (games.total) rows.push({ title: 'Jeux des transitions', total: games.total, max: 0 });
+    return {
+      rows,
+      total: rows.reduce((s, r) => s + (Number(r.total) || 0), 0),
+      max: rows.reduce((s, r) => s + (Number(r.max) || 0), 0)
+    };
+  }
+  /* Listes d'étapes déjà jouées : transitions entre tableaux (boundary < idx)
+     + transition vers la fenêtre finale si elle a été lancée. */
+  let finalPlayed = false;
+  function playedTransitionLists(idx) {
+    const d = App.state.data;
+    const out = (Array.isArray(d.transitions) ? d.transitions : []).filter((l, b) => b < idx);
+    if (finalPlayed && Array.isArray(d.finalTransition)) out.push(d.finalTransition);
+    return out;
+  }
+  /* Fin du parcours : étapes de la transition finale (si elles existent),
+     puis la fenêtre finale. */
+  function startFinal() {
+    if (!finalOf()) return;
+    const steps = Array.isArray(App.state.data.finalTransition) ? App.state.data.finalTransition : [];
+    if (!steps.length) { showFinalWindow(); return; }
+    finalPlayed = true;
+    const play = (i) => {
+      if (i >= steps.length) { showFinalWindow(); return; }
+      showStepModal(steps[i], () => play(i + 1));
+    };
+    play(0);
+  }
+  S.startFinal = startFinal;
+  function showFinalWindow() {
+    const f = finalOf();
+    if (!f) return;
+    const c = courseOf();
+    let scores = '';
+    if (f.showScores !== false) {
+      const d = finalScoreData();
+      const fmt = (n) => String(Math.round(Number(n) * 10) / 10);
+      scores = '<table class="result-table" style="margin:.75rem auto;min-width:60%"><thead><tr><th>Activité</th><th>Points</th></tr></thead><tbody>' +
+        d.rows.map((r) => '<tr><td>' + esc(r.title) + '</td><td>' + fmt(r.total) + (r.max ? ' / ' + fmt(r.max) : ' pt') + '</td></tr>').join('') +
+        '</tbody><tfoot><tr><th>Total</th><th>' + fmt(d.total) + (d.max ? ' / ' + fmt(d.max) : '') + '</th></tr></tfoot></table>';
+    }
+    const msg = (f.html && (hasRich(f.html.html) || hasRich(f.html.title))) ? richBlock(f.html) : '';
+    App.modal.open({
+      title: richHead(f.html).title, titleHtml: richHead(f.html).titleHtml, titleColor: richHead(f.html).titleColor,
+      html: msg + scores +
+        '<div class="form-actions" style="justify-content:center">' +
+        '<button type="button" class="btn primary" id="s-final-save">Enregistrer mes réponses</button>' +
+        '<button type="button" class="btn" data-close>Fermer</button></div>'
+    });
+    const sv = document.getElementById('s-final-save');
+    if (sv) sv.addEventListener('click', () => { onSave(); });
+  }
+  S.showFinalWindow = showFinalWindow;
+  S.resetCourseIntro = function () { courseIntroKey = null; };
+  const triggerFinalIfPending = () => {
+    if (!finalPending) return;
+    finalPending = false;
+    setTimeout(() => { try { startFinal(); } catch (err) {} }, 250);
+  };
+
   function maybeIntro(force) {
     if (!document.body.classList.contains('student-mode')) return;
     if (App.state.isBlank && App.state.isBlank()) return;
+    /* v143 : la fenêtre d'information du PARCOURS passe avant tout, une seule
+       fois, à l'arrivée sur le premier tableau (« Recommencer » la redonne). */
+    const ci = courseIntroOf();
+    if (ci && (App.state.tableIndex ? App.state.tableIndex() : 0) === 0) {
+      const ckey = String((ci.html && ci.html.html) || '').length + '|' + String((ci.html && ci.html.title) || '').length;
+      if (force || ckey !== courseIntroKey) { courseIntroKey = ckey; showCourseIntroModal(); return; }
+    }
     const it = introOf();
     if (!it) { introKey = null; return; }
     const key = (App.state.tableIndex ? App.state.tableIndex() : 0) + '#' +
@@ -600,6 +869,16 @@
       html = html.replace(/^(\s*<div[^>]*class="item[^"]*")/, (mm, tag) =>
         /\sstyle="/.test(tag) ? tag : tag + ' style="' + esc(style) + '"');
     }
+    /* Élément portant des questions : petit « ? » sur l'étiquette. */
+    try {
+      const qs = itemQuestions(item.moduleId, key);
+      if (qs.length) {
+        const qaKey = qaKeyOf(item.moduleId, key);
+        const mark = '<span class="item-qmark' + (qAnswered(qaKey) ? ' is-answered' : '') + '" data-qakey="' + esc(qaKey) +
+          '" title="Cet élément a une question" aria-hidden="true">?</span>';
+        html = html.replace(/^(\s*<div[^>]*class="item)([^"]*")([^>]*>)/, (m0, a, b2, c) => a + ' has-q' + b2 + c + mark);
+      }
+    } catch (err) { /* repère facultatif */ }
     return html;
   };
 
@@ -777,6 +1056,7 @@
     navShown = true;
     navPulse = true;
     syncNavButtons();
+    finalPending = !!(finalOf() && isLastTable());
     setTimeout(() => {
       const mode = rewardsMode();
       /* Récompenses désactivées : pas de feu d'artifice, MAIS l'écran
@@ -831,7 +1111,7 @@
        sert plus qu'à montrer le score (fermé par l'élève avec
        « Continuer »). Écran de fin désactivé par le prof : rien. */
     const endOff = !!(c.layout && c.layout.rewardsEnd === false) && msgOverride == null;
-    if (endOff) return;
+    if (endOff) { triggerFinalIfPending(); return; }
     const snap = computeCurrentScore();
     const done = doneTables();
     const steps = stepQuestionScore();    // questions de transition : une seule fois
@@ -849,6 +1129,7 @@
     const ratio = max > 0 ? total / max : 0;
     const stars = ratio >= 0.999 ? 3 : ratio >= 0.6 ? 2 : 1;
     const msg = (msgOverride != null && String(msgOverride).trim()) ||
+      (timeUpFlag ? 'Temps écoulé — voici le score obtenu.' : '') ||
       (c.layout && c.layout.rewardsMessage && String(c.layout.rewardsMessage).trim()) ||
       'Bravo, tu as terminé l\'exercice !';
     let el = document.getElementById('fx-end');
@@ -871,6 +1152,7 @@
     document.body.appendChild(el);
     document.getElementById('fx-end-close').addEventListener('click', () => {
       if (el.parentNode) el.remove();
+      triggerFinalIfPending();
     });
     /* Événement visuel de l'écran de fin : pack choisi par le prof
        (réglage « Visuel » de la ligne Écran de fin — fireworks, confetti,
@@ -954,8 +1236,7 @@
     const idx = App.state.tableIndex ? App.state.tableIndex() : 0;
     const items = [];
     let total = 0;
-    (Array.isArray(App.state.data.transitions) ? App.state.data.transitions : []).forEach((list, boundary) => {
-      if (boundary >= idx) return;               // transition pas encore jouée
+    playedTransitionLists(idx).forEach((list) => {
       (list || []).forEach((st) => {
         const g = stepGames[st.id];
         if (!g) return;                          // pas de partie jouée : rien
@@ -968,6 +1249,12 @@
     return { items, total, max: 0 };
   }
   S.stepGameScore = stepGameScore;               // exposé pour les tests
+  /* v143 : fenêtres « à la pose d'une pièce » (puzzle) — même fenêtre que
+     les étapes de transition (contenu + questions), réponses mémorisées à
+     part dans stepAnswers, comptées par le puzzle lui-même. */
+  S.showStep = function (st, next) { showStepModal(st, next || function () { App.modal.close(); }); };
+  S.getStepAnswers = function (key) { return stepAnswers[key] || {}; };
+  S.clearStepAnswers = function (keys) { (keys || []).forEach(function (k) { delete stepAnswers[k]; }); };
   S.__gameMessage = onGameMessage;               // exposé pour les tests
 
   function runTransition(boundary) {
@@ -1414,11 +1701,13 @@
       type.open(v);
       return;
     }
-    const infoTitle = (m.kind === 'richtext' && v && v.title &&
-      App.utils.stripHtml(String(v.title))) || modLabel(m);
+    const richPlain = (m.kind === 'richtext' && v && v.title)
+      ? String(App.utils.stripHtml(String(v.title))).trim() : '';
+    /* Texte enrichi sans titre : fenêtre SANS étiquette de titre. */
+    const infoTitle = (m.kind === 'richtext') ? richPlain : modLabel(m);
     /* Titre enrichi dans la fenêtre de lecture : mise en forme reprise
        (modalTitleHtml retire les couleurs inline si le bandeau est coloré). */
-    const titleHtml = (m.kind === 'richtext' &&
+    const titleHtml = (m.kind === 'richtext' && richPlain &&
       typeof App.schema.Types.richtext.modalTitleHtml === 'function')
       ? App.schema.Types.richtext.modalTitleHtml(v) : '';
     App.modal.open({ title: infoTitle, titleHtml, html: body || '<p>—</p>', wide: m.kind === 'url',
@@ -1946,6 +2235,9 @@ function startVisualDrag(e) {
 
   const ghost = drag.itemEl.cloneNode(true);
   ghost.classList.add('item-ghost');
+  /* Le repère « ? » reste sur l'élément : jamais sur le fantôme. */
+  ghost.classList.remove('has-q');
+  ghost.querySelectorAll('.item-qmark').forEach((n) => n.remove());
 
   // La miniature ne doit jamais intercepter la souris :
   // sinon, la case de dépôt ne peut plus être détectée.
@@ -2264,7 +2556,7 @@ function refreshDropDisplay(moduleId, rowIndex, previousRow) {
     if (!head || head.querySelector('[data-questions-badge]')) return;
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'q-badge ' + (qAnswered(qaKey) ? 'is-answered' : 'is-pending');
+    btn.className = 'q-badge ' + (qAnswered(qaKey) ? 'is-answered' : 'is-pending') + (key ? ' q-blink' : '');
     btn.setAttribute('data-questions-badge', qaKey);
     btn.textContent = qAnswered(qaKey) ? '❓ Répondu' : '❓ Question(s)';
     btn.title = qAnswered(qaKey) ? 'Revoir / modifier tes réponses' : 'Il y a des questions ici !';
@@ -2275,6 +2567,43 @@ function refreshDropDisplay(moduleId, rowIndex, previousRow) {
   /* Modale des questions : énoncés mis en forme, choix multiples cochables,
      réponses libres ; enregistrement immédiat (le résultat ne s'affiche pas
      tout de suite — il paraîtra dans le fichier de score du prof). */
+  /* Fenêtre de questions : tout (énoncés, images, zones de réponse ET bouton
+     d'enregistrement) tient dans la fenêtre, sans ascenseur — les images se
+     réduisent, puis le texte si besoin. */
+  function fitQuestionModal() {
+    const modal = document.querySelector('#modal-root .modal');
+    const body = modal && modal.querySelector('.modal-body');
+    const form = body && body.querySelector('#q-form');
+    if (!modal || !body || !form) return;
+    modal.style.cssText += ';display:flex;flex-direction:column;max-height:94vh;overflow:hidden;width:min(94vw,900px);max-width:94vw';
+    body.style.cssText += ';flex:1 1 auto;min-height:0;max-height:none;height:auto;overflow:hidden';
+    form.style.display = 'flow-root';
+    form.querySelectorAll('.modal-rich,fieldset').forEach((el) => { el.style.maxHeight = 'none'; el.style.overflow = 'visible'; });
+    const medias = () => Array.from(form.querySelectorAll('img,video,iframe'));
+    const fit = () => {
+      const H = body.clientHeight;
+      if (!H) return;
+      const ms = medias();
+      ms.forEach((m) => { m.style.maxWidth = '100%'; m.style.objectFit = 'contain'; if (m.tagName !== 'IFRAME') m.style.height = 'auto'; });
+      let mh = H * 0.6;
+      form.style.fontSize = '';
+      for (let k = 0; k < 40; k++) {
+        ms.forEach((m) => { m.style.maxHeight = Math.round(mh) + 'px'; });
+        if (form.offsetHeight <= H) break;
+        mh *= 0.9;
+        if (mh < 50) break;
+      }
+      let fs = 100;
+      while (form.offsetHeight > H && fs > 75) { fs -= 5; form.style.fontSize = fs + '%'; }
+      body.style.overflowY = (form.offsetHeight > H + 1) ? 'auto' : 'hidden';   // dernier recours
+    };
+    modal.__fit = fit;
+    fit();
+    medias().forEach((m) => { if (m.tagName === 'IMG' && !m.complete) m.addEventListener('load', fit, { once: true }); });
+    setTimeout(fit, 150);
+    window.addEventListener('resize', function onR() { if (!document.body.contains(form)) window.removeEventListener('resize', onR); else fit(); });
+  }
+
   /* Cœur commun : fenêtre de questions (modules, éléments de ligne,
      étapes de transition). Pré-remplie avec les réponses précédentes. */
   function openQuestionsCore(qs, qaKey, title, qRewards, opts) {
@@ -2303,6 +2632,7 @@ function refreshDropDisplay(moduleId, rowIndex, previousRow) {
       '<p class="hint" id="q-note">Tes réponses comptent pour le score final — tu pourras les modifier.' +
       (answered ? ' (réponses précédentes rechargées)' : '') + '</p></form>';
     App.modal.open({ title: title, html: body, onClose: opts.onClose });
+    fitQuestionModal();
     /* Pré-remplissage avec les réponses précédentes (l'élève peut revenir). */
     const form = document.getElementById('q-form');
     qs.forEach((q, i) => {
@@ -2358,6 +2688,9 @@ function refreshDropDisplay(moduleId, rowIndex, previousRow) {
       if (!has || !App.utils.qCheck(q, resp).correct) allCorrect = false;
     });
     bucket[qaKey] = saved;
+    if (any) {
+      document.querySelectorAll('.item-qmark').forEach((el) => { if (el.getAttribute('data-qakey') === String(qaKey)) el.classList.add('is-answered'); });
+    }
     const mode = qRewards || 'correct';
     if (fxEnabled() && (mode === 'answer' || (mode === 'correct' && any && allCorrect))) {
       fxShow(window.innerWidth / 2, window.innerHeight / 2, 1.1);
@@ -2425,6 +2758,9 @@ function refreshDropDisplay(moduleId, rowIndex, previousRow) {
   function restartChrono() {
     tableStartTs = Date.now();
     tableDoneTs = null;
+    chronoPausedAt = null;
+    timeUpIdx = -1;
+    unlockActivity();
     chronoIdx = App.state.tableIndex ? App.state.tableIndex() : 0;
     updateChrono();
   }
@@ -2441,15 +2777,92 @@ function refreshDropDisplay(moduleId, rowIndex, previousRow) {
     });
     return { bonus: Math.round(bonus * 2) / 2, elapsed: Math.round(elapsed * 10) / 10, any: true };
   }
+  /* Chrono (compte à rebours) réglé dans « Score et récompenses » : valable
+     pour toutes les activités. Le PUZZLE garde son propre affichage (même
+     réglage). Temps imparti écoulé → l'activité s'arrête et le score est
+     enregistré. Le chrono est suspendu pendant les fenêtres de consignes. */
+  let chronoPausedAt = null;
+  let timeUpIdx = -1;
+  let timeUpFlag = false;
+  const chronoLimit = () => {
+    const ch = (cfg().scoring || {}).chrono;
+    return (ch && ch.on) ? Math.max(0, Math.round(Number(ch.sec) || 0)) : 0;
+  };
+  const isPuzzleNow = () => !!(App.state.tableType && App.state.tableType(App.state.tableIndex()) === 'puzzle');
+  function unlockActivity() {
+    timeUpFlag = false;
+    const lk = document.getElementById('s-timeup-lock');
+    if (lk) lk.remove();
+    ['.app-header', '#s-nav'].forEach((sel) => { const e = document.querySelector(sel); if (e) { e.style.position = ''; e.style.zIndex = ''; } });
+  }
+  function lockActivity() {
+    if (document.getElementById('s-timeup-lock')) return;
+    const lk = document.createElement('div');
+    lk.id = 's-timeup-lock';
+    lk.style.cssText = 'position:fixed;inset:0;z-index:40;background:rgba(255,255,255,.35);cursor:not-allowed';
+    document.body.appendChild(lk);
+    ['.app-header', '#s-nav'].forEach((sel) => { const e = document.querySelector(sel); if (e) { e.style.position = 'relative'; e.style.zIndex = '60'; } });
+  }
+  function onTimeUp() {
+    if (timeUpIdx === chronoIdx) return;
+    timeUpIdx = chronoIdx;
+    timeUpFlag = true;
+    lockActivity();
+    tableCompleted();                 // fige le score ; l'écran de fin s'affiche
+  }
+  /* Compte à rebours en GROS (même badge que le chrono du puzzle : classe
+     pz-chrono), dans la marge de droite, sous l'en-tête. */
+  function bigChrono() {
+    let b = document.getElementById('s-chrono-big');
+    if (!b) {
+      b = document.createElement('div');
+      b.id = 's-chrono-big';
+      b.className = 'pz-chrono';
+      document.body.appendChild(b);
+    }
+    const hd = document.querySelector('.app-header');
+    const top = hd ? Math.round(hd.getBoundingClientRect().bottom) + 8 : 8;
+    b.style.cssText = 'position:fixed;top:' + top + 'px;right:12px;margin:0;z-index:35;pointer-events:none';
+    return b;
+  }
   function updateChrono() {
     const el = document.getElementById('s-chrono');
     if (!el) return;
+    const bigEl = document.getElementById('s-chrono-big');
     const sc = (cfg().scoring) || {};
-    const has = Array.isArray(sc.timeBonuses) && sc.timeBonuses.length > 0;
-    if (!has || !document.body.classList.contains('student-mode')) { el.hidden = true; return; }
-    el.hidden = false;
-    const end = tableDoneTs || Date.now();
-    const secs = tableStartTs ? Math.max(0, Math.round((end - tableStartTs) / 1000)) : 0;
+    const limit = chronoLimit();
+    const hasBonus = Array.isArray(sc.timeBonuses) && sc.timeBonuses.length > 0;
+    const puzzleOwn = limit > 0 && isPuzzleNow();
+    if (!(hasBonus || limit > 0) || puzzleOwn || !document.body.classList.contains('student-mode')) {
+      el.hidden = true;
+      if (bigEl) bigEl.hidden = true;
+      return;
+    }
+    /* Pause pendant les fenêtres de consignes / présentation. */
+    if (!tableDoneTs && document.getElementById('s-intro-start')) {
+      if (chronoPausedAt == null) chronoPausedAt = Date.now();
+    } else if (chronoPausedAt != null) {
+      if (tableStartTs) tableStartTs += Date.now() - chronoPausedAt;
+      chronoPausedAt = null;
+    }
+    el.hidden = limit > 0;           // avec un chrono : seul le gros compteur est affiché
+    const end = tableDoneTs || chronoPausedAt || Date.now();
+    const elapsedSec = tableStartTs ? Math.max(0, (end - tableStartTs) / 1000) : 0;
+    if (limit > 0) {
+      const remain = Math.max(0, Math.ceil(limit - elapsedSec));
+      const mm = Math.floor(remain / 60), ss = remain % 60;
+      const big = bigChrono();
+      big.hidden = false;
+      big.textContent = tableDoneTs
+        ? (timeUpFlag ? '⏱ temps écoulé' : '⏱ terminé en ' + Math.round(elapsedSec) + ' s')
+        : '⏱ ' + mm + ':' + String(ss).padStart(2, '0');
+      big.classList.toggle('pz-low', !tableDoneTs && remain <= 30);
+      if (!tableDoneTs && remain <= 0) onTimeUp();
+      return;
+    }
+    if (bigEl) bigEl.hidden = true;
+    el.classList.remove('pz-chrono', 'pz-low');
+    const secs = Math.round(elapsedSec);
     el.textContent = tableDoneTs ? ('⏱ terminé en ' + secs + ' s') : ('⏱ ' + secs + ' s');
   }
   function startChronoTicker() {
@@ -2559,7 +2972,8 @@ function refreshDropDisplay(moduleId, rowIndex, previousRow) {
     if (!nav) return;
     const nT = App.state.tableCount ? App.state.tableCount() : 1;
     const idx = App.state.tableIndex ? App.state.tableIndex() : 0;
-    if (!(nT > 1) || !navShown) { nav.hidden = true; return; }
+    const finalOn = !!finalOf();
+    if ((!(nT > 1) && !finalOn) || !navShown) { nav.hidden = true; return; }
     nav.hidden = false;
     const prevBtn = document.getElementById('s-nav-prev');
     const nextBtn = document.getElementById('s-nav-next');
@@ -2568,6 +2982,7 @@ function refreshDropDisplay(moduleId, rowIndex, previousRow) {
       const finished = currentTableFinished();
       if (!finished) navPulse = false;      // plus finable : plus d'appel
       nextBtn.disabled = !finished;
+      nextBtn.textContent = (finalOn && idx >= nT - 1) ? 'Fin du parcours ▶' : 'Tableau suivant ▶';
       nextBtn.classList.toggle('s-nav-pulse', finished && navPulse);
     }
   }
@@ -2585,7 +3000,10 @@ function refreshDropDisplay(moduleId, rowIndex, previousRow) {
   };
   S.goNextTable = function () {
     const idx = App.state.tableIndex ? App.state.tableIndex() : 0;
-    if (!(App.state.tableCount && App.state.tableCount() > idx + 1)) return;
+    if (!(App.state.tableCount && App.state.tableCount() > idx + 1)) {
+      if (isLastTable() && finalOf()) { navPulse = false; syncNavButtons(); startFinal(); }
+      return;
+    }
     navPulse = false;
     runTransition(idx);
   };
@@ -2717,8 +3135,7 @@ function refreshDropDisplay(moduleId, rowIndex, previousRow) {
     const items = [];
     let total = 0;
     let max = 0;
-    (Array.isArray(App.state.data.transitions) ? App.state.data.transitions : []).forEach((list, boundary) => {
-      if (boundary >= idx) return;               // transition pas encore jouée
+    playedTransitionLists(idx).forEach((list) => {
       (list || []).forEach((st) => {
         const qs = App.utils.qNormalize(st);
         if (!qs.length) return;
@@ -2776,6 +3193,7 @@ function refreshDropDisplay(moduleId, rowIndex, previousRow) {
       version: 2,
       savedAt: new Date().toISOString(),
       student: { name },
+      course: (courseOf().name || undefined),
       score: { total, max },
       answers,
       /* Détail des questions : points par question, réponse donnée ou non

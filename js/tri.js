@@ -269,6 +269,8 @@
     teacherRoot.querySelectorAll('[data-tri-pane]').forEach((p) => {
       p.hidden = p.getAttribute('data-tri-pane') !== triTab;
     });
+    const ws = teacherRoot.querySelector('.tri-workspace');
+    if (ws) ws.style.display = (triTab === 'maquette') ? '' : 'none';
   }
 
   function bindTeacher(root) {
@@ -326,7 +328,7 @@
     teacherRoot.innerHTML =
       '<div class="teacher tri-teacher-inner">' +
       '<section class="panel">' +
-      '<h2>Exercice de tri</h2>' +
+      (App.maquette && App.maquette.titleHtml ? App.maquette.titleHtml('tri') : '<h2>TRI</h2>') +
       /* v135 : tableau de bord à ONGLETS (Style général / Score et
          récompenses / Consignes / Maquette). L'espace de travail
          (mélange + bacs) reste visible SOUS les onglets. Les réglages
@@ -336,8 +338,8 @@
       '<div class="dash-tab-btns" role="tablist">' +
       '<button type="button" class="dash-tab" data-tri-tab="style">Style général</button>' +
       '<button type="button" class="dash-tab" data-tri-tab="score">Score et récompenses</button>' +
-      '<button type="button" class="dash-tab" data-tri-tab="consignes">Consignes</button>' +
-      '<button type="button" class="dash-tab" data-tri-tab="maquette">Maquette</button>' +
+      '<button type="button" class="dash-tab" data-tri-tab="maquette">Consigne et maquette</button>' +
+      '<button type="button" class="dash-tab" data-tri-tab="resume">Résumé</button>' +
       '</div>' +
       '<div class="dash-tabpane" data-tri-pane="style">' +
       '<div id="tri-genstyle"></div>' +
@@ -345,15 +347,14 @@
       '<div class="dash-tabpane" data-tri-pane="score">' +
       '<div id="tri-scorebar" aria-label="Score et récompenses de ce tableau de tri"></div>' +
       '</div>' +
-      '<div class="dash-tabpane" data-tri-pane="consignes">' +
+      '<div class="dash-tabpane" data-tri-pane="resume">' + (App.maquette && App.maquette.summaryHtml ? App.maquette.summaryHtml(App.state.tableIndex()) : '') + '</div>' +
+      '<div class="dash-tabpane" data-tri-pane="maquette">' +
       '<div class="inline tri-head-tools">' +
       '<button type="button" class="btn" id="tri-title-edit">✎ Titre &amp; consigne</button>' +
       '<button type="button" class="btn" id="tri-intro-edit" title="Modale de consignes affichée à l\'élève à son arrivée sur cet exercice (option)">💬 Consignes au démarrage</button>' +
       '</div>' +
       '<p class="hint">La consigne (bandeau de l\'élève) se règle avec « ✎ Titre &amp; consigne ». ' +
       'La modale de consignes (optionnelle) s\'affiche à chaque arrivée sur ce tableau.</p>' +
-      '</div>' +
-      '<div class="dash-tabpane" data-tri-pane="maquette">' +
       '<p class="hint">Créez ou importez des éléments : ils arrivent dans la <strong>zone de mélange</strong>. ' +
       'Pour définir la bonne réponse, faites glisser chaque élément dans son bac — il revient ' +
       'automatiquement en mélange chez l\u2019élève. Un élément laissé en mélange n\u2019entre pas dans le score. ' +
@@ -418,7 +419,41 @@
     });
     /* v135 : applique l'état des onglets après chaque re-rendu. */
     applyTriTabs();
+    fitTriTeacher();
   }
+
+  /* v143 — maquette du tri : la zone de mélange épouse le nombre d'éléments.
+     Une ligne au minimum ; au-delà de ce qui tient sur une ligne, la zone
+     s'agrandit et les miniatures, CENTRÉES, se répartissent en lignes
+     équilibrées (9 éléments → 5 + 4 plutôt que 8 + 1). */
+  function fitTriTeacher() {
+    if (!teacherRoot || teacherRoot.hidden) return;
+    const ws = teacherRoot.querySelector('.tri-workspace');
+    const mix = teacherRoot.querySelector('#tri-mix-teacher');
+    const box = mix && mix.querySelector('.tri-items');
+    if (!ws || !mix || !box) return;
+    const col = /tri-layout-(top|bottom)/.test(ws.className);
+    if (col) mix.style.flex = '0 0 auto';          // hauteur = contenu (plus de base fixe)
+    box.style.maxWidth = '';
+    box.style.marginLeft = '';
+    box.style.marginRight = '';
+    box.style.justifyContent = 'center';
+    const items = Array.prototype.slice.call(box.querySelectorAll('.tri-item'));
+    if (items.length < 2) return;
+    const W = box.clientWidth;
+    if (!W) return;
+    const cs = window.getComputedStyle(box);
+    const gap = parseFloat(cs.columnGap) || 8;
+    const wItem = Math.max.apply(null, items.map((el) => el.getBoundingClientRect().width));
+    if (!wItem) return;
+    const cap = Math.max(1, Math.floor((W + gap) / (wItem + gap)));
+    const rows = Math.ceil(items.length / cap);
+    const per = Math.ceil(items.length / rows);
+    box.style.maxWidth = Math.ceil(per * wItem + (per - 1) * gap + 2) + 'px';
+    box.style.marginLeft = 'auto';
+    box.style.marginRight = 'auto';
+  }
+  window.addEventListener('resize', () => { try { fitTriTeacher(); } catch (err) { /* vue non affichée */ } });
 
   function editTitle() {
     const t = tridata();
@@ -767,7 +802,81 @@
       (itemsOf().length ? '' :
         '<p class="empty-state">Aucun élément à trier pour le moment. Passez dans l\u2019espace prof pour préparer l\u2019exercice.</p>') +
       '</div>';
+    fitTriStudent();
   }
+
+  /* v143 : l'exercice occupe toute la hauteur de la fenêtre (zones de mélange
+     et bacs répartis et centrés, sans bande vide en bas), et les miniatures
+     de la zone de mélange s'agrandissent au maximum pour la remplir. */
+  /* Plus grand agrandissement (zoom) qui fait tenir TOUTES les miniatures d'une
+     zone dans sa hauteur et sa largeur, sans défilement. */
+  function bestZoom(zone, box, items, maxZ) {
+    const setZoom = (z) => items.forEach((el) => { el.style.zoom = z === 1 ? '' : String(z); });
+    setZoom(1);
+    if (!items.length) return 1;
+    const room = () => zone.getBoundingClientRect().bottom - box.getBoundingClientRect().top - 12;
+    const wMax = box.clientWidth;
+    const used = () => {
+      const t0 = box.getBoundingClientRect().top;
+      let b = 0;
+      items.forEach((el) => { b = Math.max(b, el.getBoundingClientRect().bottom); });
+      return b - t0;
+    };
+    const fits = () => used() <= room() && items.every((el) => el.getBoundingClientRect().width <= wMax + 1);
+    if (room() < 40) return 1;
+    /* Tout tient déjà : on agrandit. Sinon : on RÉDUIT les miniatures (jusqu'à
+       35 %) pour qu'elles tiennent toutes dans la zone. */
+    let lo, hi;
+    if (fits()) { lo = 1; hi = maxZ; } else { lo = 0.35; hi = 1; }
+    for (let i = 0; i < 9; i++) {
+      const mid = (lo + hi) / 2;
+      setZoom(mid);
+      if (fits()) lo = mid; else hi = mid;
+    }
+    setZoom(1);
+    return lo;
+  }
+
+  function fitTriStudent() {
+    if (!studentRoot || studentRoot.hidden) return;
+    const ws = studentRoot.querySelector('.tri-student-workspace');
+    if (!ws) return;
+    const top = ws.getBoundingClientRect().top;
+    const availH = Math.max(320, (window.innerHeight || 800) - top - 16);
+    ws.style.height = availH + 'px';
+    /* Les bacs de tri occupent toute la hauteur de leur emplacement (ils ne
+       s'arrêtent plus au milieu de la page). */
+    const binsBox = ws.querySelector('#tri-bins-student');
+    if (binsBox) {
+      binsBox.style.alignContent = 'stretch';
+      binsBox.style.alignItems = 'stretch';
+      binsBox.style.gridAutoRows = 'minmax(min-content, 1fr)';
+      binsBox.style.minHeight = '0';
+      binsBox.style.minWidth = '0';
+    }
+    /* Le contenu d'une zone ne doit JAMAIS faire changer la disposition : si
+       malgré tout ça déborde, la zone défile sur elle-même. */
+    ws.querySelectorAll('.tri-bin, #tri-mix-student').forEach((z) => { z.style.minHeight = '0'; z.style.overflow = 'auto'; });
+    /* Zone de mélange : miniatures au maximum. */
+    const mix = ws.querySelector('#tri-mix-student');
+    const mixBox = mix && mix.querySelector('.tri-items');
+    if (mix && mixBox) {
+      const mi = Array.prototype.slice.call(mixBox.querySelectorAll('.tri-item'));
+      const z = bestZoom(mix, mixBox, mi, 3);
+      mi.forEach((el) => { el.style.zoom = z === 1 ? '' : String(z); });
+    }
+    /* Bacs : même agrandissement pour tous (le plus grand qui convient à chacun). */
+    const bins = Array.prototype.slice.call(ws.querySelectorAll('.tri-bin'))
+      .map((bin) => ({ bin, box: bin.querySelector('.tri-items') }))
+      .filter((o) => o.box)
+      .map((o) => Object.assign(o, { items: Array.prototype.slice.call(o.box.querySelectorAll('.tri-item')) }))
+      .filter((o) => o.items.length);
+    if (bins.length) {
+      const z = Math.min.apply(null, bins.map((o) => bestZoom(o.bin, o.box, o.items, 2.5)));
+      bins.forEach((o) => o.items.forEach((el) => { el.style.zoom = z === 1 ? '' : String(z); }));
+    }
+  }
+  window.addEventListener('resize', () => { try { fitTriStudent(); } catch (err) { /* vue non affichée */ } });
 
   const allPlaced = () => itemsOf().length > 0 &&
     itemsOf().every((it) => placement[String(it.id)]);
@@ -871,14 +980,18 @@
     const rect = drag.itemEl.getBoundingClientRect();
     const ghost = drag.itemEl.cloneNode(true);
     ghost.classList.add('tri-ghost');
-    ghost.style.width = rect.width + 'px';
-    ghost.style.height = rect.height + 'px';
+    /* Le fantôme a la taille NATURELLE de la miniature (celle qu'elle aura dans
+       un bac), pas celle de la case agrandie du mélange. */
+    const zk = parseFloat(drag.itemEl.style.zoom) || 1;
+    ghost.style.zoom = '';
+    ghost.style.width = (rect.width / zk) + 'px';
+    ghost.style.height = (rect.height / zk) + 'px';
     ghost.style.left = '0';
     ghost.style.top = '0';
     document.body.appendChild(ghost);
     drag.ghost = ghost;
-    drag.dx = e.clientX - rect.left;
-    drag.dy = e.clientY - rect.top;
+    drag.dx = (e.clientX - rect.left) / zk;
+    drag.dy = (e.clientY - rect.top) / zk;
     drag.itemEl.classList.add('tri-dragging');
     drag.started = true;
   }
