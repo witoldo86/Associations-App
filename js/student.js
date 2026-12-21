@@ -76,20 +76,17 @@
   const modLabel = (m) => m.label || m.id;
   const cssId = (id) => CSS.escape(String(id));
   // Largeurs manuelles indépendantes : plateau (span) et réserves (poolSpan)
-  /* v145 : largeur individuelle (poolW réserves / boardW plateau, en % de la
-     zone) : colonne à largeur fixe ; les autres se partagent le reste (fr).
-     Σ > 100 % : réduction proportionnelle. */
-  const widthTpl = (mods, wKey) => {
-    const pk = wKey === 'poolSpan' ? 'poolW' : 'boardW';
-    const pc = mods.map((m) => { const v = Number(m[pk]); return (v >= 15 && v < 100) ? v : 0; });
-    const sum = pc.reduce((a, b) => a + b, 0);
-    const k = sum > 100 ? 100 / sum : 1;
-    const gapRem = (wKey === 'poolSpan' ? mods.length : mods.length + 3);
-    return mods.map((m, i) => pc[i]
-      ? 'calc((100% - ' + gapRem + 'rem) * ' + (pc[i] * k / 100).toFixed(4) + ')'
-      : 'minmax(0,' + (Math.max(0.5, Number(m[wKey]) || 1)) + 'fr)').join(' ');
+  const colsTpl = (mods, wKey) => mods.map((m) =>
+    'minmax(0,' + (Math.max(0.5, Number(m[wKey]) || 1)) + 'fr)').join(' ');
+  /* v146 : marge INDIVIDUELLE d'un module (en % de sa case, par côté) :
+     poolL/poolR (réserves), boardL/boardR (plateau). */
+  const insetCss = (m, kind) => {
+    const k = kind === 'pool' ? ['poolL', 'poolR'] : ['boardL', 'boardR'];
+    const l = Number(m[k[0]]), r = Number(m[k[1]]);
+    return ((l > 0) ? 'margin-left:' + Math.min(75, l) + '%' : '') +
+      ((l > 0 && r > 0) ? ';' : '') +
+      ((r > 0) ? 'margin-right:' + Math.min(75, r) + '%' : '');
   };
-  const colsTpl = (mods, wKey) => widthTpl(mods, wKey);
 
   // Modules par ligne : 0 = tous sur une ligne (largeurs réglables), sinon 1 à 4
   const gridN = (v) => { v = Math.floor(Number(v)); return v >= 1 && v <= 4 ? v : 0; };
@@ -115,7 +112,8 @@
     for (let i = 0; i < arr.length; i += n) out.push(arr.slice(i, i + n));
     return out;
   };
-  const groupTpl = (group, wKey) => widthTpl(group, wKey);
+  const groupTpl = (group, wKey) => group.map((m) =>
+    'minmax(0,' + (Math.max(0.5, Number(m[wKey]) || 1)) + 'fr)').join(' ');
 
   /* =========================================================
      MONTAGE
@@ -334,7 +332,7 @@
         m.itemBorderC ? '--pool-item-border-c:' + esc(m.itemBorderC) : ''
       ].filter(Boolean).join(';');
       return `
-        <div class="pool-col">
+        <div class="pool-col"${insetCss(m, 'pool') ? ' style="' + insetCss(m, 'pool') + '"' : ''}>
           <h3 class="pool-title">
             <span>${esc(modLabel(m))}</span>
             <button type="button" class="module-preview-open"
@@ -365,10 +363,7 @@
        posées sur le conteneur, chaque bac pouvant les redéfinir. */
     const gl = c.layout || {};
     const gw = Number(gl.poolBorderW);
-    const pwv = Math.round(Number(gl.poolsWidth));
-    const poolsStyle = ((pwv >= 40 && pwv < 100) ? 'width:' + pwv + '%;max-width:' + pwv + '%;flex:0 1 auto;margin-left:auto;margin-right:auto;' : '') +
-      'justify-content:center;' +
-      '--cols:' + poolPlan.cols +
+    const poolsStyle = '--cols:' + poolPlan.cols +
       (poolPlan.lines > 1 ? '' : ';--cols-tpl:' + poolPlan.tpl) +
       ((gw > 0) ? ';--pool-border-w:' + gw + 'px' : '') +
       (gl.poolBorderC ? ';--pool-border-c:' + esc(gl.poolBorderC) : '') +
@@ -833,7 +828,8 @@
     const style = [
       (m.slotBorderW != null) ? '--slot-border-w:' + Number(m.slotBorderW) + 'px' : '',
       m.slotBorderC ? '--slot-border-c:' + esc(m.slotBorderC) : '',
-      m.slotBg ? '--slot-bg:' + esc(m.slotBg) : ''
+      m.slotBg ? '--slot-bg:' + esc(m.slotBg) : '',
+      insetCss(m, 'board')
     ].filter(Boolean).join(';');
     return style ? ' style="' + style + '"' : '';
   };
@@ -1272,7 +1268,13 @@
       }
       showStepModal(steps[i], () => play(i + 1));
     };
-    play(0);
+    /* Une étape de transition défaillante ne doit jamais bloquer l'élève :
+       en cas d'erreur, on passe directement à la suite. */
+    try { play(0); } catch (err) {
+      console.warn('[transition] étape impossible, passage direct', err);
+      try { App.modal.close(); } catch (e2) { /* ignoré */ }
+      App.state.switchTable(boundary + 1);
+    }
   }
   function showStepModal(st, next) {
     const qs = App.utils.qNormalize(st);
@@ -1280,6 +1282,9 @@
     const body = '<div class="tr-step-body">' + stepContentHtml(st) + '</div>';
     App.modal.open({
       title: st.label || 'Transition',
+      modalOpts: st.modalOpts,
+      /* Fermeture automatique = « Continuer » (même chemin que le bouton). */
+      onAutoClose: () => { const b = document.getElementById('tr-step-next'); if (b) b.click(); else App.modal.close(); },
       html: body +
         (st.kind === 'url' ? '<p class="tr-game-score hint" id="tr-game-score" hidden></p>' : '') +
         (qs.length
@@ -1680,7 +1685,7 @@
     if (!type || !v) return;
 
     if (m.kind === 'image') {
-      App.modal.openImage(App.media.resolve(v.src), v.caption || modLabel(m));
+      withOpts(m.modalOpts, () => App.modal.openImage(App.media.resolve(v.src), v.caption || modLabel(m)));
       return;
     }
 
@@ -1698,7 +1703,7 @@
         (m.kind === 'url' && v && v.src ? App.utils.webFrameBar(v.src) : '') +
         (v.html ? '<div class="modal-rich" style="margin-top:.75rem">' + App.utils.resolveMediaInHtml(v.html) + '</div>' : '');
     } else if (typeof type.open === 'function') {
-      type.open(v);
+      withOpts(m.modalOpts, () => type.open(v));
       return;
     }
     const richPlain = (m.kind === 'richtext' && v && v.title)
@@ -1711,7 +1716,7 @@
       typeof App.schema.Types.richtext.modalTitleHtml === 'function')
       ? App.schema.Types.richtext.modalTitleHtml(v) : '';
     App.modal.open({ title: infoTitle, titleHtml, html: body || '<p>—</p>', wide: m.kind === 'url',
-      titleColor: (m.kind === 'richtext' && v && v.titleColor) || '' });
+      titleColor: (m.kind === 'richtext' && v && v.titleColor) || '', modalOpts: m.modalOpts });
     /* Un panneau d'information peut lui aussi porter des questions. */
     injectQuestionsBadge(m.id, null);
   }
@@ -2131,6 +2136,14 @@
 
   function fitRichSlots() {
     document.querySelectorAll('#board .row').forEach((row) => {
+      try { fitRichRow(row); } catch (err) {
+        /* Jamais de texte invisible : en cas d'incident, on lève la mesure. */
+        row.querySelectorAll('.slot-noflow').forEach((s) => s.classList.remove('slot-noflow'));
+      }
+    });
+  }
+  function fitRichRow(row) {
+    {
       const slots = [...row.querySelectorAll('.slot')];
       const richSlots = slots.filter((s) => s.querySelector('.item[data-item-type="richtext"]'));
       if (!richSlots.length) return;
@@ -2169,8 +2182,11 @@
           it.style.zoom = String(next);
           guard--;
         }
+        /* Texte encore trop grand au zoom minimal : il défile au lieu d'être coupé. */
+        if (it.scrollHeight > it.clientHeight + 1) it.style.overflow = 'auto';
+        it.style.visibility = 'visible';
       });
-    });
+    }
   }
 
   /* =========================================================
@@ -2433,6 +2449,14 @@ function refreshDropDisplay(moduleId, rowIndex, previousRow) {
     });
   }
 
+  /* v149 : options d'ouverture (lecture auto, fermeture auto, durée) réglées
+     par le prof sur le module — voir js/modal-options.js. */
+  const modOptsOf = (moduleId) => {
+    const m = cfg().modules.find((x) => String(x.id) === String(moduleId));
+    return (m && m.modalOpts) || null;
+  };
+  const withOpts = (o, fn) => (App.modalOpts ? App.modalOpts.withOpts(o, fn) : fn());
+
   function openItem(key) {
     const item = board.items[key];
     const type = App.schema.Types[item.kind];
@@ -2442,7 +2466,7 @@ function refreshDropDisplay(moduleId, rowIndex, previousRow) {
 
     const el = root.querySelector('[data-item-key="' + cssId(key) + '"]');
     const run = () => {
-      if (type && type.open) type.open(item.value);
+      if (type && type.open) withOpts(modOptsOf(item.moduleId), () => type.open(item.value));
       injectModalNav(item.moduleId, key);
       injectQuestionsBadge(item.moduleId, key);
       // Le rendu n'est refait que si cette ouverture peut changer un verrou
@@ -2502,7 +2526,7 @@ function refreshDropDisplay(moduleId, rowIndex, previousRow) {
         const set = viewed[moduleId];
         const isNew = !!set && !set.has(k);
         if (set) markViewedTwin(moduleId, k);
-        App.schema.Types[item.kind].open(item.value);
+        withOpts(modOptsOf(moduleId), () => App.schema.Types[item.kind].open(item.value));
         setTimeout(() => { injectModalNav(moduleId, k); injectQuestionsBadge(moduleId, k); }, 0);
         if (isNew && assocMods().some((m) => m.unlockAfter && m.unlockAfter.includes(moduleId))) {
           render();
@@ -3005,6 +3029,7 @@ function refreshDropDisplay(moduleId, rowIndex, previousRow) {
       return;
     }
     navPulse = false;
+    S.dismissEndScreen();             // l'écran de score ne doit jamais masquer la suite
     runTransition(idx);
   };
 
