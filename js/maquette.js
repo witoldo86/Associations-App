@@ -73,9 +73,6 @@
       poolOrder: (c.layout && Array.isArray(c.layout.poolOrder)) ? c.layout.poolOrder.map(String) : [],
       boardCols: gridN(c.layout && c.layout.boardCols),
       poolsCols: gridN(c.layout && c.layout.poolsCols),
-      /* v144 : largeur de l'ensemble des réserves (40 à 100 %), réglée par les
-         poignées extérieures de la maquette ; 100 = pleine largeur. */
-      poolsWidth: (() => { const v = Math.round(Number(c.layout && c.layout.poolsWidth)); return (v >= 40 && v < 100) ? v : 100; })(),
       modules: clone(c.modules),
       rowIds: App.state.rows().map((r) => String(r.id))
     };
@@ -838,17 +835,15 @@
   /* Double-clic sur un bloc de module (plateau, tiroirs, masqués) ou sur un
      bloc de réserve : ouvre la fenêtre d'édition à onglets du module. */
   function onDblClick(e) {
-    const cwEl = e.target.closest('[data-cw]');
-    if (cwEl) {
-      const chip = cwEl.parentNode;
+    const insEl = e.target.closest('[data-ins]');
+    if (insEl) {
+      const chip = insEl.parentNode;
       const mm = draft.modules.find((x) => x.id === (chip.dataset.dragId || chip.dataset.spanId));
-      if (mm) { delete mm[cwEl.dataset.cwKind === 'pool' ? 'poolW' : 'boardW']; renderPreview(); scheduleApply(); }
-      return;
-    }
-    if (e.target.closest('[data-pw]')) {
-      draft.poolsWidth = 100;
-      renderPreview();
-      scheduleApply();
+      if (mm) {
+        INS_KEYS[insEl.dataset.insKind].forEach((k) => { delete mm[k]; });
+        renderPreview();
+        scheduleApply();
+      }
       return;
     }
     const chip = e.target.closest('.mq-mini, .mq-chip-module');
@@ -1070,8 +1065,7 @@
     c.layout = Object.assign({}, c.layout, {
       poolsSide: draft.poolsSide, boardCols: draft.boardCols, poolsCols: draft.poolsCols
     });
-    if (draft.poolsWidth >= 40 && draft.poolsWidth < 100) c.layout.poolsWidth = draft.poolsWidth;
-    else delete c.layout.poolsWidth;
+    delete c.layout.poolsWidth;      // réglage abandonné : remplacé par les marges individuelles
     /* v139 : ordre des bacs des réserves DISSOCIÉ de l'ordre du plateau.
        On ne l'enregistre que s'il diffère de l'ordre naturel (fichiers propres). */
     {
@@ -1100,14 +1094,23 @@
 
   const SPANS = [[0.75, 'Étroite'], [1, 'Normale'], [1.5, 'Large'], [2, 'Très large']];
 
-  /* v145 : largeur INDIVIDUELLE d'un module (en % de la zone) : poolW pour les
-     réserves, boardW pour le plateau. 0 = automatique (largeur relative). */
-  const cwOf = (m, key) => { const v = Number(m && m[key]); return (v >= 15 && v < 100) ? Math.round(v) : 0; };
-  const CW_HANDLE = 'position:absolute;top:18%;bottom:18%;width:6px;border-radius:3px;background:#2563eb;opacity:.55;cursor:ew-resize;z-index:5;touch-action:none;';
-  const cwHandles = (kind) =>
-    '<span data-cw="L" data-cw-kind="' + kind + '" title="Glisser : largeur de ce module (double-clic : automatique)" style="' + CW_HANDLE + 'left:1px"></span>' +
-    '<span data-cw="R" data-cw-kind="' + kind + '" title="Glisser : largeur de ce module (double-clic : automatique)" style="' + CW_HANDLE + 'right:1px"></span>';
-  const PW_HANDLE = 'position:absolute;top:0;bottom:0;width:8px;border-radius:4px;background:#2563eb;opacity:.55;cursor:ew-resize;z-index:4;touch-action:none;';
+  /* v146 : marge INDIVIDUELLE d'un module, de chaque côté (en % de sa case) :
+     poolL/poolR pour les réserves, boardL/boardR pour le plateau. La case
+     (largeur relative réglée par les poignées intermédiaires) ne change pas ;
+     la poignée extérieure ne déplace QUE son bord. */
+  const INS_KEYS = { board: ['boardL', 'boardR'], pool: ['poolL', 'poolR'] };
+  const insOf = (m, k) => { const v = Number(m && m[k]); return v > 0 ? Math.min(75, Math.round(v * 10) / 10) : 0; };
+  const BAND_STYLE = 'position:absolute;top:0;bottom:0;pointer-events:none;z-index:-1;background:repeating-linear-gradient(45deg,rgba(100,116,139,.35) 0 4px,rgba(255,255,255,.6) 4px 8px);';
+  const HANDLE_STYLE = 'position:absolute;top:12%;bottom:12%;width:7px;border-radius:3px;background:#2563eb;opacity:.75;cursor:ew-resize;z-index:0;touch-action:none;';
+  const insetHtml = (m, kind) => {
+    const k = INS_KEYS[kind];
+    const l = insOf(m, k[0]), r = insOf(m, k[1]);
+    const tip = 'Glisser : réduire ce module de ce côté (double-clic : pleine largeur)';
+    return '<span data-ins-band="L" style="' + BAND_STYLE + 'left:0;width:' + l + '%"></span>' +
+      '<span data-ins-band="R" style="' + BAND_STYLE + 'right:0;width:' + r + '%"></span>' +
+      '<span data-ins="L" data-ins-kind="' + kind + '" title="' + tip + '" style="' + HANDLE_STYLE + 'left:calc(' + l + '% - 3px)"></span>' +
+      '<span data-ins="R" data-ins-kind="' + kind + '" title="' + tip + '" style="' + HANDLE_STYLE + 'right:calc(' + r + '% - 3px)"></span>';
+  };
   const RESIZER = '<div class="mq-resizer" title=""></div>';
 
   // Petits boutons d'édition placés dans l'aperçu (✎ textes, ⌗ grille, 🔀 lignes)
@@ -1158,9 +1161,8 @@
   function moduleChip(m, showWidth) {
     const span = Number(m.span) || 1;
     const slotDecls = showWidth ? slotChipStyle(m) : '';
-    const bw = showWidth ? cwOf(m, 'boardW') : 0;
-    const decls = (bw ? 'flex:0 1 ' + bw + '%;margin-inline:auto;min-width:0' : 'flex-grow:' + span + ';flex-basis:0;min-width:0') +
-      (showWidth ? ';position:relative' : '') +
+    const decls = 'flex-grow:' + span + ';flex-basis:0;min-width:0' +
+      (showWidth ? ';position:relative;isolation:isolate' : '') +
       (slotDecls ? ';' + slotDecls : '');
     const style = showWidth ? ' style="' + decls + '"' : '';
     const badge = showWidth ? '' : '<span class="badge">' + esc(kindLabel(m)) + '</span>';
@@ -1176,7 +1178,7 @@
       '<span class="mq-grip" aria-hidden="true">⣿</span>' +
       '<span class="mq-name">' + esc(modLabel(m)) + '</span>' +
       badge + lock + qmark +
-      actions + (showWidth ? cwHandles('board') : '') + '</div>';
+      actions + (showWidth ? insetHtml(m, 'board') : '') + '</div>';
   }
 
   function zoneHtml(name, title, inner, cls, itemsAttr, labelExtra) {
@@ -1606,8 +1608,8 @@
       const bc = m.poolBorderC || LD.poolBorderC || '#2563eb';
       const bs = m.poolBorderS || LD.poolBorderS || 'dashed';
       const st = [
-        flex ? (cwOf(m, 'poolW') ? 'flex:0 1 ' + cwOf(m, 'poolW') + '%;margin-inline:auto' : 'flex-grow:' + poolSpanOf(m) + ';flex-basis:0') : '',
-        'position:relative',
+        flex ? 'flex-grow:' + poolSpanOf(m) + ';flex-basis:0' : '',
+        'position:relative;isolation:isolate',
         m.poolColor ? 'background:' + esc(m.poolColor) : '',
         (bw != null && Number(bw) >= 1) ? 'border:' + Number(bw) + 'px ' + esc(bs) + ' ' + esc(bc) : ''
       ].filter(Boolean).join(';');
@@ -1619,7 +1621,7 @@
         '" data-span-id="' + esc(m.id) + '"' +
         (st ? ' style="' + st + '"' : '') +
         ' title="' + esc(m.id) + ' — double-cliquez pour régler ce module"><span class="mq-mini-label" title="' + esc(modLabel(m)) + '">' +
-        esc(modLabel(m)) + '</span>' + chipActions(m.id, false, m.role === 'informative') + cwHandles('pool') + '</span>';
+        esc(modLabel(m)) + '</span>' + chipActions(m.id, false, m.role === 'informative') + insetHtml(m, 'pool') + '</span>';
     };
     let poolsInner;
     let poolsMiniAttr = '';
@@ -1634,21 +1636,17 @@
       const n = assoc.length;
       const fair = n > 1 ? 'calc((100% - ' + (9 * (n - 1)) + 'px)/' + n + ')' : '100%';
       const poolParts = [];
-      assoc.forEach((m, i) => { if (i) poolParts.push('9px'); poolParts.push(cwOf(m, 'poolW') ? cwOf(m, 'poolW') + '%' : 'minmax(min(190px,' + fair + '),' + poolSpanOf(m) + 'fr)'); });
+      assoc.forEach((m, i) => { if (i) poolParts.push('9px'); poolParts.push('minmax(min(190px,' + fair + '),' + poolSpanOf(m) + 'fr)'); });
       poolsInner = poolsList.map((m) => miniChip(m, false)).join(RESIZER);
-      poolsMiniAttr = ' style="justify-content:center;grid-template-columns:' + poolParts.join(' ') + '"';
+      poolsMiniAttr = ' style="grid-template-columns:' + poolParts.join(' ') + '"';
     } else {
       poolsInner = chunkOf(poolsList, pc).map((g) =>
         '<div class="mq-mrow">' + g.map((m) => miniChip(m, true)).join(RESIZER) + '</div>').join('');
     }
     const poolsChip = '<div class="mq-chip mq-chip-pools" data-drag-kind="pools" data-drag-id="pools">' +
       '<span class="mq-grip" aria-hidden="true">⠿</span>' +
-      '<div class="mq-pools-body"><div class="mq-pools-title">Réserves' + (draft.poolsWidth < 100 ? ' — ' + draft.poolsWidth + ' % de la largeur' : '') + '</div>' +
-      '<div class="mq-pools-wrap" style="position:relative;box-sizing:border-box;margin:0 auto;padding:0 12px;width:' + draft.poolsWidth + '%">' +
-      '<span data-pw="L" title="Glisser pour réduire la largeur des réserves (double-clic : pleine largeur)" style="' + PW_HANDLE + 'left:0"></span>' +
-      '<div class="mq-mini-pools" data-zone="pools-order"' + poolsMiniAttr + '>' + poolsInner + '</div>' +
-      '<span data-pw="R" title="Glisser pour réduire la largeur des réserves (double-clic : pleine largeur)" style="' + PW_HANDLE + 'right:0"></span>' +
-      '</div></div></div>';
+      '<div class="mq-pools-body"><div class="mq-pools-title">Réserves</div>' +
+      '<div class="mq-mini-pools" data-zone="pools-order"' + poolsMiniAttr + '>' + poolsInner + '</div></div></div>';
 
     // Plateau : rangées de N modules (poignées entre voisins de la même
     // rangée), ou une seule ligne si N vaut 0 ou que la grille tient de toute
@@ -1803,14 +1801,9 @@
       startSeqDrag(e, trChip, 'transition');
       return;
     }
-    if (e.target.closest('[data-cw]')) {
+    if (e.target.closest('[data-ins]')) {
       if (e.pointerType === 'mouse' && e.button !== 0) return;
-      startChipWidth(e);
-      return;
-    }
-    if (e.target.closest('[data-pw]')) {
-      if (e.pointerType === 'mouse' && e.button !== 0) return;
-      startPoolsWidth(e);
+      startInset(e);
       return;
     }
     if (e.target.closest('.mq-resizer')) {
@@ -1879,81 +1872,79 @@
 
   /* v144 : poignées EXTÉRIEURES des réserves — réduisent (symétriquement) la
      largeur de l'ensemble des réserves ; l'élève voit la même largeur. */
-  let cwz = null;
-  function startChipWidth(e) {
-    const h = e.target.closest('[data-cw]');
+  let insz = null;
+  function startInset(e) {
+    const h = e.target.closest('[data-ins]');
     const chip = h && h.parentNode;
     const m = chip && draft.modules.find((x) => x.id === (chip.dataset.dragId || chip.dataset.spanId));
-    if (!m || !chip.parentNode) return;
-    cwz = {
-      chip, m, side: h.dataset.cw,
-      key: h.dataset.cwKind === 'pool' ? 'poolW' : 'boardW',
-      full: chip.parentNode.getBoundingClientRect().width,
-      w0: chip.getBoundingClientRect().width,
-      startX: e.clientX
-    };
-    window.addEventListener('pointermove', onChipWidthMove);
-    window.addEventListener('pointerup', onChipWidthEnd);
-    window.addEventListener('pointercancel', onChipWidthEnd);
+    if (!m) return;
+    /* Aimants : bords utiles de TOUS les autres modules (réserves ET plateau)
+       — alignés, les bacs de la réserve et les cases du plateau se correspondent. */
+    const targets = [];
+    root.querySelectorAll('[data-ins]').forEach((x) => {
+      if (x.parentNode === chip) return;
+      const r = x.getBoundingClientRect();
+      if (r.width) targets.push(r.left + r.width / 2);
+    });
+    /* Hauteur de la ligne-guide : uniquement la zone de réglage (de la
+       première réserve/colonne à la dernière), pas toute la fenêtre. */
+    let gTop = Infinity, gBottom = -Infinity;
+    root.querySelectorAll('[data-ins]').forEach((x) => {
+      const r = x.parentNode.getBoundingClientRect();
+      if (r.width) { gTop = Math.min(gTop, r.top); gBottom = Math.max(gBottom, r.bottom); }
+    });
+    insz = { chip, m, side: h.dataset.ins, keys: INS_KEYS[h.dataset.insKind], rect: chip.getBoundingClientRect(), targets, guide: null, gTop, gBottom };
+    window.addEventListener('pointermove', onInsetMove);
+    window.addEventListener('pointerup', onInsetEnd);
+    window.addEventListener('pointercancel', onInsetEnd);
     e.preventDefault();
     e.stopPropagation();
   }
-  function onChipWidthMove(e) {
-    if (!cwz || !cwz.full) return;
-    const dx = e.clientX - cwz.startX;
-    const shrink = cwz.side === 'L' ? dx : -dx;
-    let pct = Math.round((cwz.w0 - 2 * shrink) / cwz.full * 100);
-    pct = Math.max(15, Math.min(100, pct));
-    if (pct >= 97) pct = 100;
-    if (pct >= 100) delete cwz.m[cwz.key]; else cwz.m[cwz.key] = pct;
-    const par = cwz.chip.parentNode;
-    if (par && par.classList && par.classList.contains('mq-mini-pools') && par.style.gridTemplateColumns) syncMiniTemplate(par);
-    else if (pct < 100) { cwz.chip.style.flex = '0 1 ' + pct + '%'; cwz.chip.style.marginInline = 'auto'; }
-    else { cwz.chip.style.flex = ''; cwz.chip.style.marginInline = ''; }
+  function onInsetMove(e) {
+    if (!insz || !insz.rect.width) return;
+    const { rect, m, keys, side, chip } = insz;
+    const MIN = 20;                                  // il reste au moins 20 % de la case
+    let x = e.clientX;
+    let snapped = null;
+    let best = 9;                                    // portée de l'aimant (px)
+    insz.targets.forEach((t) => { const d = Math.abs(t - x); if (d < best) { best = d; snapped = t; } });
+    if (snapped != null) x = snapped;
+    if (snapped != null) {
+      if (!insz.guide) {
+        insz.guide = document.createElement('div');
+        insz.guide.style.cssText = 'position:fixed;top:' + insz.gTop + 'px;height:' + Math.max(0, insz.gBottom - insz.gTop) + 'px;width:2px;margin-left:-1px;background:#16a34a;z-index:2147483000;pointer-events:none;opacity:.85';
+        document.body.appendChild(insz.guide);
+      }
+      insz.guide.style.left = snapped + 'px';
+    } else if (insz.guide) { insz.guide.remove(); insz.guide = null; }
+    let l = insOf(m, keys[0]);
+    let r = insOf(m, keys[1]);
+    if (side === 'L') {
+      l = (x - rect.left) / rect.width * 100;
+      l = Math.max(0, Math.min(100 - MIN - r, l));
+      if (l < 2) l = 0;
+    } else {
+      r = (rect.right - x) / rect.width * 100;
+      r = Math.max(0, Math.min(100 - MIN - l, r));
+      if (r < 2) r = 0;
+    }
+    l = Math.round(l * 10) / 10;
+    r = Math.round(r * 10) / 10;
+    if (l > 0) m[keys[0]] = l; else delete m[keys[0]];
+    if (r > 0) m[keys[1]] = r; else delete m[keys[1]];
+    const q = (s) => chip.querySelector(s);
+    q('[data-ins-band="L"]').style.width = l + '%';
+    q('[data-ins-band="R"]').style.width = r + '%';
+    q('[data-ins="L"]').style.left = 'calc(' + l + '% - 3px)';
+    q('[data-ins="R"]').style.right = 'calc(' + r + '% - 3px)';
   }
-  function onChipWidthEnd() {
-    window.removeEventListener('pointermove', onChipWidthMove);
-    window.removeEventListener('pointerup', onChipWidthEnd);
-    window.removeEventListener('pointercancel', onChipWidthEnd);
-    cwz = null;
+  function onInsetEnd() {
+    window.removeEventListener('pointermove', onInsetMove);
+    window.removeEventListener('pointerup', onInsetEnd);
+    window.removeEventListener('pointercancel', onInsetEnd);
+    if (insz && insz.guide) insz.guide.remove();
+    insz = null;
     renderPreview();
-    scheduleApply();
-  }
-  let pwz = null;
-  function startPoolsWidth(e) {
-    const h = e.target.closest('[data-pw]');
-    const wrap = h && h.parentNode;
-    const body = wrap && wrap.parentNode;
-    if (!wrap || !body) return;
-    pwz = {
-      wrap, body, side: h.dataset.pw,
-      full: body.getBoundingClientRect().width,
-      w0: wrap.getBoundingClientRect().width,
-      startX: e.clientX
-    };
-    window.addEventListener('pointermove', onPoolsWidthMove);
-    window.addEventListener('pointerup', onPoolsWidthEnd);
-    window.addEventListener('pointercancel', onPoolsWidthEnd);
-    e.preventDefault();
-    e.stopPropagation();
-  }
-  function onPoolsWidthMove(e) {
-    if (!pwz || !pwz.full) return;
-    const dx = e.clientX - pwz.startX;
-    const shrink = pwz.side === 'L' ? dx : -dx;
-    let pct = Math.round((pwz.w0 - 2 * shrink) / pwz.full * 100);
-    pct = Math.max(40, Math.min(100, pct));
-    if (pct >= 96) pct = 100;
-    draft.poolsWidth = pct;
-    pwz.wrap.style.width = pct + '%';
-    const t = pwz.body.querySelector('.mq-pools-title');
-    if (t) t.textContent = 'Réserves' + (pct < 100 ? ' — ' + pct + ' % de la largeur' : '');
-  }
-  function onPoolsWidthEnd() {
-    window.removeEventListener('pointermove', onPoolsWidthMove);
-    window.removeEventListener('pointerup', onPoolsWidthEnd);
-    window.removeEventListener('pointercancel', onPoolsWidthEnd);
-    pwz = null;
     scheduleApply();
   }
 
@@ -1972,11 +1963,7 @@
     const widths = mods.map((m) => Math.max(0.5, Number(m[wKey]) || 1));
     const lr = left.getBoundingClientRect();
     const rr = right.getBoundingClientRect();
-    const ck = isPools ? 'poolW' : 'boardW';
-    const fx = mods.map((m) => cwOf(m, ck));
     rz = {
-      fixedMode: !!(fx[0] || fx[1]), ck, fx,
-      full: left.parentNode.getBoundingClientRect().width,
       chips: [left, right], mods, wKey,
       sep,
       spans: widths,
@@ -1993,23 +1980,6 @@
 
   function onResizeMove(e) {
     if (!rz) return;
-    /* Un voisin a une largeur individuelle : la poignée intermédiaire déplace
-       la frontière en agissant sur la ou les largeurs fixes (cohérent, sans
-       toucher aux largeurs relatives). */
-    if (rz.fixedMode) {
-      if (!rz.full) return;
-      const d = (e.clientX - rz.startX) / rz.full * 100;
-      const cl = (v) => Math.round(Math.max(15, Math.min(95, v)));
-      let a = rz.fx[0], b = rz.fx[1];
-      if (a && b) { a = cl(a + d); b = cl(rz.fx[0] + rz.fx[1] - a); }
-      else if (a) a = cl(a + d);
-      else b = cl(b - d);
-      if (a) rz.mods[0][rz.ck] = a;
-      if (b) rz.mods[1][rz.ck] = b;
-      if (rz.grid) syncMiniTemplate(rz.grid);
-      else rz.chips.forEach((c, i) => { const v = i ? b : a; if (c && v) c.style.flex = '0 1 ' + v + '%'; });
-      return;
-    }
     const clampSpan = (v) => Math.min(3, Math.max(0.5, v));
     const pair = rz.spans[0] + rz.spans[1];
     let delta = (e.clientX - rz.startX) / rz.pxPerSpan;
@@ -2040,7 +2010,7 @@
     container.style.gridTemplateColumns = [...container.children].map((el) => {
       if (el.classList.contains('mq-resizer')) return '9px';
       const m = draft.modules.find((x) => x.id === el.dataset.spanId);
-      return cwOf(m, 'poolW') ? cwOf(m, 'poolW') + '%' : 'minmax(0,' + poolSpanOf(m || {}) + 'fr)';
+      return 'minmax(0,' + poolSpanOf(m || {}) + 'fr)';
     }).join(' ');
   }
 

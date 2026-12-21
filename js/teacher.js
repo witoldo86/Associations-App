@@ -931,6 +931,7 @@
         '<div class="field"><label for="tr-label">Nom de l\'étape (facultatif)</label>' +
         '<input id="tr-label" type="text" value="' + esc(base.label || '') + '" placeholder="ex. Bravo… une surprise t\'attend"></div>' +
         renderModuleFieldset({ id: base.id, kind: kind, label: 'Contenu de l\'étape' }, base.data, base.id) +
+        (App.modalOpts ? App.modalOpts.fieldsHtml('tr', base.modalOpts) : '') +
         questionsBlockHtml(key, isNew ? null : base.questions,
           { rewards: true, rewardsValue: base.qRewards,
             label: 'Ajouter des questions à cette étape de transition' }) +
@@ -964,6 +965,8 @@
         qRewards: rwEl ? rwEl.value : 'correct'
       };
       if (qOn && qOn.checked && qs.length) next.questions = qs;
+      const stepMo = App.modalOpts && App.modalOpts.read('tr');
+      if (stepMo) next.modalOpts = stepMo;
       const cur = transitionsOf(bnd).slice();
       if (isNew) cur.push(next); else cur[idx] = next;
       App.state.setTransition(bnd, cur);
@@ -1401,6 +1404,7 @@
           (uniquement pour les modules informatifs des panneaux latéraux)
         </label>
       </div>
+      ${App.modalOpts ? App.modalOpts.fieldsHtml('mf', m && m.modalOpts) : ''}
       ${isInfo ? `<div class="field">
           <label>Affichage dans le panneau d'information</label>
           <select id="mf-infomode">
@@ -1864,6 +1868,7 @@
       poolTitleStyle: kind === 'richtext' &&
         !!(document.getElementById('mf-pooltitlestyle') && document.getElementById('mf-pooltitlestyle').checked),
       clickable: !!(clickableEl && clickableEl.checked),
+      modalOpts: (App.modalOpts && App.modalOpts.read('mf')) || undefined,
       password,
       /* Panneau informatif visible dès qu'une des lignes cochées est
          complétée (ou des éléments consultés, via le verrou) ; liste

@@ -32,7 +32,21 @@
            posé par save) : on le reconstruit depuis le miroir. */
         if (cache && Array.isArray(cache.tables)) {
           cache.tables.forEach((t, i) => {
-            if (t && t.mirror) cache.tables[i] = { config: cache.config, rows: cache.rows };
+            if (t && t.mirror) {
+              /* On GARDE le type et les données propres du tableau (puzzle, tri,
+                 quizz, nom…) : seuls config et rows viennent du miroir. Pour
+                 les anciennes copies (miroir sans type), le type est retrouvé
+                 grâce à docType, et les données dans l'objet de même nom. */
+              const base = Object.assign({}, t);
+              delete base.mirror;
+              if (!base.type && cache.docType) base.type = cache.docType;
+              ['tri', 'quizz', 'puzzle'].forEach((k) => {
+                if (base.type === k && !base[k] && cache[k]) base[k] = cache[k];
+              });
+              base.config = cache.config;
+              base.rows = cache.rows;
+              cache.tables[i] = base;
+            }
           });
         }
       } catch (e) {
@@ -83,7 +97,13 @@
           if (t && t.config === data.config && t.rows === data.rows) {
             out = Object.assign({}, data);
             out.tables = data.tables.slice();
-            out.tables[i] = { mirror: true };
+            /* Le miroir ne remplace que config et rows : type, puzzle, tri,
+               quizz, nom… du tableau courant doivent survivre au rechargement. */
+            const keep = Object.assign({}, t);
+            delete keep.config;
+            delete keep.rows;
+            keep.mirror = true;
+            out.tables[i] = keep;
           }
         }
         localStorage.setItem(KEY, JSON.stringify(out));

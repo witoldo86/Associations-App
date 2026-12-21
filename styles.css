@@ -2851,5 +2851,21 @@ body.student-mode #s-pools-zone .pool-col.is-expanded .item-image img{
 /* ===== v144 (rév.) : réserves de l'association — éléments centrés DANS chaque réserve ===== */
 #s-pools-zone .pool{justify-content:center;align-content:center}
 
-/* ===== v145 : largeurs individuelles — colonnes centrées quand elles ne remplissent pas la zone ===== */
-body.student-mode .row,body.student-mode .row-line,body.student-mode .pools-line{justify-content:center}
+
+/* ===== v146 : la barre d'outils (boutons Tableau précédent/suivant…) passe AU-DESSUS de la zone de jeu ===== */
+.student-toolbar{position:relative;z-index:40}
+.puzzle-student-inner .pz-wrap,.puzzle-student-inner .pz-ws{z-index:1}
+.s-nav-btn:not(:disabled){cursor:pointer}
+
+/* ===== v147 : plateau élève — plus de bande blanche autour des lignes, plus de numéros de ligne ===== */
+body.student-mode .row{background:transparent;border-color:transparent;box-shadow:none;padding:0;grid-template-columns:var(--cols-tpl,repeat(var(--cols,3),minmax(0,1fr)))}
+body.student-mode .row.row-multiline{grid-template-columns:minmax(0,1fr)}
+body.student-mode .row-index{display:none}
+
+/* ===== v148 : contenu des espaces d'accueil centré (horizontal + vertical) ===== */
+body.student-mode .slot{display:flex;align-items:center;justify-content:center}
+body.student-mode .slot > .item{width:100%;max-height:100%;margin:0;
+  display:flex;flex-direction:column;align-items:center;
+  justify-content:center;justify-content:safe center;text-align:center}
+body.student-mode .slot > .item > *{max-width:100%}
+body.student-mode .slot .slot-hint{text-align:center}
