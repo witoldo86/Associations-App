@@ -47,6 +47,94 @@
   const itemById = (id) => itemsOf().find((it) => String(it.id) === String(id));
   const binById = (id) => binsOf().find((b) => String(b.id) === String(id));
   const binName = (id) => { const b = id && binById(id); return b ? b.label : ''; };
+
+  /* =========================================================
+     v150 — MODALITÉ « TRAIN DE CARTES »
+     tri.mode === 'train' : un bac (= une place numérotée) par élément ;
+     le prof place chaque élément dans la bonne place ; l'élève fait de même.
+     tri.trainView : 'line' (bande horizontale + ascenseur + maquette de
+     prévisualisation en bas) ou 'rows' (places en lignes superposées).
+     ========================================================= */
+  const isTrain = () => { const t = tridata(); return !!t && t.mode === 'train'; };
+  const isDefaultLabel = (s) => /^Bac(\s+\d+)?$/i.test(String(s || '').trim());
+  /* Un bac par élément : en ajoute / retire (en commençant par les places
+     vides en fin de train) jusqu'à égalité. Renvoie true si modifié. */
+  function syncTrain() {
+    const t = tridata();
+    if (!t || t.mode !== 'train') return false;
+    let changed = false;
+    while (t.bins.length < t.items.length) {
+      t.bins.push({ id: App.utils.uid('b'), label: 'Bac' });
+      changed = true;
+    }
+    const used = (b) => Object.keys(t.correct).some((k) => String(t.correct[k]) === String(b.id));
+    while (t.bins.length > t.items.length) {
+      let idx = -1;
+      for (let i = t.bins.length - 1; i >= 0; i--) { if (!used(t.bins[i])) { idx = i; break; } }
+      if (idx < 0) break;
+      t.bins.splice(idx, 1);
+      changed = true;
+    }
+    return changed;
+  }
+  function setMode(mode) {
+    const t = tridata();
+    if (mode === 'train' && t.mode !== 'train') {
+      if (t.bins.length && !confirm('Passer en « train de cartes » remplace les bacs actuels par un bac par élément. ' +
+        'Les réponses déjà définies seront effacées. Continuer ?')) return;
+      t.mode = 'train';
+      t.bins = [];
+      t.correct = {};
+      syncTrain();
+    } else if (mode !== 'train') {
+      delete t.mode;
+    }
+    App.state.persist();
+  }
+  /* Proportions des éléments (largeur / hauteur) : les images sont mesurées au
+     chargement (mémorisé) ; les bacs du train prennent la même forme. */
+  const aspectCache = {};
+  function triAspect() {
+    const res = (s) => (App.media && typeof App.media.resolve === 'function') ? App.media.resolve(s) : s;
+    const vals = [];
+    let pendingLoads = 0;
+    itemsOf().forEach((it) => {
+      if (it.kind !== 'image' || !it.data || !it.data.src) return;
+      const url = res(it.data.src);
+      if (!url) return;
+      if (aspectCache[url]) { vals.push(aspectCache[url]); return; }
+      if (aspectCache[url] === 0) return;           // mesure déjà en cours
+      aspectCache[url] = 0;
+      pendingLoads++;
+      const im = new Image();
+      im.onload = () => {
+        aspectCache[url] = (im.naturalWidth && im.naturalHeight) ? im.naturalWidth / im.naturalHeight : 1;
+        try {
+          if (isTrain() && studentRoot && !studentRoot.hidden) {
+            const s0 = studentRoot.querySelector('#tri-train-strip');
+            fitTriTrain(s0 ? s0.scrollLeft : 0);
+          }
+          if (isTrain() && teacherRoot && !teacherRoot.hidden) fitTriTeacher();
+        } catch (err) { /* vue non affichée */ }
+      };
+      im.onerror = () => { aspectCache[url] = 1; };
+      im.src = url;
+    });
+    if (!vals.length) return 1.2;
+    /* Moyenne géométrique : une image très large et une très haute se compensent. */
+    const g = Math.exp(vals.reduce((a, v) => a + Math.log(v), 0) / vals.length);
+    return Math.max(0.4, Math.min(3, g));
+  }
+
+  /* Aperçu miniature d'un élément (maquette de prévisualisation). */
+  function miniHtml(it) {
+    const res = (s) => (App.media && typeof App.media.resolve === 'function') ? App.media.resolve(s) : s;
+    if (it.kind === 'image' && it.data && it.data.src) return '<img src="' + esc(res(it.data.src)) + '" alt="" draggable="false">';
+    if (it.kind === 'audio') return '<span class="tri-map-ico">🔊</span>';
+    if (it.kind === 'video') return '<span class="tri-map-ico">🎬</span>';
+    if (it.kind === 'url') return '<span class="tri-map-ico">🌐</span>';
+    return '<span class="tri-map-txt">' + esc(labelOf(it).slice(0, 28)) + '</span>';
+  }
   /* v142 : mode de valorisation des éléments (onglet « Score et
      récompenses »). 'same' = une valeur commune pour tous (réglée dans
      l'onglet) ; 'perItem' = valeur réglée sur chaque carte de l'atelier —
@@ -168,21 +256,24 @@
     });
   }
 
-  function binCardHtml(b, inner, dropAttr, withTools) {
+  function binCardHtml(b, inner, dropAttr, withTools, o) {
+    const train = o && o.train;
     const st = binStyleCss(b);
     return '<div class="tri-bin" data-tri-bin="' + esc(b.id) + '" ' + dropAttr +
       (st ? ' style="' + esc(st) + '"' : '') + '>' +
       '<div class="tri-bin-head">' +
-      '<h4 class="tri-bin-label">' + esc(b.label) + '</h4>' +
+      '<h4 class="tri-bin-label">' + (train
+        ? '<span class="tri-train-num">' + train + '</span>' + (isDefaultLabel(b.label) ? '' : ' ' + esc(b.label))
+        : esc(b.label)) + '</h4>' +
       (withTools
         ? '<span class="tri-bin-acts">' +
-          '<button type="button" class="mq-act" data-tri-bin-edit="' + esc(b.id) + '" title="Nom, couleurs et contour de ce bac">🎨</button>' +
-          '<button type="button" class="mq-act danger" data-tri-bin-del="' + esc(b.id) + '" title="Supprimer ce bac (les éléments retournent en mélange)">🗑</button>' +
+          '<button type="button" class="mq-act" data-tri-bin-edit="' + esc(b.id) + '" title="Intitulé, couleurs et contour de cette place">🎨</button>' +
+          (train ? '' : '<button type="button" class="mq-act danger" data-tri-bin-del="' + esc(b.id) + '" title="Supprimer ce bac (les éléments retournent en mélange)">🗑</button>') +
           '</span>'
         : '') +
       '</div>' +
       '<div class="tri-items">' + inner + '</div>' +
-      (inner ? '' : '<p class="hint tri-empty-hint">Déposez ici les éléments de ce bac.</p>') +
+      (inner ? '' : '<p class="hint tri-empty-hint">' + (train ? 'Glissez ici la carte de la place ' + train + '.' : 'Déposez ici les éléments de ce bac.') + '</p>') +
       '</div>';
   }
 
@@ -295,6 +386,10 @@
       if (del) { removeItem(del.getAttribute('data-tri-del')); return; }
       /* Disposition de l'exercice : position de la zone de mélange par
          rapport aux bacs (appliquée au prof ET à l'élève). */
+      const modeB = e.target.closest('[data-tri-mode]');
+      if (modeB) { setMode(modeB.getAttribute('data-tri-mode')); return; }
+      const viewB = e.target.closest('[data-tri-trainview]');
+      if (viewB) { tridata().trainView = viewB.getAttribute('data-tri-trainview') === 'rows' ? 'rows' : 'line'; App.state.persist(); return; }
       const lay = e.target.closest('[data-tri-layout]');
       if (lay) { tridata().layoutMix = lay.getAttribute('data-tri-layout'); App.state.persist(); return; }
       const bEdit = e.target.closest('[data-tri-bin-edit]');
@@ -315,15 +410,32 @@
 
   function renderTeacher() {
     if (!teacherRoot || App.state.docType() !== 'tri') return;
+    syncTrain();
     const t = tridata();
+    const train = t.mode === 'train';
     const layout = t.layoutMix || 'top';
     const mixItems = itemsOf().filter((it) => !expectedOf(it.id));
     const mixHtml = mixItems.map((it) => itemHtml(it, { ptsEditor: perItemPts() })).join('');
-    const binsHtml = binsOf().map((b) => {
+    const binsHtml = binsOf().map((b, bi) => {
       const inBin = itemsOf().filter((it) => String(expectedOf(it.id)) === String(b.id));
       return binCardHtml(b, inBin.map((it) => itemHtml(it, { ptsEditor: perItemPts() })).join(''),
-        'data-tri-drop="bin:' + esc(b.id) + '"', true);
+        'data-tri-drop="bin:' + esc(b.id) + '"', true, train ? { train: bi + 1 } : null);
     }).join('');
+    const modeBtn = (v, lab) => '<button type="button" class="tri-dispo-btn' + (((v === 'train') === train) ? ' is-current' : '') +
+      '" data-tri-mode="' + v + '" aria-pressed="' + (((v === 'train') === train) ? 'true' : 'false') + '">' + lab + '</button>';
+    const viewBtn = (v, lab) => '<button type="button" class="tri-dispo-btn' + (((t.trainView === 'rows' ? 'rows' : 'line') === v) ? ' is-current' : '') +
+      '" data-tri-trainview="' + v + '">' + lab + '</button>';
+    const modeBlock =
+      '<div class="tri-dispo" role="group" aria-label="Modalité du tri">' +
+      '<span class="tri-dispo-label">Modalité :</span>' +
+      modeBtn('classic', 'Bacs classiques') + modeBtn('train', 'Train de cartes') +
+      (train
+        ? '<span class="tri-dispo-label" style="margin-left:1rem">Présentation chez l\u2019élève :</span>' +
+          viewBtn('line', 'En ligne (ascenseur + aperçu)') + viewBtn('rows', 'Lignes superposées')
+        : '') +
+      '</div>' +
+      (train ? '<p class="hint">Un bac numéroté est créé automatiquement pour chaque élément : ' +
+        'glissez chaque élément dans sa place pour définir la réponse. Le bouton 🎨 d\u2019une place permet de lui donner un intitulé.</p>' : '');
 
     teacherRoot.innerHTML =
       '<div class="teacher tri-teacher-inner">' +
@@ -359,7 +471,8 @@
       'Pour définir la bonne réponse, faites glisser chaque élément dans son bac — il revient ' +
       'automatiquement en mélange chez l\u2019élève. Un élément laissé en mélange n\u2019entre pas dans le score. ' +
       'Tout est enregistré automatiquement.</p>' +
-      '<div class="tri-dispo" role="group" aria-label="Disposition de l\'exercice de tri (position de la zone de mélange)">' +
+      modeBlock +
+      (train ? '' : '<div class="tri-dispo" role="group" aria-label="Disposition de l\'exercice de tri (position de la zone de mélange)">' +
       '<span class="tri-dispo-label">Disposition :</span>' +
       [['top', 'Mélange au-dessus'], ['bottom', 'Mélange en dessous'],
        ['left', 'Mélange à gauche'], ['right', 'Mélange à droite']]
@@ -367,24 +480,24 @@
           '<button type="button" class="tri-dispo-btn' + (layout === d[0] ? ' is-current' : '') +
           '" data-tri-layout="' + d[0] + '"' + (layout === d[0] ? ' aria-pressed="true"' : ' aria-pressed="false"') +
           '>' + d[1] + '</button>').join('') +
-      '</div>' +
+      '</div>') +
       '<div class="inline tri-tools-bar" role="toolbar" aria-label="Outils de composition de l\'exercice de tri">' +
       '<button type="button" class="btn primary" id="tri-add-item">＋ Ajouter un élément</button>' +
       '<button type="button" class="btn" id="tri-import-images">🖼 Importer des images (par lot)</button>' +
-      '<button type="button" class="btn" id="tri-add-bin" title="Ajouter un bac de tri (les éléments y seront à classer)">+bac de tri</button>' +
+      (train ? '' : '<button type="button" class="btn" id="tri-add-bin" title="Ajouter un bac de tri (les éléments y seront à classer)">+bac de tri</button>') +
       '<input type="file" id="tri-images-input" accept="image/*" multiple hidden>' +
       '</div>' +
       '</div>' +
       '</div>' +
       '</section>' +
-      '<div class="tri-workspace tri-layout-' + layout + '">' +
+      '<div class="tri-workspace tri-layout-' + (train ? 'top' : layout) + (train ? ' tri-train-rows' : '') + '">' +
       zoneHtml('tri-mix-teacher', 'data-tri-drop="mix"', 'Zone de mélange', mixHtml,
         'Aucun élément en mélange : créez ou importez des éléments, ou faites-les revenir ici.',
         mixStyleCss(),
         /* Palette 🎨 du mélange (v134) : mêmes options que chaque bac. */
         '<span class="tri-bin-acts"><button type="button" class="mq-act" data-tri-mix-style="1" ' +
         'title="Fond et contour de la zone de mélange">🎨</button></span>') +
-      '<div class="tri-bins" id="tri-bins-teacher">' + binsHtml +
+      '<div class="' + (train ? 'tri-train-strip tri-train-tbins' : 'tri-bins') + '" id="tri-bins-teacher">' + binsHtml +
       (binsOf().length ? '' : '<p class="hint tri-empty-hint">Aucun bac : cliquez sur « +bac de tri ».</p>') +
       '</div>' +
       '</div>' +
@@ -426,8 +539,26 @@
      Une ligne au minimum ; au-delà de ce qui tient sur une ligne, la zone
      s'agrandit et les miniatures, CENTRÉES, se répartissent en lignes
      équilibrées (9 éléments → 5 + 4 plutôt que 8 + 1). */
+  /* Vue prof du train : places à la forme des éléments, en lignes superposées. */
+  function fitTriTeacherTrain() {
+    const box = teacherRoot && teacherRoot.querySelector('#tri-bins-teacher.tri-train-tbins');
+    if (!box) return;
+    const W = box.clientWidth;
+    if (!W) return;
+    const gap = 12, padX = 22;
+    const head = box.querySelector('.tri-bin-head');
+    const padY = (head ? head.offsetHeight : 32) + 26;
+    const aspect = triAspect();
+    const cols = Math.max(1, Math.floor((W + gap) / (240 + gap)));
+    const cw = Math.min(320, Math.floor((W - gap * (cols - 1)) / cols));
+    box.style.setProperty('--tri-card-w', cw + 'px');
+    box.style.setProperty('--tri-card-h', Math.round((cw - padX) / aspect + padY) + 'px');
+    box.querySelectorAll('.tri-item').forEach((el) => { el.style.zoom = ''; });
+  }
+
   function fitTriTeacher() {
     if (!teacherRoot || teacherRoot.hidden) return;
+    if (isTrain()) fitTriTeacherTrain();
     const ws = teacherRoot.querySelector('.tri-workspace');
     const mix = teacherRoot.querySelector('#tri-mix-teacher');
     const box = mix && mix.querySelector('.tri-items');
@@ -560,7 +691,8 @@
       title: 'Bac « ' + b.label + ' »',
       html:
         '<label class="module-fieldset"><span class="module-label">Nom du bac</span>' +
-        '<input id="tri-bin-name" value="' + esc(b.label) + '"></label>' +
+        '<input id="tri-bin-name" value="' + esc(isTrain() && isDefaultLabel(b.label) ? '' : b.label) + '"' +
+        (isTrain() ? ' placeholder="Intitulé de cette place (facultatif)"' : '') + '></label>' +
         '<div class="tri-style-grid">' +
         '<label class="tri-style-check"><input type="checkbox" id="tri-bin-has-bg"' + (b.color ? ' checked' : '') + '> Fond personnalisé</label>' +
         '<input type="color" id="tri-bin-color" value="' + esc(b.color || '#ffffff') + '">' +
@@ -578,7 +710,7 @@
     const q = (s) => App.modal.root.querySelector(s);
     q('#tri-bin-save').addEventListener('click', () => {
       const name = String(q('#tri-bin-name').value || '').trim();
-      if (name) b.label = name;
+      if (name) b.label = name; else if (isTrain()) b.label = 'Bac';
       if (q('#tri-bin-has-bg').checked) b.color = q('#tri-bin-color').value;
       else delete b.color;
       if (q('#tri-bin-has-bd').checked) {
@@ -618,6 +750,7 @@
     const t = tridata();
     t.items = t.items.filter((x) => String(x.id) !== String(id));
     delete t.correct[String(id)];
+    syncTrain();
     App.state.persist();
   }
 
@@ -653,6 +786,7 @@
   function createItem(kind) {
     openItemEditor(kind, null, (value) => {
       tridata().items.push({ id: App.utils.uid('ti'), kind, data: value, pts: 1 });
+      syncTrain();
       App.state.persist();
     });
   }
@@ -694,6 +828,7 @@
       done++;
     };
     const finish = () => {
+      syncTrain();
       App.state.persist();
       if (done) alert(done + ' image(s) importée(s) dans la zone de mélange.');
     };
@@ -738,6 +873,13 @@
     root.addEventListener('click', (e) => {
       if (e.target.closest('#tri-save')) { onSaveTri(); return; }
       if (e.target.closest('#tri-reset')) { placement = {}; T.reset(); return; }
+      const mapCell = e.target.closest('[data-map-bin]');
+      if (mapCell) {
+        const strip = root.querySelector('#tri-train-strip');
+        const bin = strip && strip.querySelector('[data-tri-bin="' + String(mapCell.getAttribute('data-map-bin')).replace(/"/g, '\\"') + '"]');
+        if (bin) strip.scrollTo({ left: Math.max(0, bin.offsetLeft - (strip.clientWidth - bin.offsetWidth) / 2), behavior: 'smooth' });
+        return;
+      }
       const del = e.target.closest('[data-tri-del]');
       if (del) return;   // pas de suppression côté élève (le bouton est masqué par CSS)
       const itEl = e.target.closest('.tri-item[data-tri-item]');
@@ -774,6 +916,9 @@
     itemsOf().forEach((it) => {
       if (mixOrder.indexOf(String(it.id)) === -1) ordered.push(it);
     });
+    /* Une réponse qui désigne un bac disparu (changement de modalité…) repart en mélange. */
+    Object.keys(placement).forEach((k) => { if (placement[k] && !binById(placement[k])) placement[k] = null; });
+    if (t.mode === 'train') { syncTrain(); renderStudentTrain(t, ordered); return; }
     const inMix = ordered.filter((it) => !placement[String(it.id)]);
     const mixHtml = inMix.map((it) => itemHtml(it, { noDelete: true })).join('');
     const binsHtml = binsOf().map((b) => {
@@ -803,6 +948,129 @@
         '<p class="empty-state">Aucun élément à trier pour le moment. Passez dans l\u2019espace prof pour préparer l\u2019exercice.</p>') +
       '</div>';
     fitTriStudent();
+  }
+
+  /* ---- Vue élève « train de cartes » ---- */
+  function renderStudentTrain(t, ordered) {
+    const oldStrip = studentRoot.querySelector('#tri-train-strip');
+    const prevScroll = oldStrip ? oldStrip.scrollLeft : 0;
+    const view = t.trainView === 'rows' ? 'rows' : 'line';
+    const bins = binsOf();
+    const itemIn = (b) => ordered.find((it) => String(placement[String(it.id)] || '') === String(b.id));
+    const inMix = ordered.filter((it) => !placement[String(it.id)]);
+    const mixHtml = inMix.map((it) => itemHtml(it, { noDelete: true })).join('');
+    const binsHtml = bins.map((b, i) => {
+      const it = itemIn(b);
+      return binCardHtml(b, it ? itemHtml(it, { noDelete: true }) : '',
+        'data-tri-drop="bin:' + esc(b.id) + '"', false, { train: i + 1 });
+    }).join('');
+    const mapHtml = view === 'line'
+      ? '<div class="tri-train-map" id="tri-train-map" role="navigation" aria-label="Aperçu du train : cliquez une place pour y aller">' +
+        bins.map((b, i) => {
+          const it = itemIn(b);
+          return '<button type="button" class="tri-map-cell' + (it ? ' is-filled' : '') + '" data-map-bin="' + esc(b.id) +
+            '" title="Place ' + (i + 1) + (isDefaultLabel(b.label) ? '' : ' — ' + esc(b.label)) + '">' +
+            '<span class="tri-map-n">' + (i + 1) + '</span>' + (it ? miniHtml(it) : '') + '</button>';
+        }).join('') + '</div>'
+      : '';
+    studentRoot.innerHTML =
+      '<div class="student tri-student-view tri-train-view">' +
+      '<div class="student-toolbar">' +
+      '<div class="instructions">' +
+      (t.title ? '<strong class="tri-student-title">' + esc(t.title) + '</strong> ' : '') +
+      (t.subtitle ? App.utils.resolveMediaInHtml(t.subtitle) : '') +
+      '</div>' +
+      '<div class="tools">' +
+      '<button type="button" class="btn" id="tri-save"' + (allPlaced() ? '' : ' disabled') + '>Enregistrer mes réponses</button>' +
+      '<button type="button" class="btn" id="tri-reset">Recommencer</button>' +
+      '</div></div>' +
+      '<div class="tri-workspace tri-student-workspace tri-train-ws tri-train-' + view + '">' +
+      zoneHtml('tri-mix-student', 'data-tri-drop="mix"', 'À trier', mixHtml,
+        'Tout est classé : vous pouvez enregistrer vos réponses.', mixStyleCss()) +
+      '<div class="tri-train-strip" id="tri-train-strip">' + binsHtml + '</div>' +
+      mapHtml +
+      '</div>' +
+      (itemsOf().length ? '' :
+        '<p class="empty-state">Aucun élément à trier pour le moment. Passez dans l\u2019espace prof pour préparer l\u2019exercice.</p>') +
+      '</div>';
+    fitTriTrain(prevScroll);
+  }
+
+  /* Repère de la maquette : les places actuellement visibles dans la bande. */
+  function syncTrainMap() {
+    if (!studentRoot) return;
+    const strip = studentRoot.querySelector('#tri-train-strip');
+    const map = studentRoot.querySelector('#tri-train-map');
+    if (!strip || !map) return;
+    const l = strip.scrollLeft, r = l + strip.clientWidth;
+    map.querySelectorAll('[data-map-bin]').forEach((cell) => {
+      const bin = strip.querySelector('[data-tri-bin="' + String(cell.getAttribute('data-map-bin')).replace(/"/g, '\\"') + '"]');
+      const vis = !!bin && (bin.offsetLeft + bin.offsetWidth > l + 4) && (bin.offsetLeft < r - 4);
+      cell.classList.toggle('is-visible', vis);
+    });
+  }
+
+  function fitTriTrain(prevScroll) {
+    if (!studentRoot || studentRoot.hidden) return;
+    const ws = studentRoot.querySelector('.tri-train-ws');
+    if (!ws) return;
+    const availH = Math.max(380, (window.innerHeight || 800) - ws.getBoundingClientRect().top - 16);
+    ws.style.height = availH + 'px';
+    const rows = ws.classList.contains('tri-train-rows');
+    const mix = ws.querySelector('#tri-mix-student');
+    const strip = ws.querySelector('#tri-train-strip');
+    const map = ws.querySelector('#tri-train-map');
+    if (mix) mix.style.maxHeight = Math.round(availH * (rows ? 0.3 : 0.28)) + 'px';
+    if (map) map.style.maxHeight = Math.round(availH * 0.26) + 'px';
+    const mixBox = mix && mix.querySelector('.tri-items');
+    if (mix && mixBox) {
+      const mi = Array.prototype.slice.call(mixBox.querySelectorAll('.tri-item'));
+      const z = bestZoom(mix, mixBox, mi, 2);
+      mi.forEach((el) => { el.style.zoom = z === 1 ? '' : String(z); });
+    }
+    if (!strip) return;
+    const n = strip.children.length;
+    const gap = 12;
+    const W = strip.clientWidth, H = strip.clientHeight;
+    /* La FORME d'une place suit celle des éléments à poser (images : leurs
+       proportions) — les bacs invitent au dépôt, sans grands vides. */
+    const aspect = triAspect();
+    const headEl = strip.querySelector('.tri-bin-head');
+    const headH = headEl ? headEl.offsetHeight : 32;
+    const padX = 22;                                   // marges + contour d'une place (horizontal)
+    const padY = headH + 26;                           // bandeau + marges + contour (vertical)
+    if (!rows) {
+      /* Ligne continue : chaque place a EXACTEMENT la forme des éléments ;
+         les cartes posées la remplissent entièrement (CSS). */
+      let ih = Math.max(100, Math.min(360, H - padY - 8));
+      let iw = ih * aspect;
+      const wCap = Math.max(160, W * 0.85);
+      if (iw > wCap) { iw = wCap; ih = iw / aspect; }
+      strip.style.setProperty('--tri-card-w', Math.round(iw + padX) + 'px');
+      strip.style.setProperty('--tri-card-h', Math.round(ih + padY) + 'px');
+    } else {
+      let best = null;
+      for (let cols = 1; cols <= Math.max(1, n); cols++) {
+        const cw = Math.min(380, Math.floor((W - gap * (cols - 1)) / cols));
+        if (cw < 110) break;
+        const ch = Math.round((cw - padX) / aspect + padY);
+        const nRows = Math.ceil(n / cols);
+        if (nRows * ch + gap * (nRows - 1) <= H) { best = { cw, ch }; break; }
+      }
+      /* Rien ne tient : places lisibles (110 px minimum) et défilement vertical. */
+      if (!best) {
+        const cols = Math.max(1, Math.floor((W + gap) / (110 + gap)));
+        const cw = Math.max(110, Math.min(380, Math.floor((W - gap * (cols - 1)) / cols)));
+        best = { cw, ch: Math.round((cw - padX) / aspect + padY) };
+      }
+      strip.style.setProperty('--tri-card-w', best.cw + 'px');
+      strip.style.setProperty('--tri-card-h', best.ch + 'px');
+    }
+    /* Les cartes posées remplissent leur place (plus de zoom) : taille pilotée par le CSS. */
+    strip.querySelectorAll('.tri-item').forEach((el) => { el.style.zoom = ''; });
+    strip.scrollLeft = prevScroll || 0;
+    strip.addEventListener('scroll', syncTrainMap, { passive: true });
+    syncTrainMap();
   }
 
   /* v143 : l'exercice occupe toute la hauteur de la fenêtre (zones de mélange
@@ -876,7 +1144,14 @@
       bins.forEach((o) => o.items.forEach((el) => { el.style.zoom = z === 1 ? '' : String(z); }));
     }
   }
-  window.addEventListener('resize', () => { try { fitTriStudent(); } catch (err) { /* vue non affichée */ } });
+  window.addEventListener('resize', () => {
+    try {
+      if (isTrain() && studentRoot && !studentRoot.hidden) {
+        const s0 = studentRoot.querySelector('#tri-train-strip');
+        fitTriTrain(s0 ? s0.scrollLeft : 0);
+      } else fitTriStudent();
+    } catch (err) { /* vue non affichée */ }
+  });
 
   const allPlaced = () => itemsOf().length > 0 &&
     itemsOf().every((it) => placement[String(it.id)]);
@@ -945,8 +1220,25 @@
     });
   }
 
+  /* Train « en ligne » : près des bords de la bande, le glissement la fait défiler. */
+  function edgeScrollTick() {
+    if (!drag || !drag.started || !drag.lastPt) return;
+    const strip = document.getElementById('tri-train-strip');
+    if (!strip || !strip.closest('.tri-train-line')) return;
+    const r = strip.getBoundingClientRect();
+    const x = drag.lastPt.x, y = drag.lastPt.y;
+    if (y < r.top - 140 || y > r.bottom + 140) return;
+    const zone = 80;
+    let dx = 0;
+    if (x < r.left + zone) dx = -Math.ceil((r.left + zone - x) / 4);
+    else if (x > r.right - zone) dx = Math.ceil((x - (r.right - zone)) / 4);
+    if (!dx) return;
+    strip.scrollLeft += Math.max(-26, Math.min(26, dx));
+    updateDropTarget(x, y);
+  }
   window.addEventListener('pointermove', (e) => {
     if (!drag) return;
+    drag.lastPt = { x: e.clientX, y: e.clientY };
     if (!drag.started) {
       if (Math.abs(e.clientX - drag.x0) < DRAG_THRESHOLD &&
           Math.abs(e.clientY - drag.y0) < DRAG_THRESHOLD) return;
@@ -994,6 +1286,7 @@
     drag.dy = (e.clientY - rect.top) / zk;
     drag.itemEl.classList.add('tri-dragging');
     drag.started = true;
+    drag.scrollTimer = setInterval(edgeScrollTick, 16);
   }
 
   function moveGhost(e) {
@@ -1003,6 +1296,7 @@
   }
 
   function cleanupGhost(d) {
+    if (d.scrollTimer) { clearInterval(d.scrollTimer); d.scrollTimer = 0; }
     if (d.ghost && d.ghost.parentNode) d.ghost.parentNode.removeChild(d.ghost);
     if (d.itemEl) d.itemEl.classList.remove('tri-dragging');
   }
@@ -1034,6 +1328,19 @@
      - élève : enregistre la réponse de la session (placement[item] = bin). */
   function dropItem(id, attr, opts) {
     const binId = (attr && attr.indexOf('bin:') === 0) ? attr.slice(4) : null;
+    /* Train de cartes : une place = une carte. Si la place est occupée, la carte
+       présente part à l'ancienne place de la carte déplacée (échange) ou en mélange. */
+    if (binId && isTrain()) {
+      const stu = !!(opts && opts.mode === 'student');
+      const where = (k) => stu ? (placement[String(k)] || null) : expectedOf(k);
+      const prevBin = where(id);
+      const occ = itemsOf().find((o) => String(o.id) !== String(id) && String(where(o.id) || '') === String(binId));
+      if (occ) {
+        if (stu) placement[String(occ.id)] = prevBin || null;
+        else if (prevBin) tridata().correct[String(occ.id)] = String(prevBin);
+        else delete tridata().correct[String(occ.id)];
+      }
+    }
     if (opts && opts.mode === 'student') {
       placement[String(id)] = binId || null;
       renderStudent();
