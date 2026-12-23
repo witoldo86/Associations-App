@@ -2982,3 +2982,26 @@ body.student-mode .slot .slot-hint{text-align:center}
 /* Fenêtre de lecture sans titre : aucun bandeau d'étiquette (le bouton ✕ et le badge « Question(s) » restent). */
 .modal-head:has(> h3:empty){ background:transparent !important; border-bottom:0 !important; padding:.35rem .5rem; justify-content:flex-end; gap:.5rem; }
 .modal-head:has(> h3:empty) > h3{ display:none; }
+
+/* ===== Menu « Fichier » de l'en-tête ===== */
+.file-menu{ position:relative; display:inline-block; }
+.file-menu-panel{
+  position:absolute; left:0; top:calc(100% + .35rem); z-index:200; min-width:19rem;
+  background:#fff; color:#1f2937; border:1px solid #cbd5e1; border-radius:10px;
+  box-shadow:0 10px 30px rgba(15,23,42,.22); padding:.35rem; display:flex; flex-direction:column; gap:.1rem;
+}
+.file-menu-panel[hidden]{ display:none; }
+.file-menu-item{
+  display:flex; flex-direction:column; align-items:flex-start; gap:.1rem; width:100%;
+  text-align:left; background:transparent; border:0; border-radius:7px; padding:.5rem .65rem;
+  font:inherit; color:inherit; cursor:pointer;
+}
+.file-menu-item:hover, .file-menu-item:focus-visible{ background:#eff6ff; outline:none; }
+.file-menu-item small{ color:#64748b; font-size:.78rem; }
+.file-menu-sep{ border:0; border-top:1px solid #e2e8f0; margin:.3rem .2rem; }
+.file-menu-check{ display:flex; gap:.5rem; align-items:flex-start; padding:.45rem .65rem; font-size:.88rem; cursor:pointer; }
+.file-menu-check small{ display:block; color:#64748b; font-size:.78rem; }
+.file-menu-item.danger{ color:#b91c1c; margin-top:.35rem; border-top:1px dashed #fecaca; border-radius:0 0 7px 7px; padding-top:.65rem; }
+.file-menu-item.danger:hover, .file-menu-item.danger:focus-visible{ background:#fef2f2; }
+.file-menu-foot{ display:flex; justify-content:flex-end; padding:.2rem .65rem .1rem; }
+.file-menu-foot .app-version{ font-size:.72rem; opacity:.7; }

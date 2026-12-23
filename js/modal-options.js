@@ -31,6 +31,65 @@
     bar = null;
   }
 
+
+  /* Lecture automatique « robuste » : plusieurs tentatives (média pas encore prêt),
+     repli en sourdine si le navigateur refuse le son, et — en dernier recours —
+     un gros bouton ▶ (un clic de l'élève débloque toujours la lecture). */
+  function startMedia(media, my, root) {
+    const alive = () => my === seq && root.contains(media);
+    let userPaused = false;
+    media.addEventListener('pause', () => { if (media.dataset.autoTry === '1') return; userPaused = true; });
+    media.setAttribute('playsinline', '');
+    media.autoplay = true;
+
+    function overlay(label, onClick) {
+      const box = root.querySelector('.modal, .modal-image');
+      if (!box || box.querySelector('.modal-autoplay-btn')) return null;
+      if (getComputedStyle(box).position === 'static') box.style.position = 'relative';
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'modal-autoplay-btn';
+      b.textContent = label;
+      b.style.cssText = 'position:absolute;left:50%;bottom:1rem;transform:translateX(-50%);z-index:40;' +
+        'padding:.6rem 1.1rem;border:none;border-radius:999px;background:#2563eb;color:#fff;' +
+        'font-size:1rem;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.3)';
+      b.addEventListener('click', (e) => { e.stopPropagation(); onClick(b); });
+      box.appendChild(b);
+      return b;
+    }
+
+    function attempt(stage) {
+      if (!alive() || userPaused || !media.paused) return;
+      media.dataset.autoTry = '1';
+      let p;
+      try { p = media.play(); } catch (err) { p = Promise.reject(err); }
+      const done = () => { setTimeout(() => { delete media.dataset.autoTry; }, 0); };
+      if (!p || typeof p.then !== 'function') { done(); return; }
+      p.then(done, (err) => {
+        done();
+        if (!alive()) return;
+        if (!media.muted && stage < 2) {
+          console.warn('[modal-options] lecture automatique avec le son refusée (' + (err && err.name) + ') — essai en sourdine.');
+          media.muted = true;
+          attempt(2);
+          overlay('🔊 Activer le son', (b) => { media.muted = false; b.remove(); if (media.paused) media.play().catch(() => {}); });
+        } else if (err && err.name !== 'AbortError') {
+          console.warn('[modal-options] lecture automatique impossible (' + (err && err.name) + ').');
+          overlay('▶ Lancer', (b) => { media.muted = false; b.remove(); media.play().catch(() => {}); });
+        }
+      });
+    }
+
+    attempt(1);
+    ['loadedmetadata', 'canplay'].forEach((ev) => {
+      media.addEventListener(ev, () => { if (media.paused) attempt(media.muted ? 2 : 1); }, { once: true });
+    });
+    media.addEventListener('playing', () => {
+      const b = root.querySelector('.modal-autoplay-btn');
+      if (b && !media.muted) b.remove();
+    });
+  }
+
   function apply(o, opts) {
     const my = ++seq;
     const root = base.root;
@@ -41,17 +100,7 @@
       else base.close();
     };
     const media = root.querySelector('video, audio');
-    if (media && o.autoplay) {
-      const p = media.play();
-      if (p && typeof p.catch === 'function') {
-        /* Le navigateur peut refuser une lecture avec le son : repli en sourdine. */
-        p.catch(() => {
-          media.muted = true;
-          const q = media.play();
-          if (q && typeof q.catch === 'function') q.catch(() => {});
-        });
-      }
-    }
+    if (media && o.autoplay) startMedia(media, my, root);
     if (media && o.autoClose) media.addEventListener('ended', closeNow, { once: true });
     if (o.sec > 0) {
       timers.push(setTimeout(closeNow, o.sec * 1000));

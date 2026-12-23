@@ -79,7 +79,7 @@
      - script/style/iframe… sont supprimés avec leur contenu
      ========================================================= */
   const ALLOWED_TAGS = new Set(['B', 'STRONG', 'I', 'EM', 'U', 'BR', 'SPAN', 'P', 'DIV', 'IMG']);
-  const SAFE_SRC_RE = /^(https?:\/\/|data:image\/|media:)/i;
+  const SAFE_SRC_RE = /^(https?:\/\/|data:image\/|media:|ressources\/)/i;
   const DROP_TAGS = new Set(['SCRIPT', 'STYLE', 'IFRAME', 'OBJECT', 'EMBED', 'NOSCRIPT', 'TEMPLATE', 'SVG', 'MATH']);
   const ALLOWED_STYLES = ['color', 'background-color', 'font-weight', 'font-style',
     'text-decoration', 'font-family', 'font-size', 'line-height', 'text-align'];

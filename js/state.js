@@ -345,7 +345,7 @@
       });
     },
 
-    docType() { this._ensureTables(); return ['tri', 'quizz', 'puzzle', 'memory'].indexOf(this.data.docType) !== -1 ? this.data.docType : 'assoc'; },
+    docType() { this._ensureTables(); return ['tri', 'quizz', 'puzzle'].indexOf(this.data.docType) !== -1 ? this.data.docType : 'assoc'; },
     /* Navigation entre types : aller au premier tableau du type demandé.
        S'il n'existe pas et qu'on demande le tri, le créer — équivalent au
        choix « Tri » du menu « ＋ Tableau ». (Le type d'un tableau EXISTANT
@@ -380,7 +380,6 @@
       if (this.docType() === 'tri') return (d.tri && d.tri.title) || '';
       if (this.docType() === 'quizz') return (d.quizz && d.quizz.title) || '';
       if (this.docType() === 'puzzle') return (d.puzzle && d.puzzle.title) || '';
-      if (this.docType() === 'memory') return (d.memory && d.memory.title) || '';
       return (d.config && d.config.title) || '';
     },
 
@@ -388,6 +387,23 @@
     emit()       { this._listeners.forEach((fn) => fn(this.data)); },
     persist(opts) {
       const res = App.storage.save(this.data);
+      if (!res.ok && !(opts && opts.retried) && this._canHydrate()) {
+        /* Stockage plein : avant d'alerter, on range les fichiers intégrés (data: / base64)
+           dans le magasin de médias (IndexedDB), puis on réécrit la version allégée.
+           C'est le cas d'un import de séquence « exportée pour la classe » (médias intégrés). */
+        if (!this._compacting) {
+          this._compacting = true;
+          const self = this;
+          App.media.hydrate(this.data)
+            .then((c1) => (App.media.compact ? App.media.compact(self.data) : Promise.resolve(0))
+              .then((n) => c1 || n > 0))
+            .then((changed) => { if (changed) self._touch(); })
+            .catch((e) => { console.warn('[state] rangement des médias impossible', e); })
+            .then(() => { self._compacting = false; self.persist({ retried: true }); });
+        }
+        this.emit();
+        return false;
+      }
       if (!res.ok) {
         this._storageFullCount = (this._storageFullCount || 0) + 1;
         /* Une seule alerte par séance : les tentatives de sauvegarde sont
@@ -508,7 +524,7 @@
          garantit l'unicité). */
       d.tables.forEach((t) => {
         if (!t || typeof t !== 'object') return;
-        if (t.type !== 'tri' && t.type !== 'assoc' && t.type !== 'quizz' && t.type !== 'puzzle' && t.type !== 'memory') t.type = 'assoc';
+        if (t.type !== 'tri' && t.type !== 'assoc' && t.type !== 'quizz' && t.type !== 'puzzle') t.type = 'assoc';
         if (t.type === 'tri' && (!t.tri || typeof t.tri !== 'object')) {
           t.tri = App.schema.defaultTri();
         }
@@ -518,7 +534,6 @@
         if (t.type === 'puzzle' && (!t.puzzle || typeof t.puzzle !== 'object')) {
           t.puzzle = App.schema.defaultPuzzle();
         }
-        if (t.type === 'memory' && (!t.memory || typeof t.memory !== 'object')) { t.memory = App.schema.defaultMemory(); }
         if (!t.config) t.config = App.schema.defaultConfig();
         if (!Array.isArray(t.rows)) t.rows = [];
       });
@@ -547,8 +562,7 @@
       else if (!d.puzzle || typeof d.puzzle !== 'object') d.puzzle = App.schema.defaultPuzzle();
       /* data.docType devient un simple miroir du type du tableau courant
          (compatibilité avec les lecteurs existants). */
-      d.docType = (cur && cur.type === 'memory') ? 'memory'
-     : (cur && cur.type === 'quizz') ? 'quizz'
+      d.docType = (cur && cur.type === 'quizz') ? 'quizz'
         : ((cur && cur.type === 'puzzle') ? 'puzzle'
         : ((cur && cur.type === 'tri') ? 'tri' : 'assoc'));
     },
@@ -651,8 +665,6 @@
         nt = { type: 'quizz', quizz: App.schema.defaultQuizz(), config: App.schema.defaultConfig(), rows: [] };
       } else if (type === 'puzzle') {
         nt = { type: 'puzzle', puzzle: App.schema.defaultPuzzle(), config: App.schema.defaultConfig(), rows: [] };
-        } else if (type === 'memory') {
-        nt = { type: 'memory', memory: App.schema.defaultMemory(), config: App.schema.defaultConfig(), rows: [] };
       } else {
         const conf = (inherit !== false)
           ? JSON.parse(JSON.stringify(this.data.config || {}))
@@ -898,11 +910,14 @@
       this._normalize(); this._touch();
       if (this._canHydrate()) {
         const self = this;
-        this.persist({ quiet: true });
-        App.media.hydrate(this.data).then((changed) => {
-          if (changed) { self._normalize(); self._touch(); }
-          self.persist();
-        });
+        /* Si l'écriture échoue (médias intégrés trop lourds), persist() range lui-même
+           les fichiers dans IndexedDB puis réécrit : pas de second rangement ici. */
+        if (this.persist({ quiet: true })) {
+          App.media.hydrate(this.data).then((changed) => {
+            if (changed) { self._normalize(); self._touch(); }
+            self.persist();
+          });
+        }
       } else {
         this.persist();
       }

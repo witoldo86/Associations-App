@@ -9,15 +9,30 @@
 <body>
 
 <header class="app-header">
-  <div class="header-data-tools" role="toolbar" aria-label="Données et sauvegarde (espace prof)">
-    <button type="button" class="btn small primary" id="data-portable">📦 Exporter pour la classe (.js)</button>
-    <button type="button" class="btn small" id="data-export">Sauvegarder (JSON)</button>
-    <button type="button" class="btn small" id="data-import-btn">📥 Charger une séquence (.js / .json)</button>
-    <input type="file" id="data-import" accept="application/json,.json,application/javascript,.js" hidden>
-    <button type="button" class="btn small" id="data-results-btn">📁 Résultats élèves</button>
-    <input type="file" id="data-results-input" accept="application/json,.json" multiple hidden>
-    <button type="button" class="btn small danger" id="data-clear-all">Tout effacer</button>
-    <span class="app-version" id="app-version" title="Version des fichiers réellement chargés — si ce n'est pas « vNNN », remplacez tous les fichiers puis Ctrl+F5">v?</span>
+  <div class="header-data-tools" role="toolbar" aria-label="Fichier (espace prof)">
+    <div class="file-menu" id="file-menu">
+      <button type="button" class="btn small primary" id="file-menu-btn" aria-haspopup="true" aria-expanded="false" aria-controls="file-menu-panel">📁 Fichier ▾</button>
+      <div class="file-menu-panel" id="file-menu-panel" role="menu" hidden>
+        <button type="button" class="file-menu-item" role="menuitem" id="data-export">💾 Sauvegarder ma séquence…<small>Fichier .json pour la retrouver ou la transférer</small></button>
+        <button type="button" class="file-menu-item" role="menuitem" id="data-portable">📦 Publier pour la classe…<small>Fichier .js à donner aux élèves (autonome ou allégé)</small></button>
+        <button type="button" class="file-menu-item" role="menuitem" id="data-import-btn">📥 Ouvrir une séquence…<small>Charger un fichier .js ou .json</small></button>
+        <input type="file" id="data-import" accept="application/json,.json,application/javascript,.js" hidden>
+        <button type="button" class="file-menu-item" role="menuitem" id="data-results-btn">📊 Résultats des élèves…<small>Ouvrir les fichiers de score reçus</small></button>
+        <input type="file" id="data-results-input" accept="application/json,.json" multiple hidden>
+        <hr class="file-menu-sep">
+        <label class="file-menu-check" for="res-mode">
+          <input type="checkbox" id="res-mode">
+          <span>Médias : utiliser le dossier « ressources »<small>Les fichiers choisis ne sont pas importés dans le navigateur : seul leur chemin ressources/nom est gardé.</small></span>
+        </label>
+        <label class="file-menu-check" for="res-sub">
+          <span>Sous-dossier du projet (facultatif)<small>Ex. revolution → ressources/revolution/nom. Lettres, chiffres, - _ et / seulement.</small>
+          <input type="text" id="res-sub" placeholder="(aucun)" style="width:100%;margin-top:.25rem" autocomplete="off"></span>
+        </label>
+        <button type="button" class="file-menu-item" role="menuitem" id="data-cleanup">🧽 Libérer de l'espace<small>Range les images intégrées dans le magasin du navigateur</small></button>
+        <button type="button" class="file-menu-item danger" role="menuitem" id="data-clear-all">🗑 Tout effacer…<small>Supprime toute la séquence et les médias du navigateur</small></button>
+        <div class="file-menu-foot"><span class="app-version" id="app-version" title="Version des fichiers réellement chargés — si ce n'est pas « vNNN », remplacez tous les fichiers puis Ctrl+F5">v?</span></div>
+      </div>
+    </div>
   </div>
   <h1>Atelier d'association</h1>
   <nav class="mode-switch">
@@ -46,6 +61,7 @@
 <script src="js/theme.js?v=142"></script>
 <script src="js/schema.js?v=142"></script>
 <script src="js/media.js?v=142"></script>
+<script src="js/resources.js?v=142"></script>
 <script src="js/storage.js?v=142"></script>
 <script src="js/state.js?v=142"></script>
 <script src="js/modal.js?v=142"></script>
@@ -58,6 +74,7 @@
 <script src="js/puzzle.js?v=142"></script>
 <script src="js/memory.js?v=142"></script>
 <script src="js/wallpaper.js?v=142"></script>
+<script src="js/file-menu.js?v=142"></script>
 <script src="js/app.js?v=142"></script>
 </body>
 </html>

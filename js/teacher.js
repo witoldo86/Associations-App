@@ -2640,16 +2640,17 @@ function onToggleFlattenAll() {
     }
     if (field.type === 'url-or-file') {
       const showPreview = (field.accept||'').indexOf('image') !== -1;
-      const isUrl = /^https?:\/\//i.test(value);
+      const isUrl = !!value && !/^(media:|data:|blob:)/i.test(value);   // URL OU chemin relatif (ressources/…)
       const shown = resolveSrc(value);
       return `
         <div class="field">
           <label>${label}</label>
           <div class="inline">
-            <input id="${id}_url" type="url" placeholder="URL (https://…)" value="${isUrl?esc(value):''}">
+            <input id="${id}_url" type="text" placeholder="URL (https://…) ou chemin (ressources/photo.jpg)" value="${isUrl?esc(value):''}">
             <span class="or">ou</span>
             <input id="${id}_file" type="file" accept="${esc(field.accept||'')}">
           </div>
+          ${(App.resources && App.resources.enabled()) ? '<span class="hint">📁 Mode « dossier ressources » actif : le fichier choisi n\u2019est pas importé, seul son chemin <code>' + esc(App.resources.base()) + 'nom</code> est mémorisé (copiez le fichier dans ce dossier).</span>' : ''}
           ${showPreview ? `
             <div class="image-preview" id="${id}_preview" ${value?'':'hidden'}>
               <img alt="" src="${esc(shown)}">
@@ -3338,7 +3339,7 @@ function applyRteLineHeight(editor, lineHeightVal) {
     if (!file) return;
     const apply = (value) => {
       document.getElementById(baseId).value = value;
-      document.getElementById(baseId + '_url').value = '';
+      document.getElementById(baseId + '_url').value = /^ressources\//.test(value) ? value : '';
       const preview = document.getElementById(baseId + '_preview');
       if (preview) { preview.querySelector('img').src = resolveSrc(value); preview.hidden = false; }
     };
@@ -3594,6 +3595,174 @@ function applyRteLineHeight(editor, lineHeightVal) {
     return d;
   }
 
+
+  /* =========================================================
+     EXPORT : « tout intégrer » (autonome) OU « allégé » (médias dans le dossier ressources/)
+     ========================================================= */
+  const RES_DIR = 'ressources/';
+  const RE_B64 = /data:[a-zA-Z0-9.+-]+\/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9+\/=]+/g;
+  const MIME_EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/gif': 'gif', 'image/webp': 'webp',
+    'image/svg+xml': 'svg', 'audio/mpeg': 'mp3', 'audio/ogg': 'ogg', 'audio/wav': 'wav', 'audio/x-wav': 'wav',
+    'audio/mp4': 'm4a', 'audio/webm': 'weba', 'video/mp4': 'mp4', 'video/webm': 'webm', 'video/ogg': 'ogv' };
+
+  function walkStr(node, fn) {
+    if (Array.isArray(node)) {
+      node.forEach((v, i) => { if (typeof v === 'string') node[i] = fn(v); else if (v && typeof v === 'object') walkStr(v, fn); });
+    } else if (node && typeof node === 'object') {
+      Object.keys(node).forEach((k) => { const v = node[k]; if (typeof v === 'string') node[k] = fn(v); else if (v && typeof v === 'object') walkStr(v, fn); });
+    }
+  }
+  function readMediaRecords(keys) {
+    return new Promise((resolve) => {
+      const out = new Map();
+      if (!keys.length || typeof indexedDB === 'undefined') return resolve(out);
+      let rq;
+      try { rq = indexedDB.open('assoc3-media', 1); } catch (e) { return resolve(out); }
+      rq.onerror = () => resolve(out);
+      rq.onsuccess = () => {
+        const db = rq.result;
+        let left = keys.length;
+        const one = () => { if (--left === 0) { try { db.close(); } catch (e) {} resolve(out); } };
+        let store;
+        try { store = db.transaction('medias', 'readonly').objectStore('medias'); } catch (e) { return resolve(out); }
+        keys.forEach((k) => {
+          const g = store.get(k);
+          g.onsuccess = () => { if (g.result && g.result.blob) out.set(k, g.result); one(); };
+          g.onerror = one;
+        });
+      };
+    });
+  }
+  function fileSlug(name) {
+    return String(name || 'fichier').replace(/\.[^.]+$/, '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'fichier';
+  }
+  function extOf(name, type) {
+    const m = /\.([A-Za-z0-9]{1,5})$/.exec(String(name || ''));
+    return m ? m[1].toLowerCase() : (MIME_EXT[type] || 'bin');
+  }
+
+  /* Copie du jeu de données où chaque fichier rangé (« media: ») ou intégré (« data: » base64)
+     devient un chemin « ressources/nom.ext » ; renvoie aussi la liste des fichiers à fournir. */
+  async function exportLight() {
+    const data = JSON.parse(JSON.stringify(App.state.data));
+    const keys = new Set();
+    const datas = new Set();
+    walkStr(data, (s) => {
+      if (s.indexOf('media:') !== -1) { const re = /media:([A-Za-z0-9_-]+)/g; let m; while ((m = re.exec(s)) !== null) keys.add(m[1]); }
+      if (s.indexOf('data:') !== -1) { RE_B64.lastIndex = 0; let m; while ((m = RE_B64.exec(s)) !== null) datas.add(m[0]); }
+      return s;
+    });
+    const recs = await readMediaRecords(Array.from(keys));
+    const files = [];
+    const tokens = [];
+    const used = new Set();
+    const baseDir = (App.resources && App.resources.base) ? App.resources.base() : RES_DIR;
+    const uniq = (slug, ext) => {
+      let p = baseDir + slug + '.' + ext, n = 2;
+      while (used.has(p)) p = baseDir + slug + '-' + (n++) + '.' + ext;
+      used.add(p);
+      return p;
+    };
+    keys.forEach((k) => {
+      const r = recs.get(k);
+      if (!r) return;
+      const p = uniq(fileSlug(r.name), extOf(r.name, r.type));
+      files.push({ path: p, blob: r.blob });
+      tokens.push(['media:' + k, p]);
+    });
+    let n = 0;
+    for (const du of datas) {
+      try {
+        const blob = await (await fetch(du)).blob();
+        const p = uniq('integre-' + (++n), MIME_EXT[blob.type] || 'bin');
+        files.push({ path: p, blob });
+        tokens.push([du, p]);
+      } catch (e) { /* laissé tel quel */ }
+    }
+    tokens.sort((a, b) => b[0].length - a[0].length);
+    walkStr(data, (s) => {
+      let out = s;
+      tokens.forEach(([tok, p]) => { if (out.indexOf(tok) !== -1) out = out.split(tok).join(p); });
+      return out;
+    });
+    return { data, files };
+  }
+
+  /* Archive .zip (sans compression) : le dossier « ressources » se décompresse tel quel. */
+  const CRC_T = (() => {
+    const t = new Uint32Array(256);
+    for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1); t[n] = c >>> 0; }
+    return t;
+  })();
+  function crc32(u8) {
+    let c = 0xFFFFFFFF;
+    for (let i = 0; i < u8.length; i++) c = CRC_T[(c ^ u8[i]) & 0xFF] ^ (c >>> 8);
+    return (c ^ 0xFFFFFFFF) >>> 0;
+  }
+  async function buildZip(files) {
+    const enc = new TextEncoder();
+    const parts = [], central = [];
+    let offset = 0;
+    for (const f of files) {
+      const data = new Uint8Array(await f.blob.arrayBuffer());
+      const name = enc.encode(f.path);
+      const crc = crc32(data);
+      const lh = new DataView(new ArrayBuffer(30));
+      lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true);
+      lh.setUint16(8, 0, true); lh.setUint16(10, 0, true); lh.setUint16(12, 0x21, true);
+      lh.setUint32(14, crc, true); lh.setUint32(18, data.length, true); lh.setUint32(22, data.length, true);
+      lh.setUint16(26, name.length, true); lh.setUint16(28, 0, true);
+      parts.push(new Uint8Array(lh.buffer), name, data);
+      const ch = new DataView(new ArrayBuffer(46));
+      ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(8, 0x0800, true);
+      ch.setUint16(10, 0, true); ch.setUint16(12, 0, true); ch.setUint16(14, 0x21, true);
+      ch.setUint32(16, crc, true); ch.setUint32(20, data.length, true); ch.setUint32(24, data.length, true);
+      ch.setUint16(28, name.length, true); ch.setUint32(42, offset, true);
+      central.push(new Uint8Array(ch.buffer), name);
+      offset += 30 + name.length + data.length;
+    }
+    let csize = 0;
+    central.forEach((c) => { csize += c.length; });
+    const end = new DataView(new ArrayBuffer(22));
+    end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true);
+    end.setUint32(12, csize, true); end.setUint32(16, offset, true);
+    return new Blob(parts.concat(central, [new Uint8Array(end.buffer)]), { type: 'application/zip' });
+  }
+
+  /* Fenêtre de choix du mode d'export → 'full' | 'light' | null (annulé). */
+  function askExportMode(title) {
+    return new Promise((resolve) => {
+      let chosen = null;
+      App.modal.open({
+        title: title || 'Mode d\u2019export',
+        onClose: () => resolve(chosen),
+        html:
+          '<p>Que faire des images, sons et vidéos de la séquence ?</p>' +
+          '<div style="display:grid;gap:.6rem">' +
+          '<button type="button" class="btn primary" data-exp="full" style="text-align:left;white-space:normal;padding:.7rem .9rem">' +
+            '<strong>Tout intégrer (fichier autonome)</strong><br><small>Un seul fichier, qui fonctionne partout. ' +
+            'Il peut devenir très lourd si la séquence contient beaucoup de médias.</small></button>' +
+          '<button type="button" class="btn" data-exp="light" style="text-align:left;white-space:normal;padding:.7rem .9rem">' +
+            '<strong>Export allégé (dossier « ressources »)</strong><br><small>Fichier léger. Les médias sont fournis à part dans une archive ' +
+            '« ressources.zip » à décompresser à côté de index.html (les fichiers déjà référencés par un chemin ressources/… restent à leur place).</small></button>' +
+          '</div>'
+      });
+      const root = App.modal.root;
+      root.querySelectorAll('[data-exp]').forEach((b) => {
+        b.addEventListener('click', () => { chosen = b.dataset.exp; App.modal.close(); });
+      });
+    });
+  }
+
+  async function downloadResources(files) {
+    if (!files.length) return false;
+    const zip = await buildZip(files);
+    await new Promise((r) => setTimeout(r, 500));
+    App.utils.download('ressources.zip', zip, 'application/zip');
+    return true;
+  }
+
   /* Nom de fichier sûr : sans accents ni espaces, sans extension. */
   function seqFileSlug(s) {
     return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
@@ -3601,6 +3770,8 @@ function applyRteLineHeight(editor, lineHeightVal) {
   }
 
   async function onExportPortable() {
+    const mode = await askExportMode('Publier pour la classe');
+    if (!mode) return;
     let suggestion = 'data';
     try { suggestion = seqFileSlug(App.state.course().name) || 'data'; } catch (err) {}
     const ans = window.prompt(
@@ -3610,11 +3781,18 @@ function applyRteLineHeight(editor, lineHeightVal) {
       'Pour un fichier « data.js », saisissez : data', suggestion === 'data' ? 'data' : suggestion);
     if (ans === null) return;
     const name = seqFileSlug(ans) || 'data';
-    const data = await exportData();
+    const light = (mode === 'light') ? await exportLight() : null;
+    const data = light ? light.data : await exportData();
     const content =
       '/* Séquence « ' + name + ' » — générée le ' + new Date().toLocaleString('fr-FR') + ' */\n' +
       'window.ASSOC3_SEED = ' + JSON.stringify(data, null, 2) + ';\n';
     App.utils.download(name + '.js', content, 'application/javascript');
+    if (light) {
+      const zipped = await downloadResources(light.files);
+      alert(zipped
+        ? 'Export allégé : ' + light.files.length + ' fichier(s) média dans « ressources.zip ».\n\nDécompressez l\u2019archive : le dossier « ressources » doit se trouver à côté de index.html (et du fichier ' + name + '.js).'
+        : 'Export allégé : aucun média à fournir à part (les chemins ressources/… déjà présents restent à utiliser tels quels).');
+    }
     if (name === 'data') {
       alert('Fichier "data.js" généré. Placez-le à côté de index.html : il s\u2019ouvrira automatiquement.');
     } else {
@@ -3626,8 +3804,17 @@ function applyRteLineHeight(editor, lineHeightVal) {
   }
 
   async function onExport() {
-    const data = await exportData();
+    const mode = await askExportMode('Sauvegarder ma séquence');
+    if (!mode) return;
+    const light = (mode === 'light') ? await exportLight() : null;
+    const data = light ? light.data : await exportData();
     App.utils.download('associations.json', JSON.stringify(data, null, 2), 'application/json');
+    if (light) {
+      const zipped = await downloadResources(light.files);
+      alert(zipped
+        ? 'Sauvegarde allégée : les ' + light.files.length + ' fichier(s) média sont dans « ressources.zip » — gardez-le avec le JSON.'
+        : 'Sauvegarde allégée : aucun média à fournir à part.');
+    }
   }
 
   async function onImport(e) {
@@ -3688,7 +3875,10 @@ function applyRteLineHeight(editor, lineHeightVal) {
   }
 
   function onClearAll() {
-    if (!confirm('Supprimer TOUTES les données ? Action irréversible.')) return;
+    const typed = window.prompt(
+      'Supprimer TOUTES les données (séquence, médias rangés dans le navigateur) ? Action irréversible.\n\n' +
+      'Conseil : faites d\u2019abord « Fichier ▸ Sauvegarder ma séquence ».\n\nPour confirmer, tapez EFFACER :');
+    if (typed === null || String(typed).trim().toUpperCase() !== 'EFFACER') return;
     /* « Tout effacer » = préparer un NOUVEAU PARCOURS : aucune activité n'est
        créée (blank:true) — l'espace prof n'affiche que les réglages généraux
        et l'enchaînement, la maquette reste vide jusqu'au choix de l'activité
