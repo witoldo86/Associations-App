@@ -345,7 +345,7 @@
       });
     },
 
-    docType() { this._ensureTables(); return ['tri', 'quizz', 'puzzle'].indexOf(this.data.docType) !== -1 ? this.data.docType : 'assoc'; },
+    docType() { this._ensureTables(); return ['tri', 'quizz', 'puzzle', 'memory'].indexOf(this.data.docType) !== -1 ? this.data.docType : 'assoc'; },
     /* Navigation entre types : aller au premier tableau du type demandé.
        S'il n'existe pas et qu'on demande le tri, le créer — équivalent au
        choix « Tri » du menu « ＋ Tableau ». (Le type d'un tableau EXISTANT
@@ -380,6 +380,7 @@
       if (this.docType() === 'tri') return (d.tri && d.tri.title) || '';
       if (this.docType() === 'quizz') return (d.quizz && d.quizz.title) || '';
       if (this.docType() === 'puzzle') return (d.puzzle && d.puzzle.title) || '';
+      if (this.docType() === 'memory') return (d.memory && d.memory.title) || '';
       return (d.config && d.config.title) || '';
     },
 
@@ -507,7 +508,7 @@
          garantit l'unicité). */
       d.tables.forEach((t) => {
         if (!t || typeof t !== 'object') return;
-        if (t.type !== 'tri' && t.type !== 'assoc' && t.type !== 'quizz' && t.type !== 'puzzle') t.type = 'assoc';
+        if (t.type !== 'tri' && t.type !== 'assoc' && t.type !== 'quizz' && t.type !== 'puzzle' && t.type !== 'memory') t.type = 'assoc';
         if (t.type === 'tri' && (!t.tri || typeof t.tri !== 'object')) {
           t.tri = App.schema.defaultTri();
         }
@@ -517,6 +518,7 @@
         if (t.type === 'puzzle' && (!t.puzzle || typeof t.puzzle !== 'object')) {
           t.puzzle = App.schema.defaultPuzzle();
         }
+        if (t.type === 'memory' && (!t.memory || typeof t.memory !== 'object')) { t.memory = App.schema.defaultMemory(); }
         if (!t.config) t.config = App.schema.defaultConfig();
         if (!Array.isArray(t.rows)) t.rows = [];
       });
@@ -545,7 +547,8 @@
       else if (!d.puzzle || typeof d.puzzle !== 'object') d.puzzle = App.schema.defaultPuzzle();
       /* data.docType devient un simple miroir du type du tableau courant
          (compatibilité avec les lecteurs existants). */
-      d.docType = (cur && cur.type === 'quizz') ? 'quizz'
+      d.docType = (cur && cur.type === 'memory') ? 'memory'
+     : (cur && cur.type === 'quizz') ? 'quizz'
         : ((cur && cur.type === 'puzzle') ? 'puzzle'
         : ((cur && cur.type === 'tri') ? 'tri' : 'assoc'));
     },
@@ -648,6 +651,8 @@
         nt = { type: 'quizz', quizz: App.schema.defaultQuizz(), config: App.schema.defaultConfig(), rows: [] };
       } else if (type === 'puzzle') {
         nt = { type: 'puzzle', puzzle: App.schema.defaultPuzzle(), config: App.schema.defaultConfig(), rows: [] };
+        } else if (type === 'memory') {
+        nt = { type: 'memory', memory: App.schema.defaultMemory(), config: App.schema.defaultConfig(), rows: [] };
       } else {
         const conf = (inherit !== false)
           ? JSON.parse(JSON.stringify(this.data.config || {}))

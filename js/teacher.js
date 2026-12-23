@@ -3790,8 +3790,8 @@ function applyRteLineHeight(editor, lineHeightVal) {
             '</tbody></table></div>';
         }
         /* Tableau PUZZLE de la séquence : pièces bien placées + bonus. */
-        if (tb.type === 'puzzle') {
-          const pzRows = (tb.puzzleAnswers || []).map((a) =>
+        if (tb.type === 'puzzle' || tb.type === 'memory') {
+          const pzRows = (tb.puzzleAnswers || tb.memoryAnswers || []).map((a) =>
             '<tr class="' + (a.ok === true ? 'row-ok' : (a.scored && a.ok === false ? 'row-ko' : '')) + '">' +
             '<td>' + esc(a.label || '—') + '</td>' +
             '<td>' + esc(a.given || '—') + '</td>' +
@@ -3801,7 +3801,7 @@ function applyRteLineHeight(editor, lineHeightVal) {
             '<div class="result-head"><strong>' + esc(tb.title || ('Tableau ' + ((tb.index || 0) + 1))) + '</strong>' +
             '<span class="result-score">Score : ' + ((tb.score && tb.score.total != null) ? tb.score.total : '—') + ' / ' +
             ((tb.score && tb.score.max != null) ? tb.score.max : '—') + '</span></div>' +
-            '<p class="hint">Puzzle — points par pièce bien placée + bonus si assemblé à temps (barème du prof)</p>' +
+            '<p class="hint">' + (tb.type === 'memory' ? 'Memory — points par paire trouvée, pénalité par erreur et bonus de temps (barème du prof)' : 'Puzzle — points par pièce bien placée + bonus si assemblé à temps (barème du prof)') + '</p>' +
             '<table class="result-table"><thead><tr><th>Détail</th><th>Résultat de l\'élève</th>' +
             '<th>Attendu</th><th>Points</th></tr></thead><tbody>' +
             (pzRows || '<tr><td colspan="4">—</td></tr>') +

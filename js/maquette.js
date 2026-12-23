@@ -222,7 +222,7 @@
      et le menu "Questions" (propre aux associations) disparaît. */
   /* v136 : flat = true → pas de tiroir repliable (la barre Score
      vit dans un onglet, elle est toujours visible). */
-  function scoreBarHtml(tri, quizz, puzzle, flat) {
+  function scoreBarHtml(tri, quizz, puzzle, flat, memory) {
     const c = App.state.config();
     const sc = c.scoring || {};
     const l = c.layout || {};
@@ -232,7 +232,7 @@
     const fx = ['fireworks','confetti','stars','nature','museum'].indexOf(l.rewardsFx) !== -1 ? l.rewardsFx : 'fireworks';
     const boost = Math.max(0, Math.min(3, Number(l.rewardsBoost) || 0));
     const boostLabels = ['Normale', 'Forte', 'Très forte', 'Énorme'];
-    const modeField = puzzle
+    const modeField = (puzzle || memory)
       ? ''
       : quizz
       ? `<div class="field"><label>Quizz</label>
@@ -266,13 +266,14 @@
             <option value="pairs"${sc.mode==='pairs'?' selected':''}>1 point par paire correcte (à partir de 2 étiquettes justes)</option>
             <option value="weighted"${sc.mode==='weighted'?' selected':''}>Pondéré par module</option>
           </select></div>`;
-    const questionsField = (tri || quizz || puzzle) ? '' : `<div class="field"><label for="mq-score-questions">Questions</label>
+    const questionsField = (tri || quizz || puzzle || memory) ? '' : `<div class="field"><label for="mq-score-questions">Questions</label>
           <select id="mq-score-questions">
             <option value="points"${qMode==='points'?' selected':''}>Barème du prof — points par question</option>
             <option value="one"${qMode==='one'?' selected':''}>1 point par question juste</option>
             <option value="off"${qMode==='off'?' selected':''}>Ne pas compter dans le score</option>
           </select></div>`;
-    const rewardsOnLabel = puzzle ? 'Aux pièces bien placées'
+    const rewardsOnLabel = memory ? 'À chaque paire trouvée'
+      : puzzle ? 'Aux pièces bien placées'
       : quizz ? 'À chaque bonne réponse'
       : tri ? 'À chaque élément bien classé' : 'À chaque ligne complétée';
     /* v135 : PUZZLE — points par pièce et bonus de fin réglés ICI
@@ -298,9 +299,28 @@
                  value="${esc(String(Number(pz && pz.previewMalus) || 0))}" title="Points retirés chaque fois que l'élève rouvre le modèle pendant la partie (0 = pas de malus). Sans effet si le modèle ne peut pas être revu." style="width:5rem">
         </div>`
       : '';
+    /* MEMORY : points par bonne paire et pénalité par erreur (écrits dans les données du memory,
+       gérés par js/memory.js — ids mem-good / mem-penalty). */
+    const memD = (function () {
+      if (!memory || !App.state || !App.state.tables) return null;
+      const t = App.state.tables()[App.state.tableIndex ? App.state.tableIndex() : 0];
+      return (t && t.memory && t.memory.score) || null;
+    })();
+    const memLine = memory
+      ? `<div class="mq-score-line mq-mem-line" style="gap:.5rem 1.2rem;flex-wrap:wrap;align-items:center">
+          <label for="mem-good">Points par bonne paire</label>
+          <input type="number" id="mem-good" min="0" max="100" step="0.5"
+                 value="${esc(String(memD && memD.good != null ? Number(memD.good) : 1))}" title="Points gagnés pour chaque paire trouvée" style="width:5rem">
+          <label for="mem-penalty">Pénalité par erreur</label>
+          <input type="number" id="mem-penalty" min="0" max="100" step="0.5"
+                 value="${esc(String(Number(memD && memD.penalty) || 0))}" title="Points retirés à chaque erreur : deux cartes retournées qui ne forment pas une paire (0 = pas de pénalité ; le total ne descend jamais sous 0)" style="width:5rem">
+        </div>`
+      : '';
     const chSec = Math.max(0, Math.round(Number(sc.chrono && sc.chrono.sec) || 0));
     const chOn = !!(sc.chrono && sc.chrono.on);
-    const note = puzzle
+    const note = memory
+      ? `<span class="hint mq-scorebar-note">Vaut pour CE memory — points par paire, pénalité par erreur, chrono et bonus de temps se règlent ici.</span>`
+      : puzzle
       ? `<span class="hint mq-scorebar-note">Vaut pour CE puzzle — points, bonus, malus et chrono se règlent ici.</span>`
       : quizz
       ? `<span class="hint mq-scorebar-note">Vaut pour CE quizz — le nombre de points de chaque question se règle DANS la question (bouton ✎ de la liste ci-dessous).</span>`
@@ -326,6 +346,7 @@
         ${modeField}
         ${questionsField}
         ${pzLine}
+        ${memLine}
         <div class="mq-score-sec"><span class="mq-score-sec-title">Chrono &amp; bonus de temps</span></div>
         <div class="mq-score-line mq-chrono-line" style="gap:.5rem .8rem;flex-wrap:wrap;align-items:center">
           <label class="inline" style="gap:.35rem"><input type="checkbox" id="mq-chrono-on"${chOn ? ' checked' : ''}> <strong>Activer un chrono</strong> (compte à rebours)</label>
@@ -601,7 +622,7 @@
   /* v143 : titre du tableau de bord = TYPE d'activité en grand + champ
      « Nom de l'activité » (prof seulement). Partagé par les 4 types. */
   M.titleHtml = function (type) {
-    const TL = { assoc: 'ASSOCIATIONS', tri: 'TRI', quizz: 'QUIZZ', puzzle: 'PUZZLE' };
+    const TL = { assoc: 'ASSOCIATIONS', tri: 'TRI', quizz: 'QUIZZ', puzzle: 'PUZZLE', memory: 'MEMORY' };
     let nm = '';
     try { nm = App.state.tableName(App.state.tableIndex()); } catch (err) { nm = ''; }
     return '<div class="dash-title-row"><h2 class="dash-title">' + (TL[type] || 'ASSOCIATIONS') + '</h2>' +
@@ -1337,6 +1358,10 @@
         '<strong>Puzzle</strong>' +
         '<small>Une image découpée en pièces à reconstituer (chrono et points au choix).</small>' +
         '</button>' +
+        '<button type="button" class="seq-add-btn" data-seq-add="memory">' +
+        '<strong>Memory</strong>' +
+        '<small>Des paires de cartes à retrouver (images, textes), avec mémorisation, pénalité et chrono au choix.</small>' +
+        '</button>' +
         '</div>' +
         '<p class="hint">Le type d\'un tableau est fixé à sa création : il ne peut plus être modifié ensuite. ' +
         'Le tableau est ajouté à la fin de la séquence.</p>'
@@ -1345,7 +1370,7 @@
       btn.addEventListener('click', () => {
         const kind = btn.dataset.seqAdd;
         App.modal.close();
-        if (kind === 'tri' || kind === 'quizz' || kind === 'puzzle') {
+        if (kind === 'tri' || kind === 'quizz' || kind === 'puzzle' || kind === 'memory') {
           St.addTable(false, kind);
         } else {
           const inherit = window.confirm(
@@ -1374,7 +1399,7 @@
     if (!t) return '';
     const type = St.tableType(i);
     const title = St.tableLabel(i);
-    const typeLabel = type === 'tri' ? 'Tri' : type === 'quizz' ? 'Quizz' : type === 'puzzle' ? 'Puzzle' : 'Associations';
+    const typeLabel = type === 'tri' ? 'Tri' : type === 'quizz' ? 'Quizz' : type === 'puzzle' ? 'Puzzle' : type === 'memory' ? 'Memory' : 'Associations';
     const strip = (h) => (App.utils.stripHtml ? String(App.utils.stripHtml(h)) : String(h).replace(/<[^>]*>/g, ' '));
     const fmt = (n) => (Math.round((Number(n) || 0) * 2) / 2).toString().replace('.', ',');
     let sub = '';
@@ -1382,6 +1407,7 @@
     else if (type === 'tri') sub = (t.tri && t.tri.subtitle) || '';
     else if (type === 'quizz') sub = (t.quizz && t.quizz.subtitle) || '';
     else if (type === 'puzzle') sub = (t.puzzle && t.puzzle.subtitle) || '';
+    else if (type === 'memory') sub = (t.memory && t.memory.subtitle) || '';
     const consigneTxt = strip(String(sub || '')).replace(/\s+/g, ' ').trim();
     const introOn = !!(t.config && t.config.intro && t.config.intro.on);
     const bonuses = (t.config && t.config.scoring && Array.isArray(t.config.scoring.timeBonuses)) ? t.config.scoring.timeBonuses : [];
@@ -1439,6 +1465,15 @@
       ptsTxt = fmt(ptsTotal) + ' (' + pieces + ' pièces × ' + fmt(per) + ' pt(s))';
       const bonus = Number(pz.bonus) || 0;
       if (Number(pz.minutes) > 0 && bonus > 0) { ptsTotal += bonus; ptsTxt += ' + ' + fmt(bonus) + ' pt(s) de bonus (fini en ≤ ' + Number(pz.minutes) + ' min)'; }
+    } else if (type === 'memory') {
+      const mm = t.memory || {};
+      const okF = (f) => !!(f && (f.item || (f.text && String(f.text.text || '').trim())));
+      const np = (mm.pairs || []).filter((p) => p && okF(p.a) && okF(p.b)).length;
+      const gd = (mm.score && mm.score.good != null) ? Math.max(0, Number(mm.score.good) || 0) : 1;
+      const pen = Math.max(0, Number(mm.score && mm.score.penalty) || 0);
+      ptsTotal = np * gd;
+      ptsTxt = fmt(ptsTotal) + ' (' + np + ' paire(s) × ' + fmt(gd) + ' pt(s)' + (pen > 0 ? ', pénalité ' + fmt(pen) + ' pt par erreur' : '') + ')';
+      qCountTxt = String(np);
     }
     if (bonuses.length) {
       const bPts = bonuses.reduce((s, b) => s + (Number(b.pts) || 0), 0);
@@ -1480,8 +1515,9 @@
       const isTri = App.state.tableType ? App.state.tableType(i) === 'tri' : false;
       const isQuizz = App.state.tableType ? App.state.tableType(i) === 'quizz' : false;
       const isPuzzle = App.state.tableType ? App.state.tableType(i) === 'puzzle' : false;
+      const isMemory = App.state.tableType ? App.state.tableType(i) === 'memory' : false;
       seq.push('<button type="button" class="mq-tb-pill' + (i === cur && !seqCourseSel ? ' is-current' : '') + (isTri ? ' mq-tb-type-tri' : '') + '" data-tb-act="switch" data-tb-i="' + i + '"' +
-        ' title="Travailler sur ce tableau — ou glisser la pastille pour réordonner la séquence' + (isTri ? ' (exercice de tri)' : (isQuizz ? ' (quizz)' : (isPuzzle ? ' (puzzle)' : ''))) + '">' + '<span class="mq-tb-label">' + esc(App.state.tableLabel(i)) + '</span></button>');
+        ' title="Travailler sur ce tableau — ou glisser la pastille pour réordonner la séquence' + (isTri ? ' (exercice de tri)' : (isQuizz ? ' (quizz)' : (isPuzzle ? ' (puzzle)' : (isMemory ? ' (memory)' : '')))) + '">' + '<span class="mq-tb-label">' + esc(App.state.tableLabel(i)) + '</span></button>');
     });
     /* Fin de l'enchaînement : transition vers la fenêtre finale, puis la fenêtre. */
     if (!blankMode && tables.length) {
@@ -1554,6 +1590,10 @@
               '<button type="button" class="mq-blank-btn" data-blank-new="puzzle">' +
                 '<strong>🧩 Puzzle</strong>' +
                 '<small>Une image découpée en pièces à reconstituer (chrono et points au choix).</small>' +
+              '</button>' +
+              '<button type="button" class="mq-blank-btn" data-blank-new="memory">' +
+                '<strong>🃏 Memory</strong>' +
+                '<small>Des paires de cartes à retrouver (images, textes), avec mémorisation, pénalité et chrono au choix.</small>' +
               '</button>' +
             '</div>' +
             '<div class="mq-blank-options" style="margin-top:1rem;padding-top:.75rem;border-top:1px solid #e2e8f0">' +
@@ -2400,7 +2440,7 @@
 
   M.renderScoreBar = function (container, opts) {
     if (!container) return;
-    container.innerHTML = scoreBarHtml(!!(opts && opts.tri), !!(opts && opts.quizz), !!(opts && opts.puzzle), !!(opts && opts.flat));
+    container.innerHTML = scoreBarHtml(!!(opts && opts.tri), !!(opts && opts.quizz), !!(opts && opts.puzzle), !!(opts && opts.flat), !!(opts && opts.memory));
     bindScoreBar(container);
     syncScoreBar(container);
   };

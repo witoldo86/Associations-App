@@ -120,6 +120,8 @@
         App.puzzle.init();
       }
     } catch (e) { console.error('[puzzle.mount]', e); }
+    
+        try { if (App.memory) App.memory.boot(); } catch (e) { console.error('[memory.mount]', e); }
 
     // 3) Notifier les vues que l'état est prêt
     try { App.state.emit(); } catch (e) { console.error('[state.emit]', e); }

@@ -2920,3 +2920,61 @@ body.student-mode .slot .slot-hint{text-align:center}
 /* v152 : espacement et centrage vertical de l'ensemble (mélange, train, aperçu) */
 .tri-train-ws{gap:2rem;justify-content:center;justify-content:safe center}
 .tri-train-rows .tri-train-strip{align-content:center;align-content:safe center}
+
+/* ===== ACTIVITÉ MEMORY ===== */
+.memory-view[hidden]{ display:none; }
+#view-teacher.memory-active > .teacher{ display:none; }
+#view-student.memory-active > .student{ display:none; }
+.memory-view{ flex:1 1 0; min-width:0; min-height:0; display:flex; flex-direction:column; }
+.memory-view > .student{ flex:1 1 0; width:100%; min-height:0; }
+.mem-student-view{ display:flex; flex-direction:column; height:100%; }
+.mem-status{flex:0 0 auto;margin:.2rem 0 .6rem;text-align:center;color:var(--muted);font-size:.95rem}
+
+/* Visages de carte (prof et élève) */
+.mem-img{width:100%;height:100%;object-fit:cover;display:block}
+.mem-itext{display:flex;align-items:center;justify-content:center;width:100%;height:100%;padding:.4rem;text-align:center;font-weight:600;font-size:calc(1.1rem * var(--mem-scale,1));overflow:hidden;overflow-wrap:anywhere;background:#fff;color:var(--ink)}
+.mem-face-text{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:.4rem;text-align:center;white-space:pre-wrap;overflow:hidden;overflow-wrap:anywhere;line-height:1.15;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.45);pointer-events:none}
+.mem-back-default{width:100%;height:100%;display:flex;align-items:center;justify-content:center;background-image:radial-gradient(rgba(255,255,255,.18) 1px,transparent 1px);background-size:14px 14px}
+.mem-back-mark{font-size:calc(3rem * var(--mem-scale,1));font-weight:800;color:rgba(255,255,255,.92);text-shadow:0 2px 6px rgba(0,0,0,.3)}
+
+/* Espace prof */
+.mem-settings{display:flex;flex-wrap:wrap;gap:1rem 1.5rem;align-items:flex-start;margin:.75rem 0}
+.mem-backset{display:flex;gap:.75rem;align-items:center}
+.mem-backprev{position:relative;display:block;width:110px;border-radius:10px;overflow:hidden;border:1px solid var(--line);--mem-scale:.55}
+.mem-backctl{display:flex;flex-direction:column;gap:.4rem}
+.mem-scorebox{margin-bottom:1rem}
+.mem-workspace{display:flex;flex-direction:column;gap:1.25rem}
+.mem-pool{display:flex;flex-wrap:wrap;gap:.6rem;margin-top:.6rem;min-height:70px;padding:.6rem;border:1px dashed #cbd5e1;border-radius:10px;background:#fbfbfd}
+.mem-pool-item{position:relative;width:var(--mem-thumb,104px);cursor:grab;user-select:none;touch-action:none}
+.mem-pool-thumb{position:relative;width:100%;aspect-ratio:var(--mem-ar,1.333);border-radius:8px;overflow:hidden;border:1px solid var(--line);background:#fff;--mem-scale:.45}
+.mem-pool-del{position:absolute;top:-6px;right:-6px;width:20px;height:20px;padding:0;border-radius:50%;border:1px solid var(--line);background:#fff;font-size:.7rem;line-height:1;cursor:pointer}
+.mem-dragging{opacity:.35}
+.mem-ghost{position:fixed;left:0;top:0;z-index:2000;pointer-events:none;opacity:.92;box-shadow:0 10px 24px rgba(0,0,0,.3);border-radius:8px;overflow:hidden}
+.mem-pairs{display:flex;flex-direction:column;gap:.7rem}
+.mem-pairs-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:.7rem;max-width:1020px}
+.mem-pair{display:flex;align-items:center;gap:.5rem;padding:.5rem .6rem;border:1px solid var(--line);border-radius:12px;background:#fff}
+.mem-pair-n{min-width:1.8rem;height:1.8rem;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;background:#2563eb;color:#fff;font-weight:700;font-size:.85rem}
+.mem-pair-eq{font-size:1.4rem;color:var(--muted)}
+.mem-slot{position:relative;width:var(--mem-thumb,104px);aspect-ratio:var(--mem-ar,1.333);border:2px dashed #cbd5e1;border-radius:10px;background:#f8fafc;overflow:hidden;--mem-scale:.45}
+.mem-slot-face{position:absolute;inset:0}
+.mem-slot.is-filled{border-style:solid;border-color:#94a3b8}
+.mem-slot.mem-drop-hover{border-color:#2563eb;background:#eff6ff}
+.mem-slot-hint{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#94a3b8;font-size:.85rem;pointer-events:none}
+.mem-slot-acts{position:absolute;top:4px;right:4px;display:flex;gap:4px;opacity:0;transition:opacity .15s}
+.mem-slot:hover .mem-slot-acts{opacity:1}
+
+/* Espace élève : plateau et cartes retournables */
+.mem-board{position:relative;flex:1 1 auto;min-height:0;display:grid;gap:12px;align-content:center;justify-content:center;overflow:auto;padding:4px}
+.mem-board .empty-state{grid-column:1 / -1}
+.mem-card{position:relative;width:var(--mem-cw,160px);height:var(--mem-ch,120px);padding:0;border:0;background:none;cursor:pointer;perspective:900px;font:inherit}
+.mem-card-inner{position:absolute;inset:0;display:block;transform-style:preserve-3d;transition:transform .5s ease}
+.mem-card.is-up .mem-card-inner{transform:rotateY(180deg)}
+.mem-card-face{position:absolute;inset:0;display:block;overflow:hidden;border-radius:10px;backface-visibility:hidden;-webkit-backface-visibility:hidden;box-shadow:0 2px 6px rgba(0,0,0,.2);background:#fff}
+.mem-card-front{transform:rotateY(180deg);opacity:0;transition:opacity 0s linear .25s}
+.mem-card-back{opacity:1;transition:opacity 0s linear .25s}
+.mem-card.is-up .mem-card-front{opacity:1}
+.mem-card.is-up .mem-card-back{opacity:0}
+.mem-card:not(.is-up):hover .mem-card-inner{transform:translateY(-2px) scale(1.02)}
+.mem-card.is-matched .mem-card-face{box-shadow:0 0 0 3px #16a34a,0 2px 6px rgba(0,0,0,.2)}
+.mem-card.is-matched{cursor:default}
+.mem-end{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);z-index:5;max-width:92%;padding:.7rem 1rem;border-radius:12px;background:#fff;border:2px solid #16a34a;box-shadow:0 10px 24px rgba(0,0,0,.25);text-align:center}

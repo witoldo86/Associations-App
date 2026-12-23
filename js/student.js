@@ -1428,9 +1428,10 @@
     const blankMode = !!(App.state.isBlank && App.state.isBlank());
     const quizzMode = !!(App.state.docType && App.state.docType() === 'quizz');
     const puzzleMode = !!(App.state.docType && App.state.docType() === 'puzzle');
+    const memoryMode = !!(App.state.docType && App.state.docType() === 'memory');
     const blankEl = $('#s-blank');
     if (blankEl) blankEl.hidden = !blankMode;
-    if (blankMode || quizzMode || puzzleMode) {
+    if (blankMode || quizzMode || puzzleMode || memoryMode) {
       $('#s-empty').hidden = true;
       $('#s-pools-zone').style.display = 'none';
       $('#board').innerHTML = '';
@@ -2768,6 +2769,12 @@ function refreshDropDisplay(moduleId, rowIndex, previousRow) {
       const r = (App.puzzle && App.puzzle.currentResults) ? App.puzzle.currentResults() : { answers: [], total: 0, max: 0 };
       return { answers: [], questionItems: [], total: (r.total || 0) + tbG.bonus, max: r.max || 0, puzzle: true, puzzleRes: r, timeBonus: tbG.bonus, elapsedSec: tbG.elapsed };
     }
+    /* Tableau MEMORY : points par paire trouvée, pénalité par erreur (barème du
+       prof) + bonus de temps commun à toutes les activités. */
+    if (App.state.tableType && App.state.tableType(App.state.tableIndex()) === 'memory') {
+      const r = (App.memory && App.memory.currentResults) ? App.memory.currentResults() : { answers: [], total: 0, max: 0 };
+      return { answers: [], questionItems: [], total: (r.total || 0) + tbG.bonus, max: r.max || 0, memory: true, memoryRes: r, timeBonus: tbG.bonus, elapsedSec: tbG.elapsed };
+    }
     const a = computeAnswers();
     return { answers: a.answers, questionItems: a.questionItems,
       total: (a.total || 0) + tbG.bonus, max: a.max || 0,
@@ -2945,6 +2952,21 @@ function refreshDropDisplay(moduleId, rowIndex, previousRow) {
       });
       return;
     }
+    /* Tableau MEMORY : paires trouvées, erreurs, pénalité + bonus (détail résumé). */
+    if (App.state.tableType && App.state.tableType(idx) === 'memory') {
+      const res = (App.memory && App.memory.currentResults) ? App.memory.currentResults() : { answers: [], total: 0, max: 0 };
+      tableResults = tableResults.filter((t) => t.index !== idx);
+      const tbM = timeBonusState();
+      tableResults.push({
+        index: idx,
+        type: 'memory',
+        title: (App.state.tableTitle ? App.state.tableTitle(idx) : ('Tableau ' + (idx + 1))),
+        score: { total: res.total + tbM.bonus, max: res.max },
+        timeBonus: tbM.bonus, elapsedSec: tbM.elapsed,
+        memoryAnswers: res.answers || []
+      });
+      return;
+    }
     const snap = computeAnswers();
     const mods = assocMods();
     const rows = App.state.rows();
@@ -2981,6 +3003,7 @@ function refreshDropDisplay(moduleId, rowIndex, previousRow) {
     if (type === 'tri') return !!(App.tri && App.tri.allPlaced && App.tri.allPlaced());
     if (type === 'quizz') return !!(App.quizz && App.quizz.allAnswered && App.quizz.allAnswered());
     if (type === 'puzzle') return !!(App.puzzle && App.puzzle.isFinished && App.puzzle.isFinished());
+    if (type === 'memory') return !!(App.memory && App.memory.isFinished && App.memory.isFinished());
     const rows = App.state.rows ? App.state.rows() : [];
     const mods = assocMods();
     return rows.length > 0 && mods.length > 0 &&
@@ -3252,6 +3275,16 @@ function refreshDropDisplay(moduleId, rowIndex, previousRow) {
       payload.puzzle = {
         title: (App.state.data.puzzle && App.state.data.puzzle.title) || '',
         answers: snap.puzzleRes.answers || []
+      };
+    }
+    /* Tableau MEMORY courant : paires trouvées, erreurs, temps. */
+    if (snap.memory && snap.memoryRes) {
+      payload.docType = 'memory';
+      payload.memory = {
+        title: (App.state.tables()[App.state.tableIndex()].memory || {}).title || '',
+        answers: snap.memoryRes.answers || [],
+        errors: snap.memoryRes.errors || 0,
+        elapsedSec: snap.memoryRes.elapsedSec || 0
       };
     }
 
