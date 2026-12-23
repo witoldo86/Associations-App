@@ -183,11 +183,14 @@
         { name:'title',      type:'richtext', label:'Titre (facultatif — mis en forme avec la barre d’outils commune ci-dessus)', value:(v&&v.title)||'' },
         { name:'titleColor', type:'color',    label:'Couleur de l\'étiquette de titre (bandeau de la fenêtre de lecture)', value:(v&&v.titleColor)||'', allowEmpty:true,
           hint:'Colore le bandeau supérieur de la fenêtre de lecture — le texte reste lisible (contraste automatique)' },
-        { name:'html',  type:'richtext', label:'Contenu',            value:(v&&v.html)||'' }
+        { name:'html',  type:'richtext', label:'Contenu',            value:(v&&v.html)||'' },
+        { name:'contentBg', type:'color', label:'Couleur de fond du contenu (fenêtre de lecture)', value:(v&&v.contentBg)||'', allowEmpty:true,
+          hint:'Fond de la zone de texte — aperçu direct dans l’éditeur' }
       ],
       build: (f) => ({ title: App.utils.sanitizeRich(f.title || ''),
                        html: App.utils.sanitizeRich(f.html || ''),
-                       titleColor: (f.titleColor || '') }),
+                       titleColor: (f.titleColor || ''),
+                       contentBg: (/^#[0-9a-fA-F]{3,8}$/.test(f.contentBg || '') ? f.contentBg : '') }),
       /* Titre affiché : les anciens titres sont du texte brut (échappés),
          les nouveaux du HTML sanitisé (média résolu). */
       titleHtmlOf: (v) => {
@@ -239,6 +242,11 @@
         return ' style="' + Object.keys(fmt).filter((k) => k !== 'color')
           .map((k) => k + ':' + esc(fmt[k])).join(';') + '"';
       },
+            contentStyleOf: (v) => {
+        const c = v && v.contentBg;
+        return (typeof c === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(c))
+          ? ' style="background:' + c + ';color:' + App.utils.contrastText(c) + ';padding:.9rem 1rem;border-radius:10px"' : '';
+      },
       render: (v, ctx) => {
         /* La mise en forme du titre (balises riches, couleur, taille…)
            ne se répercute sur les éléments des réserves QUE si le prof
@@ -285,9 +293,9 @@
         return box.innerHTML;
       },
       open: (v) => App.modal.open({
-        title: (v && v.title) ? (App.utils.stripHtml(String(v.title)) || 'Cartel') : 'Cartel',
+        title: (v && v.title) ? App.utils.stripHtml(String(v.title)).trim() : '',
         titleHtml: App.schema.Types.richtext.modalTitleHtml(v),
-        titleColor: (v && v.titleColor) || '',
+        titleColor: (v && v.title && App.utils.stripHtml(String(v.title)).trim() && v.titleColor) || '',titleColor: (v && v.titleColor) || '',
         html: '<div class="modal-rich">' + ((v && v.html) ? App.utils.resolveMediaInHtml(App.schema.Types.richtext.contentHtmlOf(v)) : '') + '</div>'
       }),
       /* ---- OUTIL « UNIFORMISER LE STYLE » ----
@@ -344,7 +352,8 @@
         return {
           title: (o.title && tFmt) ? T.restyle(dst && dst.title, tFmt) : (dst && dst.title),
           html: (o.body && bFmt) ? T.restyle(dst && dst.html, bFmt) : (dst && dst.html),
-          titleColor: o.label ? ((src && src.titleColor) || '') : ((dst && dst.titleColor) || '')
+          titleColor: o.label ? ((src && src.titleColor) || '') : ((dst && dst.titleColor) || ''),
+          contentBg: (dst && dst.contentBg) || ''
         };
       }
     }
@@ -395,7 +404,7 @@
       if (typeof v === 'string') return { title: '', html: v, titleColor: '' };
       if (typeof v === 'object') {
         return { title: String(v.title || ''), html: String(v.html != null ? v.html : (v.text || '')),
-                 titleColor: colorOf(v.titleColor) };
+                 titleColor: colorOf(v.titleColor), contentBg: colorOf(v.contentBg) };
       }
       return { title: '', html: '<p>' + esc(String(v)) + '</p>', titleColor: '' };
     }

@@ -632,14 +632,40 @@
 
   M.init = function () {
     App.state.onChange(syncViews);
-    /* Libellé des pastilles de l'enchaînement : « MEMORY » (et non « ASSOCIATIONS »). */
-    if (App.state.tableLabel && !App.state.__memLabel) {
-      const orig = App.state.tableLabel;
-      App.state.tableLabel = function (i) {
-        const lab = orig.apply(this, arguments);
-        return (this.tableType(i) === 'memory') ? String(lab).replace(/^ASSOCIATIONS/, 'MEMORY') : lab;
-      };
-      App.state.__memLabel = true;
+    /* Le type « memory » est reconnu par toute l'application même si js/state.js n'a pas
+       (encore) reçu toutes ses modifications : tableType (score, résultats, « Tableau
+       suivant », libellés), libellé et titre des tableaux Memory. */
+    const St = App.state;
+    if (!St.__memWrap) {
+      const isM = (self, i) => { const t = self.tables()[i]; return !!(t && t.type === 'memory'); };
+      const tt = St.tableType;
+      St.tableType = function (i) { return isM(this, i) ? 'memory' : tt.apply(this, arguments); };
+      if (St.tableLabel) {
+        const tl = St.tableLabel;
+        St.tableLabel = function (i) {
+          const lab = tl.apply(this, arguments);
+          return isM(this, i) ? String(lab).replace(/^ASSOCIATIONS/, 'MEMORY') : lab;
+        };
+      }
+      if (St.tableTitle) {
+        const ttl = St.tableTitle;
+        St.tableTitle = function (i) {
+          if (isM(this, i)) {
+            const mt = this.tables()[i].memory;
+            const s = mt && mt.title ? String(mt.title).trim() : '';
+            if (s) return s;
+          }
+          return ttl.apply(this, arguments);
+        };
+      }
+      if (St.activeTitle) {
+        const at = St.activeTitle;
+        St.activeTitle = function () {
+          if (this.docType() === 'memory') { const mt = mdata(); return (mt && mt.title) || ''; }
+          return at.apply(this, arguments);
+        };
+      }
+      St.__memWrap = true;
     }
     syncViews();
   };

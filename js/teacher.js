@@ -2741,6 +2741,8 @@ function onToggleFlattenAll() {
                 <option value="1rem">Normal</option>
                 <option value="1.2rem">Grand</option>
                 <option value="1.45rem">Très grand</option>
+                <option value="2.9rem">Énorme</option>
+                <option value="5.8rem">Gigantesque</option>
               </select>
               <select class="rte-select rte-lineheight" title="Interlignage" aria-label="Interlignage">
                 <option value="">Interligne</option>
@@ -2790,7 +2792,19 @@ function onToggleFlattenAll() {
     return `<div class="field"><label for="${id}">${label}</label>${inputHtml}</div>`;
   }
 
+  /* Aperçu DIRECT du fond de la zone de contenu (texte enrichi) : l'éditeur « Contenu »
+     prend la couleur choisie pendant que le prof la règle. */
+  function previewContentBg(scope, color) {
+    const ed = (scope || document).querySelector('[data-rte-field="html"] .rte-editor');
+    if (!ed) return;
+    const ok = typeof color === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(color);
+    ed.style.background = ok ? color : '';
+    ed.style.color = ok ? App.utils.contrastText(color) : '';
+  }
+
   function bindFieldEvents(formEl) {
+    const cbHidden = formEl.querySelector('input[type=hidden][data-field="contentBg"]');
+    if (cbHidden && cbHidden.value) previewContentBg(formEl, cbHidden.value);
     /* Fiabilité des outils : le clic sur un bouton de la barre ne fait PAS
        sortir le focus de l'éditeur (sinon la sélection était perdue et la
        mise en forme s'appliquait au mauvais passage — comportement
@@ -2918,6 +2932,7 @@ function onToggleFlattenAll() {
         const picker = wrap && wrap.querySelector('input[type=color][data-color-for="' + clearColorBtn.dataset.clearColor + '"]');
         if (hidden) hidden.value = '';
         if (picker) picker.value = '#ffffff';   // blanc = défaut (étiquette sans bandeau coloré)
+        if (clearColorBtn.dataset.clearColor === 'contentBg') previewContentBg(formEl, '');
         return;
       }
       const clearBtn = e.target.closest('[data-clear]');
@@ -2937,6 +2952,7 @@ function onToggleFlattenAll() {
         const wrap = titleColor.closest('.field');
         const hidden = wrap && wrap.querySelector('input[type=hidden][data-field="' + titleColor.dataset.colorFor + '"]');
         if (hidden) hidden.value = titleColor.value;
+        if (titleColor.dataset.colorFor === 'contentBg') previewContentBg(formEl, titleColor.value);
         return;
       }
       /* Couleurs du texte : l'application « en direct » pendant le choix
@@ -3158,12 +3174,13 @@ function applyRteLineHeight(editor, lineHeightVal) {
     if (kind === 'richtext') {
       const T = App.schema.Types.richtext;
       titleHtml = T.modalTitleHtml(value);
-      titleText = (value && value.title && App.utils.stripHtml(String(value.title))) ||
-        (m.label || 'Texte enrichi');
-      body = '<div class="modal-rich">' +
+      /* Titre vide : pas d'étiquette du tout (comme chez l'élève) — fenêtre sans bandeau. */
+      titleText = (value && value.title && App.utils.stripHtml(String(value.title)).trim()) || '';
+      if (!titleText) titleHtml = '';
+      body = '<div class="modal-rich"' + (T.contentStyleOf ? T.contentStyleOf(value) : '') + '>' +
         ((value && value.html) ? App.utils.resolveMediaInHtml(value.html) : '<p class="muted">(Contenu vide)</p>') +
         '</div>';
-      tc = (value && typeof value.titleColor === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(value.titleColor))
+      tc = (titleText && value && typeof value.titleColor === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(value.titleColor))
         ? ' style="background:' + esc(value.titleColor) + ';color:' + App.utils.contrastText(value.titleColor) +
           ';border-bottom-color:' + esc(value.titleColor) + '"' : '';
     } else {

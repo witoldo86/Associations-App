@@ -2978,3 +2978,7 @@ body.student-mode .slot .slot-hint{text-align:center}
 .mem-card.is-matched .mem-card-face{box-shadow:0 0 0 3px #16a34a,0 2px 6px rgba(0,0,0,.2)}
 .mem-card.is-matched{cursor:default}
 .mem-end{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);z-index:5;max-width:92%;padding:.7rem 1rem;border-radius:12px;background:#fff;border:2px solid #16a34a;box-shadow:0 10px 24px rgba(0,0,0,.25);text-align:center}
+
+/* Fenêtre de lecture sans titre : aucun bandeau d'étiquette (le bouton ✕ et le badge « Question(s) » restent). */
+.modal-head:has(> h3:empty){ background:transparent !important; border-bottom:0 !important; padding:.35rem .5rem; justify-content:flex-end; gap:.5rem; }
+.modal-head:has(> h3:empty) > h3{ display:none; }

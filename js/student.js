@@ -1633,6 +1633,9 @@
         const head = '<div class="info-module"><h4>' + esc(modLabel(m)) + '</h4>';
         if (m.infoMode === 'title') {
           const dv = infoDataOf(m);
+          /* Texte enrichi SANS titre : aucune étiquette dans le panneau (ni titre de repli,
+             ni nom du module). */
+          if (m.kind === 'richtext' && !(dv && dv.title && App.utils.stripHtml(String(dv.title)).trim())) return '';
           /* Étiquette = bandeau coloré, texte lisible (contraste automatique). */
           const tc = (dv && dv.titleColor && /^#[0-9a-fA-F]{3,8}$/.test(dv.titleColor))
             ? ' style="background:' + esc(dv.titleColor) + ';color:' + esc(App.utils.contrastText(dv.titleColor)) + ';border-color:' + esc(dv.titleColor) + '"' : '';
@@ -1692,7 +1695,8 @@
 
     let body = '';
     if (m.kind === 'richtext') {
-      body = '<div class="modal-rich">' + App.utils.resolveMediaInHtml(v.html || '') + '</div>';
+      body = '<div class="modal-rich"' + (App.schema.Types.richtext.contentStyleOf ? App.schema.Types.richtext.contentStyleOf(v) : '') + '>' +
+        App.utils.resolveMediaInHtml(v.html || '') + '</div>';
     } else if (m.kind === 'text') {
       body = '<p class="modal-info-text">' + esc(v) + '</p>';
     } else if (m.kind === 'audio' || m.kind === 'video' || m.kind === 'url') {
