@@ -2649,6 +2649,7 @@ function onToggleFlattenAll() {
             <input id="${id}_url" type="text" placeholder="URL (https://…) ou chemin (ressources/photo.jpg)" value="${isUrl?esc(value):''}">
             <span class="or">ou</span>
             <input id="${id}_file" type="file" accept="${esc(field.accept||'')}">
+            ${(App.resources && App.resources.canBrowse && App.resources.canBrowse()) ? '<button type="button" class="btn small" data-res-browse="' + id + '" title="Choisir un fichier dans le dossier ressources">📂 ressources</button>' : ''}
           </div>
           ${(App.resources && App.resources.enabled()) ? '<span class="hint">📁 Mode « dossier ressources » actif : le fichier choisi n\u2019est pas importé, seul son chemin <code>' + esc(App.resources.base()) + 'nom</code> est mémorisé (copiez le fichier dans ce dossier).</span>' : ''}
           ${showPreview ? `
@@ -2934,6 +2935,19 @@ function onToggleFlattenAll() {
         if (hidden) hidden.value = '';
         if (picker) picker.value = '#ffffff';   // blanc = défaut (étiquette sans bandeau coloré)
         if (clearColorBtn.dataset.clearColor === 'contentBg') previewContentBg(formEl, '');
+        return;
+      }
+      const resBtn = e.target.closest('[data-res-browse]');
+      if (resBtn) {
+        e.preventDefault();
+        const fid = resBtn.dataset.resBrowse;
+        App.resources.browse({ onPick: (path) => {
+          document.getElementById(fid).value = path;
+          const u = document.getElementById(fid + '_url'); if (u) u.value = path;
+          const fl = document.getElementById(fid + '_file'); if (fl) fl.value = '';
+          const pv = document.getElementById(fid + '_preview');
+          if (pv) { pv.querySelector('img').src = resolveSrc(path); pv.hidden = false; }
+        } });
         return;
       }
       const clearBtn = e.target.closest('[data-clear]');
