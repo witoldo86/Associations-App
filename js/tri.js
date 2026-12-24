@@ -635,7 +635,8 @@
     tItems.forEach((el) => { el.style.zoom = sT === 1 ? '' : String(sT); });
     box.style.setProperty('--tri-card-w', Math.round(trainThumb.w * sT * TRAIN_SCALE + padX) + 'px');
     box.style.setProperty('--tri-card-h', Math.round(trainThumb.h * sT * TRAIN_SCALE + padY) + 'px');
-    box.querySelectorAll('.tri-item').forEach((el) => { el.style.zoom = ''; });
+    /* Les éléments posés dans les places gardent la MÊME taille que dans le bac de mélange. */
+    box.querySelectorAll('.tri-item').forEach((el) => { el.style.zoom = sT === 1 ? '' : String(sT); });
   }
 
   function fitTriTeacher() {

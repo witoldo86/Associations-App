@@ -3028,3 +3028,43 @@ body.student-mode .slot .slot-hint{text-align:center}
 .res-ico img{ max-width:100%; max-height:84px; object-fit:contain; border-radius:6px; }
 .res-name{ font-size:.8rem; word-break:break-all; text-align:center; }
 .res-empty{ grid-column:1/-1; color:#64748b; text-align:center; }
+
+/* ===== Essai de layout : enchaînement des tableaux à gauche (empilé) ===== */
+@media (min-width: 1100px){
+  body.seq-left:not(.student-mode) #view-teacher{ padding-left:calc(var(--seq-w,330px) + 1rem); }
+  body.seq-left:not(.student-mode) .mq-tables{
+    position:fixed; left:0; top:var(--app-header-h,70px); bottom:0; width:var(--seq-w,330px); z-index:30;
+    display:flex; flex-direction:column; gap:.5rem; box-sizing:border-box; padding:.6rem .7rem;
+    background:#f8fafc; border-right:1px solid #cbd5e1; overflow:hidden; margin:0;
+  }
+  body.seq-left:not(.student-mode) .mq-tables .mq-tables-title{ order:-3; font-weight:700; font-size:1rem; }
+  body.seq-left:not(.student-mode) .mq-tables .mq-tb-zones{ display:contents; }
+  body.seq-left:not(.student-mode) .mq-tables .mq-course-name{ order:-1; margin:0; min-width:0; max-width:none; width:100%; box-sizing:border-box; }
+  /* Outils : espace fixe en haut de la zone */
+  body.seq-left:not(.student-mode) .mq-tables .mq-tools-zone{ order:-2; flex:0 0 auto; padding:.35rem .5rem .5rem; }
+  body.seq-left:not(.student-mode) .mq-tables .mq-tools-row{ flex-wrap:nowrap; }
+  body.seq-left:not(.student-mode) .mq-tables .mq-tools-row .mq-tb-add{ flex:1 1 auto; }
+  /* Tableaux et transitions : pile verticale défilante */
+  body.seq-left:not(.student-mode) .mq-tables .mq-seq-zone{ flex:1 1 auto; min-height:0; overflow-y:auto; }
+  body.seq-left:not(.student-mode) .mq-tables .mq-seq-row{ flex-direction:column; flex-wrap:nowrap; align-items:stretch; gap:.2rem; counter-reset:tb; }
+  body.seq-left:not(.student-mode) .mq-tables .mq-seq-row > .mq-tb-pill{ width:100%; box-sizing:border-box; display:flex; align-items:center; gap:.45rem; text-align:left; justify-content:flex-start; }
+  body.seq-left:not(.student-mode) .mq-tables .mq-seq-row .mq-tb-label{ max-width:none; flex:1 1 auto; min-width:0; }
+  body.seq-left:not(.student-mode) .mq-tables .mq-seq-row > .mq-tb-pill[data-tb-act="switch"]::before{
+    counter-increment:tb; content:counter(tb); flex:0 0 auto; min-width:1.5em; height:1.5em; border-radius:999px;
+    background:#2563eb; color:#fff; font-size:.75em; font-weight:700; display:inline-flex; align-items:center; justify-content:center;
+  }
+  /* Transitions : « briques » intermédiaires entre deux tableaux */
+  body.seq-left:not(.student-mode) .mq-tables .mq-seq-row > .mq-tb-chain{
+    align-self:center; width:70%; min-height:1.55rem; padding:.1rem .4rem; box-sizing:border-box;
+    border:1px solid #7c3aed; border-radius:6px; background:#ede9fe; color:#5b21b6; font-size:.85rem; cursor:pointer;
+  }
+  body.seq-left:not(.student-mode) .mq-tables .mq-seq-row > .mq-tb-chain::after{ content:" transition"; font-size:.72rem; color:#6d28d9; }
+  body.seq-left:not(.student-mode) .mq-tables .mq-seq-row > .mq-tb-chain:hover{ background:#ddd6fe; border-color:#6d28d9; }
+  body.seq-left:not(.student-mode) .mq-tables .tb-drop-before{ box-shadow:0 -3px 0 #2563eb !important; }
+  body.seq-left:not(.student-mode) .mq-tables .tb-drop-after{ box-shadow:0 3px 0 #2563eb !important; }
+}
+
+@media (min-width: 1100px){
+  body.seq-left:not(.student-mode) .mq-tables .mq-tools-row .mq-tb-pill{ white-space:nowrap; padding-left:.55rem; padding-right:.55rem; }
+  body.seq-left:not(.student-mode) .mq-tables .mq-seq-zone, body.seq-left:not(.student-mode) .mq-tables .mq-tools-zone{ min-width:0; box-sizing:border-box; }
+}

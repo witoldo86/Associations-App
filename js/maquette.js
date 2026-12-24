@@ -2145,7 +2145,10 @@
     /* Tableau : la moitié gauche de la pastille survolée insère AVANT
        elle, la moitié droite APRÈS elle. */
     const r = seqDrag.hover.getBoundingClientRect();
-    const before = (e.clientX - r.left) < r.width / 2;
+    /* Enchaînement empilé (colonne) : on compare la position verticale. */
+    const rowEl = seqDrag.hover.closest('.mq-seq-row');
+    const vert = !!rowEl && getComputedStyle(rowEl).flexDirection === 'column';
+    const before = vert ? ((e.clientY - r.top) < r.height / 2) : ((e.clientX - r.left) < r.width / 2);
     seqDrag.hover.classList.toggle('tb-drop-before', before);
     seqDrag.hover.classList.toggle('tb-drop-after', !before);
   }

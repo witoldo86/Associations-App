@@ -56,5 +56,28 @@
       sub.addEventListener('change', () => { sub.value = App.resources.setSubdir(sub.value); document.dispatchEvent(new CustomEvent('resources:subdir')); });
     }
   }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+  /* Essai de layout : enchaînement à gauche (réglage mémorisé, activé par défaut). */
+  function initSeqLeft() {
+    const KEY = 'assoc3:seqLeft';
+    const on = () => { try { return localStorage.getItem(KEY) !== '0'; } catch (e) { return true; } };
+    const apply = () => document.body.classList.toggle('seq-left', on());
+    apply();
+    const chk = document.getElementById('seq-left-mode');
+    if (chk) {
+      chk.checked = on();
+      chk.addEventListener('change', () => { try { localStorage.setItem(KEY, chk.checked ? '1' : '0'); } catch (e) { /* ignoré */ } apply(); });
+    }
+    /* Hauteur de l'en-tête (la colonne de gauche se cale dessous, même après défilement). */
+    const hdr = document.querySelector('.app-header');
+    const setH = () => {
+      const b = hdr ? Math.max(0, Math.ceil(hdr.getBoundingClientRect().bottom)) : 0;
+      document.documentElement.style.setProperty('--app-header-h', b + 'px');
+    };
+    setH();
+    window.addEventListener('scroll', setH, { passive: true });
+    window.addEventListener('resize', setH);
+    if (hdr && typeof ResizeObserver !== 'undefined') new ResizeObserver(setH).observe(hdr);
+  }
+  function initAll() { init(); initSeqLeft(); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initAll); else initAll();
 })();
