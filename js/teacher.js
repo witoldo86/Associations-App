@@ -2869,7 +2869,7 @@ function onToggleFlattenAll() {
                 </div>
                 <div class="rte-tb-img" aria-label="Options d'image">
                   <span class="rte-tb-cap">Image</span>
-                  <button type="button" class="rte-btn rte-img-import" data-action="rte-image" title="Importer une image dans le texte">🖼 Importer</button>
+                  <button type="button" class="rte-btn rte-img-import" data-action="rte-image" title="Ajouter une image dans le texte">🖼 +</button>
                   <div class="rte-img-line">
                     <button type="button" class="rte-btn" data-img-align="left" title="Image à gauche (le texte l'entoure). Cliquez d'abord sur l'image." aria-label="Image à gauche"><span class="rte-ia rte-ia-left"></span></button>
                     <button type="button" class="rte-btn" data-img-align="center" title="Image centrée. Cliquez d'abord sur l'image." aria-label="Image centrée"><span class="rte-ia rte-ia-center"></span></button>
@@ -2916,9 +2916,20 @@ function onToggleFlattenAll() {
     ed.style.color = ok ? App.utils.contrastText(color) : '';
   }
 
+  /* Aperçu DIRECT de la couleur d'étiquette : l'éditeur « Titre » prend la couleur du bandeau. */
+  function previewTitleBg(scope, color) {
+    const ed = (scope || document).querySelector('[data-rte-field="title"] .rte-editor');
+    if (!ed) return;
+    const ok = typeof color === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(color);
+    ed.style.background = ok ? color : '';
+    ed.style.color = ok ? App.utils.contrastText(color) : '';
+  }
+
   function bindFieldEvents(formEl) {
     const cbHidden = formEl.querySelector('input[type=hidden][data-field="contentBg"]');
     if (cbHidden && cbHidden.value) previewContentBg(formEl, cbHidden.value);
+    const tcHidden = formEl.querySelector('input[type=hidden][data-field="titleColor"]');
+    if (tcHidden && tcHidden.value) previewTitleBg(formEl, tcHidden.value);
     /* Fiabilité des outils : le clic sur un bouton de la barre ne fait PAS
        sortir le focus de l'éditeur (sinon la sélection était perdue et la
        mise en forme s'appliquait au mauvais passage — comportement
@@ -3047,6 +3058,7 @@ function onToggleFlattenAll() {
         if (hidden) hidden.value = '';
         if (picker) picker.value = '#ffffff';   // blanc = défaut (étiquette sans bandeau coloré)
         if (clearColorBtn.dataset.clearColor === 'contentBg') previewContentBg(formEl, '');
+        if (clearColorBtn.dataset.clearColor === 'titleColor') previewTitleBg(formEl, '');
         return;
       }
       const resBtn = e.target.closest('[data-res-browse]');
@@ -3080,6 +3092,7 @@ function onToggleFlattenAll() {
         const hidden = wrap && wrap.querySelector('input[type=hidden][data-field="' + titleColor.dataset.colorFor + '"]');
         if (hidden) hidden.value = titleColor.value;
         if (titleColor.dataset.colorFor === 'contentBg') previewContentBg(formEl, titleColor.value);
+        if (titleColor.dataset.colorFor === 'titleColor') previewTitleBg(formEl, titleColor.value);
         return;
       }
       /* Couleurs du texte : l'application « en direct » pendant le choix

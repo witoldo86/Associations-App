@@ -116,3 +116,45 @@
 
   doc.body.classList.add('rte-floating');
 })();
+
+/* ---------------------------------------------------------------------------------------------
+   Titre (étiquette) de la fenêtre de lecture : couleurs de texte
+   Quand le bandeau porte une couleur d'étiquette, les couleurs de texte posées dans le titre
+   étaient TOUTES retirées (pour éviter un texte de la teinte du bandeau). Désormais :
+   - un passage SURLIGNÉ garde la couleur choisie par le prof (le surlignage assure le contraste) ;
+     s'il n'a pas de couleur propre, il reçoit une encre lisible sur son surlignage ;
+   - ailleurs, la couleur est retirée comme avant (le texte suit le contraste du bandeau).
+   --------------------------------------------------------------------------------------------- */
+(function () {
+  const App = window.App;
+  const T = App && App.schema && App.schema.Types && App.schema.Types.richtext;
+  if (!T || typeof T.titleHtmlOf !== 'function') return;
+  const HEX = /^#[0-9a-fA-F]{3,8}$/;
+  T.modalTitleHtml = function (v) {
+    const rich = T.titleHtmlOf(v);
+    if (!rich) return '';
+    const hasBandeau = !!(v && typeof v.titleColor === 'string' && HEX.test(v.titleColor));
+    if (!hasBandeau) return rich;
+    const tpl = document.createElement('template');
+    tpl.innerHTML = rich;
+    tpl.content.querySelectorAll('*').forEach((el) => {
+      if (!el.style) return;
+      const hlHost = el.style.backgroundColor ? el : (el.closest ? el.closest('[style*="background"]') : null);
+      const hl = hlHost && hlHost.style ? hlHost.style.backgroundColor : '';
+      if (hl) {
+        if (!el.style.color && el === hlHost) {
+          const m = /^rgb\((\d+),\s*(\d+),\s*(\d+)\)$/.exec(hl);
+          if (m) {
+            const hex = '#' + [m[1], m[2], m[3]].map((n) => ('0' + Number(n).toString(16)).slice(-2)).join('');
+            el.style.color = App.utils.contrastText(hex);
+          }
+        }
+        return;                       // couleur du prof conservée sur texte surligné
+      }
+      el.style.removeProperty('color');
+    });
+    const box = document.createElement('div');
+    box.appendChild(tpl.content);
+    return box.innerHTML;
+  };
+})();

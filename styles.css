@@ -3209,6 +3209,7 @@ body .tri-workspace.tri-adapt .tri-zone .item-info .rich{
 
 
 
+
 /* ===== v151 — fenêtres et questions attachées aux éléments (Tri, Memory) + bouton Questions du titre ===== */
 .tri-item { position: relative; }
 .tri-item-fx {
@@ -3292,3 +3293,9 @@ body.rte-floating .rte-tb-grip:active { cursor: grabbing; }
 .rte-ia-left::before { left: 0; } .rte-ia-left::after { left: 10px; }
 .rte-ia-center::before { left: 5px; } .rte-ia-center::after { display: none; }
 .rte-ia-right::before { right: 0; } .rte-ia-right::after { right: 10px; left: auto; }
+
+/* ===== Fenêtre de lecture : titre aligné, fond de contenu jusqu'aux bords ===== */
+.modal-head h3 { flex: 1 1 auto; min-width: 0; }
+.modal-head h3 > div, .modal-head h3 > p { margin: 0; }
+.modal-body:has(> .modal-rich[style*="background"]) { padding: 0; }
+.modal-body > .modal-rich[style*="background"] { border-radius: 0 0 12px 12px; margin: 0; padding: 1rem 1.1rem; }
