@@ -633,6 +633,18 @@
 
   /* v143 : titre du tableau de bord = TYPE d'activité en grand + champ
      « Nom de l'activité » (prof seulement). Partagé par les 4 types. */
+    /* Icônes des activités : SVG (couleur du texte) pour Associations et Tri, émojis pour les autres. */
+  const ACT_SVG = {
+    assoc: '<svg class="act-svg" viewBox="0 0 60 40" width="1.5em" height="1em" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="9" width="17" height="22" rx="3"/><rect x="41" y="9" width="17" height="22" rx="3"/><line x1="24" y1="20" x2="36" y2="20"/><polyline points="30.3,16.9 36.0,20.0 30.3,23.1"/><polyline points="29.7,23.1 24.0,20.0 29.7,16.9"/></svg>',
+    tri: '<svg class="act-svg" viewBox="0 0 60 40" width="1.5em" height="1em" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="10" width="17" height="20" rx="3"/><rect x="41" y="22" width="17" height="13" rx="3"/><rect x="41" y="4" width="17" height="13" rx="3"/><line x1="20" y1="20" x2="38" y2="28"/><polyline points="34.0,22.9 38.0,28.0 31.5,28.5"/><line x1="20" y1="20" x2="38" y2="12"/><polyline points="31.5,11.5 38.0,12.0 34.0,17.1"/></svg>'
+  };
+  const ACT_EMO = { quizz: '\u2753', puzzle: '\uD83E\uDDE9', memory: '\uD83C\uDCCF' };
+  function actIcon(type) {
+    const t = (type === 'tri' || type === 'quizz' || type === 'puzzle' || type === 'memory') ? type : 'assoc';
+    return '<span class="act-ico act-ico-' + t + '" aria-hidden="true">' + (ACT_SVG[t] || ACT_EMO[t] || '') + '</span>';
+  }
+  M.activityIcon = actIcon;
+
   M.titleHtml = function (type) {
     const TL = { assoc: 'ASSOCIATIONS', tri: 'TRI', quizz: 'QUIZZ', puzzle: 'PUZZLE', memory: 'MEMORY' };
     let nm = '';
@@ -1378,23 +1390,23 @@
       html:
         '<div class="seq-add-menu">' +
         '<button type="button" class="seq-add-btn" data-seq-add="assoc">' +
-        '<strong>Associations</strong>' +
+        '<strong>' + actIcon('assoc') + ' Associations</strong>' +
         '<small>Réserve d\'étiquettes à déposer sur le plateau (l\'exercice historique de l\'application).</small>' +
         '</button>' +
         '<button type="button" class="seq-add-btn" data-seq-add="tri">' +
-        '<strong>Tri</strong>' +
+        '<strong>' + actIcon('tri') + ' Tri</strong>' +
         '<small>Une collection d\'éléments à trier dans plusieurs bacs.</small>' +
         '</button>' +
         '<button type="button" class="seq-add-btn" data-seq-add="quizz">' +
-        '<strong>Quizz</strong>' +
+        '<strong>' + actIcon('quizz') + ' Quizz</strong>' +
         '<small>Des questions (image, texte enrichi, page web, son, vidéo) et des réponses — QCM ou saisie libre.</small>' +
         '</button>' +
         '<button type="button" class="seq-add-btn" data-seq-add="puzzle">' +
-        '<strong>Puzzle</strong>' +
+        '<strong>' + actIcon('puzzle') + ' Puzzle</strong>' +
         '<small>Une image découpée en pièces à reconstituer (chrono et points au choix).</small>' +
         '</button>' +
         '<button type="button" class="seq-add-btn" data-seq-add="memory">' +
-        '<strong>Memory</strong>' +
+        '<strong>' + actIcon('memory') + ' Memory</strong>' +
         '<small>Des paires de cartes à retrouver (images, textes), avec mémorisation, pénalité et chrono au choix.</small>' +
         '</button>' +
         '</div>' +
@@ -1552,7 +1564,7 @@
       const isPuzzle = App.state.tableType ? App.state.tableType(i) === 'puzzle' : false;
       const isMemory = App.state.tableType ? App.state.tableType(i) === 'memory' : false;
       seq.push('<button type="button" class="mq-tb-pill' + (i === cur && !seqCourseSel ? ' is-current' : '') + (isTri ? ' mq-tb-type-tri' : '') + '" data-tb-act="switch" data-tb-i="' + i + '"' +
-        ' title="Travailler sur ce tableau — ou glisser la pastille pour réordonner la séquence' + (isTri ? ' (exercice de tri)' : (isQuizz ? ' (quizz)' : (isPuzzle ? ' (puzzle)' : (isMemory ? ' (memory)' : '')))) + '">' + '<span class="mq-tb-label">' + esc(App.state.tableLabel(i)) + '</span></button>');
+        ' title="Travailler sur ce tableau — ou glisser la pastille pour réordonner la séquence' + (isTri ? ' (exercice de tri)' : (isQuizz ? ' (quizz)' : (isPuzzle ? ' (puzzle)' : (isMemory ? ' (memory)' : '')))) + '">' + '<span class="mq-tb-label">' + actIcon(App.state.tableType ? App.state.tableType(i) : 'assoc') + ' <span class="mq-tb-name">' + (esc(App.state.tableName(i) || '') || (i + 1)) + '</span></span></button>');
     });
     /* Fin de l'enchaînement : transition vers la fenêtre finale, puis la fenêtre. */
     if (!blankMode && tables.length) {
@@ -1617,30 +1629,30 @@
             'Le type d\'une activité est fixé à sa création.</p>' +
             '<div class="mq-blank-choices">' +
               '<button type="button" class="mq-blank-btn" data-blank-new="assoc">' +
-                '<strong>🧩 Associations</strong>' +
+                '<strong>' + actIcon('assoc') + ' Associations</strong>' +
                 '<small>Réserve d\'étiquettes à déposer sur le plateau (l\'exercice historique de l\'application).</small>' +
               '</button>' +
               '<button type="button" class="mq-blank-btn" data-blank-new="tri">' +
-                '<strong>🗂 Tri</strong>' +
+                '<strong>' + actIcon('tri') + ' Tri</strong>' +
                 '<small>Une collection d\'éléments à trier dans plusieurs bacs.</small>' +
               '</button>' +
               '<button type="button" class="mq-blank-btn" data-blank-new="quizz">' +
-                '<strong>❓ Quizz</strong>' +
+                '<strong>' + actIcon('quizz') + ' Quizz</strong>' +
                 '<small>Des questions (image, texte, page web, son, vidéo) et des réponses — QCM ou saisie libre.</small>' +
               '</button>' +
               '<button type="button" class="mq-blank-btn" data-blank-new="puzzle">' +
-                '<strong>🧩 Puzzle</strong>' +
+                '<strong>' + actIcon('puzzle') + ' Puzzle</strong>' +
                 '<small>Une image découpée en pièces à reconstituer (chrono et points au choix).</small>' +
               '</button>' +
               '<button type="button" class="mq-blank-btn" data-blank-new="memory">' +
-                '<strong>🃏 Memory</strong>' +
+                '<strong>' + actIcon('memory') + ' Memory</strong>' +
                 '<small>Des paires de cartes à retrouver (images, textes), avec mémorisation, pénalité et chrono au choix.</small>' +
               '</button>' +
             '</div>' +
-            '<div class="mq-blank-options" style="margin-top:1rem;padding-top:.75rem;border-top:1px solid #e2e8f0">' +
-              '<label class="inline" style="gap:.45rem"><input type="checkbox" data-course-intro-on' + (blankIntroOn() ? ' checked' : '') + '> ' +
-              'Afficher une fenêtre d\u2019information sur le parcours avant le début (texte enrichi)</label> ' +
-              '<button type="button" class="btn small" data-course-intro-edit>✎ Rédiger le contenu</button>' +
+            '<div class="mq-blank-options" style="margin-top:1rem;padding-top:.75rem;border-top:1px solid #e2e8f0;text-align:center">' +
+              '<button type="button" class="btn link" data-course-intro-edit title="Ouvre l\u2019\u00e9diteur : d\u00e8s qu\u2019un contenu est r\u00e9dig\u00e9, la fen\u00eatre est cr\u00e9\u00e9e">' +
+              '\u270e Afficher une fen\u00eatre d\u2019information sur le parcours avant le d\u00e9but (texte enrichi)' +
+              (blankIntroOn() ? ' \u2014 r\u00e9dig\u00e9e \u2713' : '') + '</button>' +
             '</div>' +
           '</div>';
       }

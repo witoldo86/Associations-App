@@ -1056,12 +1056,11 @@
     App.modal.open({
       title: 'Fenêtre d\u2019information du parcours',
       html: '<div class="course-dialog">' +
-        '<label class="quizz-mode-radio"><input type="checkbox" id="course-intro-on"' + (intro.on ? ' checked' : '') + '> ' +
-        '<strong>Afficher une fenêtre d\u2019information avant le début du parcours</strong>' +
-        '<span class="hint"> l\u2019élève la voit une fois, avant la première activité.</span></label>' +
+        '<p class="hint">Cette fenêtre est vue une fois par l\u2019élève, avant la première activité. ' +
+        'Dès qu\u2019un contenu est rédigé, elle est créée ; pour la supprimer, videz le contenu.</p>' +
         (T.valueFieldsetHtml ? T.valueFieldsetHtml('richtext', intro.html, COURSE_INTRO_KEY, 'Contenu de la fenêtre')
           : '<p class="hint">(éditeur de contenu indisponible)</p>') +
-        '<p class="hint">Si le contenu est vide, rien ne s\u2019affiche même si l\u2019option est cochée.</p>' +
+        '<p class="hint">Contenu vide : aucune fenêtre n\u2019est affichée.</p>' +
         '<div class="form-actions"><button type="button" class="btn" data-close>Annuler</button>' +
         '<button type="button" class="btn primary" id="course-intro-save">Enregistrer</button></div></div>'
     });
@@ -1069,11 +1068,14 @@
     if (box && T.valueBind) T.valueBind(box);
     const save = document.getElementById('course-intro-save');
     if (save) save.addEventListener('click', () => {
-      const chk = document.getElementById('course-intro-on');
       let built = null;
       try { built = App.schema.buildPayload('richtext', T.valueCollect('richtext', COURSE_INTRO_KEY)); } catch (err) {}
       const c = St.course();
-      c.intro = { on: !!(chk && chk.checked), html: built || (c.intro && c.intro.html) || { title: '', html: '' } };
+      const h = built || (c.intro && c.intro.html) || { title: '', html: '' };
+      /* La fenêtre existe dès que le contenu comporte quelque chose (texte, titre ou média). */
+      const strip = (x) => (App.utils.stripHtml ? App.utils.stripHtml(String(x || '')) : String(x || '')).replace(/\s+/g, ' ').trim();
+      const hasContent = !!(strip(h.title) || strip(h.html) || /<(img|video|audio|iframe)\b/i.test(String(h.html || '')));
+      c.intro = { on: hasContent, html: h };
       St.saveCourse();
       App.modal.close();
     });
@@ -2821,57 +2823,67 @@ function onToggleFlattenAll() {
   function rteToolbarHtml() {
     return `
             <div class="rte-toolbar">
-              <button type="button" class="rte-btn" data-cmd="bold" title="Gras"><b>G</b></button>
-              <button type="button" class="rte-btn" data-cmd="italic" title="Italique"><i>I</i></button>
-              <button type="button" class="rte-btn" data-cmd="underline" title="Souligné"><u>S</u></button>
-              <span class="rte-sep"></span>
-              <button type="button" class="rte-btn" data-cmd="justifyLeft" title="Aligner à gauche" aria-label="Aligner à gauche">◧</button>
-              <button type="button" class="rte-btn" data-cmd="justifyCenter" title="Centrer" aria-label="Centrer">▣</button>
-              <button type="button" class="rte-btn" data-cmd="justifyRight" title="Aligner à droite" aria-label="Aligner à droite">◨</button>
-              <span class="rte-sep"></span>
-              <select class="rte-select rte-font" title="Police d'écriture" aria-label="Police d'écriture">
-                <option value="">Police par défaut</option>
-                <option value="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">Sans-serif (système)</option>
-                <option value="Georgia, 'Times New Roman', serif">Serif (Georgia)</option>
-                <option value="'Trebuchet MS', sans-serif">Trebuchet</option>
-                <option value="Verdana, sans-serif">Verdana</option>
-                <option value="'Courier New', monospace">Monospace</option>
-              </select>
-              <select class="rte-select rte-size" title="Taille du texte" aria-label="Taille du texte">
-                <option value="">Taille</option>
-                <option value="0.85rem">Petit</option>
-                <option value="1rem">Normal</option>
-                <option value="1.2rem">Grand</option>
-                <option value="1.45rem">Très grand</option>
-                <option value="2.9rem">Énorme</option>
-                <option value="5.8rem">Gigantesque</option>
-              </select>
-              <select class="rte-select rte-lineheight" title="Interlignage" aria-label="Interlignage">
-                <option value="">Interligne</option>
-                <option value="1.2">Serré (1,2)</option>
-                <option value="1.5">Standard (1,5)</option>
-                <option value="1.85">Aéré (1,85)</option>
-                <option value="2.2">Large (2,2)</option>
-              </select>
-              <span class="rte-sep"></span>
-              <label class="rte-color"><input type="color" class="rte-color-input" data-color="fore" value="#dc2626"><span>Couleur</span></label>
-              <button type="button" class="rte-btn" data-apply-color="fore" title="Appliquer la couleur choisie" aria-label="Appliquer la couleur choisie">✓</button>
-              <label class="rte-color"><input type="color" class="rte-color-input" data-color="back" value="#fef3c7"><span>Surligner</span></label>
-              <button type="button" class="rte-btn" data-apply-color="back" title="Appliquer la couleur de surlignage choisie" aria-label="Appliquer le surlignage choisi">✓</button>
-              <button type="button" class="rte-btn" data-clear-hilite="1" title="Enlever totalement le surlignage" aria-label="Enlever totalement le surlignage">⬜</button>
-              <span class="rte-sep"></span>
-              <button type="button" class="rte-btn" data-action="rte-image" title="Insérer une image">🖼</button>
-              <button type="button" class="rte-btn" data-img-align="left" title="Image : à gauche (le texte l'entoure). Cliquez d'abord sur l'image." aria-label="Image à gauche">🖼◧</button>
-              <button type="button" class="rte-btn" data-img-align="center" title="Image : centrée. Cliquez d'abord sur l'image." aria-label="Image centrée">🖼▣</button>
-              <button type="button" class="rte-btn" data-img-align="right" title="Image : à droite (le texte l'entoure). Cliquez d'abord sur l'image." aria-label="Image à droite">🖼◨</button>
-              <select class="rte-img-size" data-img-size title="Taille de l'image sélectionnée" aria-label="Taille de l'image">
-                <option value="">Taille image</option>
-                <option value="25">25 %</option>
-                <option value="50">50 %</option>
-                <option value="75">75 %</option>
-                <option value="100">100 %</option>
-              </select>
-              <button type="button" class="rte-btn" data-cmd="clear" title="Effacer la mise en forme">✕</button>
+              <div class="rte-tb-grip" data-rte-grip title="Glisser pour déplacer cette fenêtre d'options">⠿ Mise en forme</div>
+              <div class="rte-tb-body">
+                <div class="rte-tb-text">
+                  <button type="button" class="rte-btn" data-cmd="bold" title="Gras"><b>G</b></button>
+                  <button type="button" class="rte-btn" data-cmd="italic" title="Italique"><i>I</i></button>
+                  <button type="button" class="rte-btn" data-cmd="underline" title="Souligné"><u>S</u></button>
+                  <span class="rte-sep"></span>
+                  <button type="button" class="rte-btn" data-cmd="justifyLeft" title="Texte aligné à gauche" aria-label="Texte aligné à gauche"><span class="rte-ta rte-ta-left"></span></button>
+                  <button type="button" class="rte-btn" data-cmd="justifyCenter" title="Texte centré" aria-label="Texte centré"><span class="rte-ta rte-ta-center"></span></button>
+                  <button type="button" class="rte-btn" data-cmd="justifyRight" title="Texte aligné à droite" aria-label="Texte aligné à droite"><span class="rte-ta rte-ta-right"></span></button>
+                  <span class="rte-sep"></span>
+                  <select class="rte-select rte-font" title="Police d'écriture" aria-label="Police d'écriture">
+                    <option value="">Police par défaut</option>
+                    <option value="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">Sans-serif (système)</option>
+                    <option value="Georgia, 'Times New Roman', serif">Serif (Georgia)</option>
+                    <option value="'Trebuchet MS', sans-serif">Trebuchet</option>
+                    <option value="Verdana, sans-serif">Verdana</option>
+                    <option value="'Courier New', monospace">Monospace</option>
+                  </select>
+                  <select class="rte-select rte-size" title="Taille du texte" aria-label="Taille du texte">
+                    <option value="">Taille</option>
+                    <option value="0.85rem">Petit</option>
+                    <option value="1rem">Normal</option>
+                    <option value="1.2rem">Grand</option>
+                    <option value="1.45rem">Très grand</option>
+                    <option value="2.9rem">Énorme</option>
+                    <option value="5.8rem">Gigantesque</option>
+                  </select>
+                  <select class="rte-select rte-lineheight" title="Interlignage" aria-label="Interlignage">
+                    <option value="">Interligne</option>
+                    <option value="1.2">Serré (1,2)</option>
+                    <option value="1.5">Standard (1,5)</option>
+                    <option value="1.85">Aéré (1,85)</option>
+                    <option value="2.2">Large (2,2)</option>
+                  </select>
+                  <span class="rte-sep"></span>
+                  <label class="rte-color"><input type="color" class="rte-color-input" data-color="fore" value="#dc2626"><span>Couleur</span></label>
+                  <button type="button" class="rte-btn" data-apply-color="fore" title="Appliquer la couleur choisie" aria-label="Appliquer la couleur choisie">✓</button>
+                  <label class="rte-color"><input type="color" class="rte-color-input" data-color="back" value="#fef3c7"><span>Surligner</span></label>
+                  <button type="button" class="rte-btn" data-apply-color="back" title="Appliquer la couleur de surlignage choisie" aria-label="Appliquer le surlignage choisi">✓</button>
+                  <button type="button" class="rte-btn" data-clear-hilite="1" title="Enlever totalement le surlignage" aria-label="Enlever totalement le surlignage">⬜</button>
+                  <span class="rte-sep"></span>
+                  <button type="button" class="rte-btn" data-cmd="clear" title="Effacer la mise en forme">✕</button>
+                </div>
+                <div class="rte-tb-img" aria-label="Options d'image">
+                  <span class="rte-tb-cap">Image</span>
+                  <button type="button" class="rte-btn rte-img-import" data-action="rte-image" title="Importer une image dans le texte">🖼 Importer</button>
+                  <div class="rte-img-line">
+                    <button type="button" class="rte-btn" data-img-align="left" title="Image à gauche (le texte l'entoure). Cliquez d'abord sur l'image." aria-label="Image à gauche"><span class="rte-ia rte-ia-left"></span></button>
+                    <button type="button" class="rte-btn" data-img-align="center" title="Image centrée. Cliquez d'abord sur l'image." aria-label="Image centrée"><span class="rte-ia rte-ia-center"></span></button>
+                    <button type="button" class="rte-btn" data-img-align="right" title="Image à droite (le texte l'entoure). Cliquez d'abord sur l'image." aria-label="Image à droite"><span class="rte-ia rte-ia-right"></span></button>
+                  </div>
+                  <select class="rte-img-size" data-img-size title="Taille de l'image sélectionnée" aria-label="Taille de l'image">
+                    <option value="">Taille</option>
+                    <option value="25">25 %</option>
+                    <option value="50">50 %</option>
+                    <option value="75">75 %</option>
+                    <option value="100">100 %</option>
+                  </select>
+                </div>
+              </div>
             </div>`;
   }
 
