@@ -734,7 +734,7 @@
     return 'aucune r\u00e9compense';
   }
 
-  function qOvQuestionHtml(q, i) {
+  function qOvQuestionHtml(q, i, ref) {
     const pts = App.utils.qMaxPoints(q);
     const typeLbl = q.type === 'choice' ? 'Choix multiple' : 'R\u00e9ponse simple';
     let expected;
@@ -757,6 +757,10 @@
           '<span class="badge">Q' + (i + 1) + '</span>' +
           '<span class="badge">' + typeLbl + '</span>' +
           '<span class="badge">' + pts + ' pt' + (pts > 1 ? 's' : '') + '</span>' +
+          (ref ? '<button type="button" class="btn small q-ov-pencil" style="margin-left:auto" data-ov-qmod="' + esc(ref.mod) + '"' +
+            (ref.row ? ' data-ov-qrow="' + esc(ref.row) + '"' : '') +
+            ' title="' + (ref.row ? 'Modifier ou supprimer cette question (fen\u00eatre de la ligne, onglet de ce module)' : 'Modifier ou supprimer cette question (fen\u00eatre du module, onglet Questions)') +
+            '">\u270e</button>' : '') +
         '</div>' +
         '<div class="q-ov-q-body">' + (App.utils.stripHtml(q.html || '')
           ? q.html : '<span class="muted">(sans \u00e9nonc\u00e9)</span>') + '</div>' +
@@ -790,7 +794,7 @@
       const genHtml = qs.length
         ? '<div class="q-ov-gen">' +
             '<div class="q-ov-sub">Questions g\u00e9n\u00e9rales — pos\u00e9es pour tous les \u00e9l\u00e9ments du module (une seule fois au score)</div>' +
-            qs.map((q, i) => qOvQuestionHtml(q, i)).join('') + '</div>'
+            qs.map((q, i) => qOvQuestionHtml(q, i, { mod: m.id })).join('') + '</div>'
         : '';
       const rowHtml = rowQs.map((x) =>
         '<div class="q-ov-row">' +
@@ -799,7 +803,7 @@
               ? (App.schema.Types[m.kind] && App.schema.Types[m.kind].summary
                   ? App.schema.Types[m.kind].summary(x.r.cells[m.id]) : x.r.cells[m.id]) || ('ligne ' + (x.ri + 1))
               : ('ligne ' + (x.ri + 1))) ) + ' \u00bb (remplacent les questions g\u00e9n\u00e9rales pour cet \u00e9l\u00e9ment)</div>' +
-          x.list.map((q, i) => qOvQuestionHtml(q, i)).join('') +
+          x.list.map((q, i) => qOvQuestionHtml(q, i, { mod: m.id, row: x.r.id })).join('') +
         '</div>').join('');
       return '<div class="q-ov-module">' + head + genHtml + rowHtml + '</div>';
     }).join('');
@@ -826,7 +830,16 @@
         '</div>'
     });
     [...document.querySelectorAll('[data-ov-edit]')].forEach((btn) => {
-      btn.addEventListener('click', () => startEditModule(btn.dataset.ovEdit));
+      btn.addEventListener('click', () => startEditModule(btn.dataset.ovEdit, 'questions'));
+    });
+    /* Crayon d'une question : une question PROPRE À UNE LIGNE s'édite dans la fenêtre de la ligne
+       (onglet de son module, bloc « Questions »), une question générale dans la fenêtre du module. */
+    [...document.querySelectorAll('.q-ov-pencil')].forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const mod = btn.dataset.ovQmod, row = btn.dataset.ovQrow;
+        App.modal.close();
+        if (row) startEditRow(row, mod); else startEditModule(mod, 'questions');
+      });
     });
   }
 
@@ -1104,6 +1117,7 @@
   T.openReserveGridDialog = openReserveGridDialog;
   T.openInfoPanelDialog = openInfoPanelDialog;
   T.openQuestionsOverview = openQuestionsOverview;
+  T.qOvQuestionHtml = qOvQuestionHtml;
 
   T.mount = function (container) {
     root = container;
@@ -1213,11 +1227,16 @@
     openModuleModal(null, zone);
   }
 
-  function startEditModule(id) {
+  function startEditModule(id, tab) {
     const m = allMods().find((x) => x.id === id);
     if (!m) return;
     editingModuleId = id;
     openModuleModal(m);
+    /* Onglet demandé (ex. « questions ») : ouvert directement. */
+    if (tab) {
+      const b = document.querySelector('#mf-tabs .modal-tab[data-tab="' + tab + '"]');
+      if (b) b.click();
+    }
   }
 
   function openModuleModal(m, zone) {

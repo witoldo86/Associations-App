@@ -1202,6 +1202,17 @@
     });
   }
 
+  /* Bouton « ❓ Questions » du titre : questions attachées aux pièces. */
+  P.openQuestionsOverview = function () {
+    if (!App.fx) return;
+    const fx = fxMap();
+    const entries = Object.keys(fx).map((key) => {
+      const rc = key.split(',').map(Number);
+      return { label: 'Pi\u00e8ce (ligne ' + (rc[0] + 1) + ', colonne ' + (rc[1] + 1) + ')', fx: fx[key], edit: () => openPieceEditor(rc[0], rc[1]) };
+    });
+    App.fx.openOverview({ entries, how: 'Dans l\u2019onglet Maquette, cliquez sur une pi\u00e8ce pour lui attribuer une fen\u00eatre et des questions.' });
+  };
+
   function editTitle() {
     const p = pdata();
     const input = window.prompt('Titre du puzzle :', p.title || '');

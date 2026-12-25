@@ -639,7 +639,13 @@
     try { nm = App.state.tableName(App.state.tableIndex()); } catch (err) { nm = ''; }
     return '<div class="dash-title-row"><h2 class="dash-title">' + (TL[type] || 'ASSOCIATIONS') + '</h2>' +
       '<input type="text" class="dash-name" data-table-name maxlength="40" ' +
-      'placeholder="Nom de l\u2019activit\u00e9" aria-label="Nom de l\u2019activit\u00e9" value="' + esc(nm) + '"></div>';
+      'placeholder="Nom de l\u2019activit\u00e9" aria-label="Nom de l\u2019activit\u00e9" value="' + esc(nm) + '">' +
+      ((type === 'tri' || type === 'puzzle' || type === 'memory')
+        ? '<button type="button" class="btn small dash-q-btn" data-act-questions="' + type + '" style="margin-left:auto" title="Voir toutes les questions de l\u2019exercice et les \u00e9l\u00e9ments auxquels elles sont rattach\u00e9es">\u2753 Questions</button>' : '') +
+      '<button type="button" class="btn small dash-nav-btn" data-act-nav' +
+        ((type === 'tri' || type === 'puzzle' || type === 'memory') ? ' style="margin-left:.4rem"' : ' style="margin-left:auto"') +
+        ' title="Choisir quels boutons de navigation (pr\u00e9c\u00e9dent, suivant, enregistrer, recommencer) sont accessibles \u00e0 l\u2019\u00e9l\u00e8ve dans CETTE activit\u00e9">\uD83E\uDDED Navigation</button>' +
+      '</div>';
   };
   /* Un seul écouteur pour tous les types : enregistrement à la validation. */
   document.addEventListener('change', (e) => {
@@ -948,6 +954,9 @@
         seqCourseSel = false;
         St.switchTable(i);
         if (wasCourse) renderSeqBar(document.getElementById('seq-bar') || document.getElementById('mq-tables-slot'));
+      }
+      else if (act === 'nav') {
+        if (App.nav && App.nav.openCourseDialog) App.nav.openCourseDialog();
       }
       else if (act === 'test') {
         /* ▶ Tester : le tableau demandé devient le tableau courant, puis on
@@ -1570,6 +1579,8 @@
       '<button type="button" class="mq-seq-toggle" data-seq-toggle title="Replier ou déplier le parcours" aria-label="Replier ou déplier le parcours"></button></div>' +
       (blankMode ? '' : '<input type="text" class="mq-course-name" data-course-name maxlength="60" ' +
         'placeholder="Nom du parcours" aria-label="Nom du parcours" value="' + esc(courseName) + '">') +
+      (blankMode ? '' : '<button type="button" class="btn small mq-nav-course" data-tb-act="nav" ' +
+        'title="Choisir, pour tout le parcours, quels boutons de navigation l\'élève peut utiliser">🧭 Configurer la navigation</button>') +
       '<div class="mq-tb-zones">' +
       '<div class="mq-seq-zone"><span class="mq-zone-cap">Activités et transition</span>' +
       '<div class="mq-seq-row">' + seq.join('') + '</div></div>' +

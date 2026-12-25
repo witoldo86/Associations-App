@@ -163,6 +163,7 @@
     if (typeof MutationObserver === 'function') {
       new MutationObserver(() => {
         if (document.body.classList.contains('student-mode')) { maybeIntro(); restartChrono(); }
+        else unlockActivity();          // on quitte la vue élève : rien ne doit rester gelé ni bloqué
       }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
     }
     /* La vue élève peut être re-rendue pendant qu'elle est cachée (le prof
@@ -2824,20 +2825,34 @@ function refreshDropDisplay(moduleId, rowIndex, previousRow) {
     return (ch && ch.on) ? Math.max(0, Math.round(Number(ch.sec) || 0)) : 0;
   };
   const isPuzzleNow = () => !!(App.state.tableType && App.state.tableType(App.state.tableIndex()) === 'puzzle');
+  /* Fin de temps : l'activité est GELÉE (plus de manipulation du plateau), mais jamais par un calque
+     plein écran : la barre d'outils et les boutons de navigation restent utilisables, et rien ne
+     peut rester posé sur l'espace prof. Le gel ne vaut que pour la vue élève (classe sur #view-student). */
+  function ensureFreezeStyle() {
+    if (document.getElementById('s-timeup-style')) return;
+    const st = document.createElement('style');
+    st.id = 's-timeup-style';
+    st.textContent =
+      '#view-student.s-timeup > *:not(.view-student-layout),' +
+      '#view-student.s-timeup .view-student-layout > *:not(.student-toolbar){pointer-events:none;opacity:.9}' +
+      '#view-student.s-timeup .tools,#view-student.s-timeup .tools *,' +
+      '#view-student.s-timeup .s-nav,#view-student.s-timeup .s-nav *{pointer-events:auto}';
+    document.head.appendChild(st);
+  }
   function unlockActivity() {
     timeUpFlag = false;
-    const lk = document.getElementById('s-timeup-lock');
+    const lk = document.getElementById('s-timeup-lock');     // ancien calque (versions précédentes)
     if (lk) lk.remove();
     ['.app-header', '#s-nav'].forEach((sel) => { const e = document.querySelector(sel); if (e) { e.style.position = ''; e.style.zIndex = ''; } });
+    const v = document.getElementById('view-student');
+    if (v) v.classList.remove('s-timeup');
   }
   function lockActivity() {
-    if (document.getElementById('s-timeup-lock')) return;
-    const lk = document.createElement('div');
-    lk.id = 's-timeup-lock';
-    lk.style.cssText = 'position:fixed;inset:0;z-index:40;background:rgba(255,255,255,.35);cursor:not-allowed';
-    document.body.appendChild(lk);
-    ['.app-header', '#s-nav'].forEach((sel) => { const e = document.querySelector(sel); if (e) { e.style.position = 'relative'; e.style.zIndex = '60'; } });
+    ensureFreezeStyle();
+    const v = document.getElementById('view-student');
+    if (v) v.classList.add('s-timeup');
   }
+  S.isTimeUp = () => !!(timeUpFlag && timeUpIdx === chronoIdx);
   function onTimeUp() {
     if (timeUpIdx === chronoIdx) return;
     timeUpIdx = chronoIdx;
@@ -3003,6 +3018,7 @@ function refreshDropDisplay(moduleId, rowIndex, previousRow) {
   function currentTableFinished() {
     const idx = App.state.tableIndex ? App.state.tableIndex() : 0;
     if ((tableResults || []).some((t) => t.index === idx)) return true;
+    if (timeUpFlag && timeUpIdx === chronoIdx) return true;     // temps écoulé : « Suivant » accessible
     const type = App.state.tableType ? App.state.tableType(idx) : 'assoc';
     if (type === 'tri') return !!(App.tri && App.tri.allPlaced && App.tri.allPlaced());
     if (type === 'quizz') return !!(App.quizz && App.quizz.allAnswered && App.quizz.allAnswered());

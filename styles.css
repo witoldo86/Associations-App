@@ -3206,3 +3206,23 @@ body .tri-workspace.tri-adapt .tri-zone .item-info .rich{
 
 /* ===== Le menu « Fichier » (dans l'en-tête) passe AU-DESSUS des colonnes fixes gauche et droite ===== */
 .app-header{ z-index:60; }
+
+/* ===== v151 — fenêtres et questions attachées aux éléments (Tri, Memory) + bouton Questions du titre ===== */
+.tri-item { position: relative; }
+.tri-item-fx {
+  position: absolute; top: -8px; left: -8px; z-index: 3;
+  width: 22px; height: 22px; padding: 0; line-height: 20px; font-size: 12px; text-align: center;
+  border-radius: 50%; border: 1px solid #cbd5e1; background: #fff; cursor: pointer;
+  opacity: .55; transition: opacity .15s;
+}
+.tri-item:hover .tri-item-fx, .tri-item-fx.is-on { opacity: 1; }
+.tri-item-fx.is-on { background: #fef3c7; border-color: #f59e0b; }
+.view-student-layout .tri-item-fx, #view-student .tri-item-fx { display: none; }
+.mem-pair .mq-act.is-on { background: #fef3c7; border-color: #f59e0b; }
+.dash-title-row .dash-q-btn { margin-left: auto; align-self: center; white-space: nowrap; }
+
+/* ===== Navigation élève réglée par le prof ===== */
+.s-nav-denied, .s-nav-denied:disabled { opacity: .45; cursor: not-allowed; }
+.dash-title-row .dash-nav-btn { align-self: center; white-space: nowrap; }
+
+.mq-nav-course { display: block; width: 100%; margin: .35rem 0 .5rem; text-align: left; }

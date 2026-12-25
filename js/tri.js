@@ -31,6 +31,8 @@
   let studentRoot = null;
   /* Réponses de l'élève (session) : itemId -> binId (absent = en mélange). */
   let placement = {};
+  /* Éléments dont la fenêtre à la réussite a déjà été ouverte (session élève). */
+  let fxDone = {};
   /* Ordre de présentation dans la zone de mélange (mélange au hasard à
      chaque ouverture / « Recommencer »). */
   let mixOrder = [];
@@ -194,11 +196,17 @@
     /* v134 : la valeur de chaque élément est AU CHOIX DU PROF (1 par
        défaut) — le total et le maximum somment ces points. */
     const counted = answers.filter((a) => a.counted);
-    return {
-      answers,
-      total: counted.reduce((s2, a) => s2 + (a.ok ? a.pts : 0), 0),
-      max: counted.reduce((s2, a) => s2 + a.pts, 0)
-    };
+    let total = counted.reduce((s2, a) => s2 + (a.ok ? a.pts : 0), 0);
+    let max = counted.reduce((s2, a) => s2 + a.pts, 0);
+    /* Fenêtres des éléments : points des questions et bonus (comptés si l'élément est bien classé). */
+    if (App.fx) {
+      const entries = itemsOf().map((it, i) => ({ label: itemLabel(it, i), fx: it.fx, done: !!(answers[i] && answers[i].ok) }));
+      const r = App.fx.score(entries);
+      r.answers.forEach((a) => answers.push({ id: a.id, label: a.label, chosen: a.given, expected: a.expected,
+        counted: a.counted, pts: a.maxNum, ptsEarned: a.ptsNum, ok: a.ok }));
+      total += r.total; max += r.max;
+    }
+    return { answers, total, max };
   }
 
   /* =========================================================
@@ -216,6 +224,9 @@
         '<span class="tri-item-pts" title="Points gagnés si cet élément est bien placé dans son bac (au choix du prof)">' +
         '<input type="number" min="0" max="100" step="0.5" value="' + esc(String(itemPts(it))) +
         '" data-tri-pts="' + esc(it.id) + '" aria-label="Points de cet élément"> pt</span>' : '') +
+ (o.fxEditor ?
+        '<button type="button" class="tri-item-fx' + ((App.fx && App.fx.has(it.fx)) ? ' is-on' : '') + '" data-tri-fx="' + esc(it.id) +
+        '" title="Fenêtre et questions quand cet élément est bien classé">❓</button>' : '') +
       (o.noDelete ? '' :
         '<button type="button" class="tri-item-del" data-tri-del="' + esc(it.id) +
         '" title="Retirer cet élément">✕</button>') +
@@ -444,6 +455,8 @@
       /* Palette 🎨 de la zone de MÉLANGE (v134) — mêmes réglages que pour
          un bac : fond + contour, écrits dans CE tableau de tri. */
       if (e.target.closest('[data-tri-mix-style]')) { editMixStyle(); return; }
+      const fxb = e.target.closest('[data-tri-fx]');
+      if (fxb) { openItemFx(fxb.getAttribute('data-tri-fx')); return; }
       const del = e.target.closest('[data-tri-del]');
       if (del) { removeItem(del.getAttribute('data-tri-del')); return; }
       /* Disposition de l'exercice : position de la zone de mélange par
@@ -486,10 +499,10 @@
     const train = t.mode === 'train';
     const layout = t.layoutMix || 'top';
     const mixItems = itemsOf().filter((it) => !expectedOf(it.id));
-    const mixHtml = mixItems.map((it) => itemHtml(it, { ptsEditor: perItemPts() })).join('');
+    const mixHtml = mixItems.map((it) => itemHtml(it, { ptsEditor: perItemPts(), fxEditor: true })).join('');
     const binsHtml = binsOf().map((b, bi) => {
       const inBin = itemsOf().filter((it) => String(expectedOf(it.id)) === String(b.id));
-      return binCardHtml(b, inBin.map((it) => itemHtml(it, { ptsEditor: perItemPts() })).join(''),
+      return binCardHtml(b, inBin.map((it) => itemHtml(it, { ptsEditor: perItemPts(), fxEditor: true })).join(''),
         'data-tri-drop="bin:' + esc(b.id) + '"', true, train ? { train: bi + 1 } : null);
     }).join('');
     const modeBtn = (v, lab) => '<button type="button" class="tri-dispo-btn' + (((v === 'train') === train) ? ' is-current' : '') +
@@ -939,6 +952,38 @@
     });
   }
 
+  /* Fenêtre + questions attachées à un élément (js/fx.js). */
+  function itemLabel(it, i) {
+    let s = '';
+    try { const ty = App.schema.Types[it.kind]; s = (ty && ty.summary) ? String(ty.summary(it.data) || '') : ''; } catch (err) { s = ''; }
+    s = s.replace(/\s+/g, ' ').trim().slice(0, 50);
+    return '\u00c9l\u00e9ment ' + (i + 1) + (s ? ' \u2014 \u00ab ' + s + ' \u00bb' : '');
+  }
+  function openItemFx(id) {
+    const it = itemById(id);
+    if (!it || !App.fx) return;
+    App.fx.openEditor({
+      title: itemLabel(it, itemsOf().indexOf(it)) + ' \u2014 fen\u00eatre et questions',
+      when: 'quand l\u2019\u00e9l\u00e9ment est bien class\u00e9',
+      hint: 'Quand l\u2019\u00e9l\u00e8ve place cet \u00e9l\u00e9ment dans le bon bac, une fen\u00eatre s\u2019ouvre : indice, image, son, vid\u00e9o ou page web, avec ou sans questions (compt\u00e9es dans le score).',
+      fx: it.fx,
+      onSave: (f) => {
+        const cur = itemById(id);
+        if (!cur) return;
+        if (f) cur.fx = f; else delete cur.fx;
+        App.state.persist();
+      }
+    });
+  }
+  function openQuestionsOverview() {
+    if (!App.fx) return;
+    App.fx.openOverview({
+      entries: itemsOf().map((it, i) => ({ label: itemLabel(it, i), fx: it.fx, edit: () => openItemFx(it.id) })),
+      how: 'Cliquez sur le bouton \u2753 d\u2019un \u00e9l\u00e9ment dans l\u2019atelier de tri.'
+    });
+  }
+  T.openQuestionsOverview = openQuestionsOverview;
+
   function editItem(id) {
     const it = itemById(id);
     if (!it) return;
@@ -1053,6 +1098,10 @@
 
   T.reset = function () {
     placement = {};
+    fxDone = {};
+    if (App.fx && App.student && App.student.clearStepAnswers) {
+      App.student.clearStepAnswers(App.fx.stepKeys(itemsOf().map((it) => it.fx)));
+    }
     /* Recommencer : le tableau sort du score cumulé jusqu'à ce qu'il soit
        à nouveau complété. */
     if (App.student && App.student.clearTableResult) {
@@ -1544,6 +1593,7 @@
         const it = itemById(id);
         /* La bulle de points affiche la VALEUR DE L'ÉLÉMENT (v134). */
         if (el && App.student.placementReward) App.student.placementReward(el, itemPts(it));
+        if (it && it.fx && App.fx && !fxDone[String(id)]) { fxDone[String(id)] = true; App.fx.fire(it.fx, el); }
       }
     }
     if (allPlaced()) {

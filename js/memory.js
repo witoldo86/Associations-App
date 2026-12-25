@@ -151,6 +151,7 @@
     const pairsHtml = m.pairs.map((p, i) =>
       '<div class="mem-pair" data-mem-pair="' + esc(p.id) + '"><span class="mem-pair-n">' + (i + 1) + '</span>' +
       slotHtml(m, p, 'a') + '<span class="mem-pair-eq">=</span>' + slotHtml(m, p, 'b') +
+      '<button type="button" class="mq-act' + ((App.fx && App.fx.has(p.fx)) ? ' is-on' : '') + '" data-mem-pair-fx="' + esc(p.id) + '" title="Fenêtre et questions quand cette paire est trouvée">❓</button>' +
       '<button type="button" class="mq-act danger" data-mem-pair-del="' + esc(p.id) + '" title="Supprimer cette paire">🗑</button></div>').join('');
     const nb = m.pairs.length;
     teacherRoot.style.setProperty('--mem-ar', String(ratioNum(m.ratio)));
@@ -207,6 +208,31 @@
   }
 
   const persist = () => App.state.persist();
+  /* Fenêtre + questions attachées à une paire (js/fx.js) : s'ouvre quand l'élève trouve la paire. */
+  const pairLabel = (m, p) => 'Paire ' + (m.pairs.indexOf(p) + 1);
+  function openPairFx(id) {
+    const m = mdata(); if (!m || !App.fx) return;
+    const p = m.pairs.find((x) => x.id === id); if (!p) return;
+    App.fx.openEditor({
+      title: pairLabel(m, p) + ' \u2014 fen\u00eatre et questions',
+      when: 'quand la paire est trouv\u00e9e',
+      hint: 'Quand l\u2019\u00e9l\u00e8ve trouve cette paire, une fen\u00eatre s\u2019ouvre : indice, image, son, vid\u00e9o ou page web, avec ou sans questions (compt\u00e9es dans le score).',
+      fx: p.fx,
+      onSave: (f) => {
+        const m2 = mdata(); const p2 = m2 && m2.pairs.find((x) => x.id === id);
+        if (!p2) return;
+        if (f) p2.fx = f; else delete p2.fx;
+        persist();
+      }
+    });
+  }
+  M.openQuestionsOverview = function () {
+    const m = mdata(); if (!m || !App.fx) return;
+    App.fx.openOverview({
+      entries: m.pairs.map((p) => ({ label: pairLabel(m, p), fx: p.fx, edit: () => openPairFx(p.id) })),
+      how: 'Cliquez sur le bouton \u2753 d\u2019une paire dans l\u2019onglet Maquette.'
+    });
+  };
   const findPair = (m, id) => m.pairs.find((p) => p.id === id);
   const parseSlot = (key) => { const x = String(key).split(':'); return { pair: x[0], side: x[1] === 'b' ? 'b' : 'a' }; };
 
@@ -224,6 +250,8 @@
         m.pairs.push({ id: App.utils.uid('mp'), a: { item: null, text: null }, b: { item: null, text: null } });
         persist(); return;
       }
+      const pf = t.closest('[data-mem-pair-fx]');
+      if (pf) { openPairFx(pf.getAttribute('data-mem-pair-fx')); return; }
       const pd = t.closest('[data-mem-pair-del]');
       if (pd) {
         if (!confirm('Supprimer cette paire ?')) return;
@@ -410,6 +438,7 @@
   const sigOf = (m) => JSON.stringify([m.pairs, m.showSec, m.ratio, m.back, m.score, m.items.length]);
 
   function newSession(m) {
+    if (App.fx && App.student && App.student.clearStepAnswers) App.student.clearStepAnswers(App.fx.stepKeys(m.pairs.map((p) => p.fx)));
     const cards = [];
     m.pairs.forEach((p) => {
       if (filled(p.a) && filled(p.b)) {
@@ -569,6 +598,8 @@
       if (a.pair === b.pair) {
         s.matched[a.pair] = true; s.found++;
         s.flipped.forEach((x) => { const el = cardEl(x); if (el) el.classList.add('is-matched'); });
+        const pr = m.pairs.find((x) => x.id === a.pair);
+        if (pr && pr.fx && App.fx) App.fx.fire(pr.fx, cardEl(a.id));
         s.flipped = [];
         if (s.found >= s.total) finish(m, s);
       } else {
@@ -587,16 +618,22 @@
     if (!m) return { answers: [], total: 0, max: 0 };
     const s = sess(m);
     const good = m.score.good, pen = m.score.penalty;
-    const raw = s.found * good - s.errors * pen;
+    let fxTotal = 0, fxMax = 0;
+    const raw0 = s.found * good - s.errors * pen;
     const answers = [];
     m.pairs.forEach((p, i) => {
       if (!(filled(p.a) && filled(p.b))) return;
       const ok = !!s.matched[p.id];
       answers.push({ label: 'Paire ' + (i + 1), given: ok ? 'trouvée' : 'non trouvée', expected: '', ok: ok, scored: true, pts: ok ? good : 0 });
     });
+    if (App.fx) {
+      const fr = App.fx.score(m.pairs.filter((p) => filled(p.a) && filled(p.b)).map((p) => ({ label: 'paire ' + (m.pairs.indexOf(p) + 1), fx: p.fx, done: !!s.matched[p.id] })));
+      fr.answers.forEach((a) => answers.push({ label: a.label, given: a.given, expected: a.expected, ok: a.ok, scored: a.scored, pts: a.ptsNum }));
+      fxTotal = fr.total; fxMax = fr.max;
+    }
     if (s.errors) answers.push({ label: 'Erreurs', given: s.errors + ' erreur' + (s.errors > 1 ? 's' : ''), expected: '', ok: false, scored: pen > 0, pts: -(s.errors * pen) });
     return { answers: answers, found: s.found, pairs: s.total, errors: s.errors, elapsedSec: elapsedSec(s),
-      total: Math.max(0, Math.round(raw * 2) / 2), max: Math.round(s.total * good * 2) / 2 };
+      total: Math.max(0, Math.round((raw0 + fxTotal) * 2) / 2), max: Math.round((s.total * good + fxMax) * 2) / 2 };
   };
   M.isFinished = function () { const m = mdata(); return !!(m && sess(m).phase === 'done'); };
 

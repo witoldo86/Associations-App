@@ -40,7 +40,7 @@
               const base = Object.assign({}, t);
               delete base.mirror;
               if (!base.type && cache.docType) base.type = cache.docType;
-              ['tri', 'quizz', 'puzzle'].forEach((k) => {
+              ['tri', 'quizz', 'puzzle', 'memory'].forEach((k) => {
                 if (base.type === k && !base[k] && cache[k]) base[k] = cache[k];
               });
               base.config = cache.config;

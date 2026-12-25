@@ -155,6 +155,12 @@
       if (['bottom', 'left', 'right'].indexOf(cfg.layout.poolsSide) === -1) cfg.layout.poolsSide = 'top';
       cfg.theme = App.theme.resolve(cfg.theme);
       if (cfg.themeOwn !== undefined) cfg.themeOwn = !!cfg.themeOwn;
+      /* Navigation propre à l'activité : 'on' / 'off' par bouton (absent = suit le parcours). */
+      if (cfg.nav && typeof cfg.nav === 'object') {
+        const nn = {};
+        ['prev', 'next', 'save', 'reset'].forEach((k) => { if (cfg.nav[k] === 'on' || cfg.nav[k] === 'off') nn[k] = cfg.nav[k]; });
+        if (Object.keys(nn).length) cfg.nav = nn; else delete cfg.nav;
+      } else delete cfg.nav;
 
       // Consigne enrichie : on ne fait confiance au HTML reçu (import)
       // que s'il contient des balises ; sinon le texte brut garde ses sauts de ligne.
@@ -320,8 +326,12 @@
              SANS valeur explicite (anciens documents) vaut 1. */
           const hasPts = it.pts != null && isFinite(Number(it.pts));
           const pts = hasPts ? Math.round((Number(it.pts) || 0) * 2) / 2 : 1;
-          return { id: String(it.id || App.utils.uid('ti')), kind: it.kind, data,
+          const out = { id: String(it.id || App.utils.uid('ti')), kind: it.kind, data,
                    pts: (pts >= 0 && pts <= 100) ? pts : 1 };
+          /* Fenêtre et questions attachées à l'élément (js/fx.js). */
+          const fxc = (App.fx && App.fx.clean) ? App.fx.clean(it.fx) : (it.fx || null);
+          if (fxc) out.fx = fxc;
+          return out;
         });
       /* Valeur des points (v142) : 'same' = la même valeur pour TOUS les
          éléments (réglée dans l'onglet Score, appliquée à tous à la saisie),
@@ -346,7 +356,7 @@
       });
     },
 
-    docType() { this._ensureTables(); return ['tri', 'quizz', 'puzzle'].indexOf(this.data.docType) !== -1 ? this.data.docType : 'assoc'; },
+    docType() { this._ensureTables(); return ['tri', 'quizz', 'puzzle', 'memory'].indexOf(this.data.docType) !== -1 ? this.data.docType : 'assoc'; },
     /* Navigation entre types : aller au premier tableau du type demandé.
        S'il n'existe pas et qu'on demande le tri, le créer — équivalent au
        choix « Tri » du menu « ＋ Tableau ». (Le type d'un tableau EXISTANT
@@ -416,6 +426,7 @@
       if (this.docType() === 'tri') return (d.tri && d.tri.title) || '';
       if (this.docType() === 'quizz') return (d.quizz && d.quizz.title) || '';
       if (this.docType() === 'puzzle') return (d.puzzle && d.puzzle.title) || '';
+      if (this.docType() === 'memory') return (d.memory && d.memory.title) || '';
       return (d.config && d.config.title) || '';
     },
 
@@ -522,6 +533,12 @@
     _normalizeCourse() {
       const c = this.course();
       c.wallpaper = this._cleanWallpaper(c.wallpaper, false);
+      /* Navigation du parcours : seuls les boutons REFUSÉS à l'élève sont mémorisés (nav.x === false). */
+      if (c.nav && typeof c.nav === 'object') {
+        const nn = {};
+        ['prev', 'next', 'save', 'reset'].forEach((k) => { if (c.nav[k] === false) nn[k] = false; });
+        if (Object.keys(nn).length) c.nav = nn; else delete c.nav;
+      } else delete c.nav;
       if (c.theme && typeof c.theme === 'object') c.theme = App.theme.resolve(c.theme); else delete c.theme;
       const san = (h) => (typeof h === 'string' && App.utils.sanitizeRich) ? App.utils.sanitizeRich(h) : '';
       const clean = (o) => {
@@ -561,7 +578,13 @@
          garantit l'unicité). */
       d.tables.forEach((t) => {
         if (!t || typeof t !== 'object') return;
-        if (t.type !== 'tri' && t.type !== 'assoc' && t.type !== 'quizz' && t.type !== 'puzzle') t.type = 'assoc';
+        /* Sauvetage : un tableau Memory dont le type a été réécrit en « assoc » (ancienne version de
+           ce fichier) se reconnaît à ses données memory (paires). */
+        if (t.type === 'assoc' && t.memory && typeof t.memory === 'object' && Array.isArray(t.memory.pairs)) t.type = 'memory';
+        if (t.type !== 'tri' && t.type !== 'assoc' && t.type !== 'quizz' && t.type !== 'puzzle' && t.type !== 'memory') t.type = 'assoc';
+        if (t.type === 'memory' && (!t.memory || typeof t.memory !== 'object')) {
+          t.memory = App.schema.defaultMemory ? App.schema.defaultMemory() : { title: 'Memory', items: [], pairs: [] };
+        }
         if (t.type === 'tri' && (!t.tri || typeof t.tri !== 'object')) {
           t.tri = App.schema.defaultTri();
         }
@@ -597,11 +620,14 @@
          (référence partagée, zéro copie). */
       if (cur && cur.type === 'puzzle') d.puzzle = cur.puzzle;
       else if (!d.puzzle || typeof d.puzzle !== 'object') d.puzzle = App.schema.defaultPuzzle();
+      /* Miroir du memory : d.memory = l'objet memory du tableau memory courant. */
+      if (cur && cur.type === 'memory') d.memory = cur.memory;
       /* data.docType devient un simple miroir du type du tableau courant
          (compatibilité avec les lecteurs existants). */
       d.docType = (cur && cur.type === 'quizz') ? 'quizz'
         : ((cur && cur.type === 'puzzle') ? 'puzzle'
-        : ((cur && cur.type === 'tri') ? 'tri' : 'assoc'));
+        : ((cur && cur.type === 'memory') ? 'memory'
+        : ((cur && cur.type === 'tri') ? 'tri' : 'assoc')));
     },
     /* Le tableau courant est reflété dans data.tables (même référence). */
     _syncCurrent() {
@@ -625,6 +651,7 @@
       if (t && t.type === 'tri') return 'tri';
       if (t && t.type === 'quizz') return 'quizz';
       if (t && t.type === 'puzzle') return 'puzzle';
+      if (t && t.type === 'memory') return 'memory';
       return 'assoc';
     },
     tableTitle(i) {
@@ -638,6 +665,11 @@
       if (t && t.type === 'quizz') {
         const qt = (t.quizz && t.quizz.title) ? String(t.quizz.title).trim() : '';
         if (qt) return qt;
+      }
+      /* Un tableau MEMORY affiche le titre de son atelier memory. */
+      if (t && t.type === 'memory') {
+        const mt = (t.memory && t.memory.title) ? String(t.memory.title).trim() : '';
+        if (mt) return mt;
       }
       /* Un tableau PUZZLE affiche le titre de son atelier puzzle. */
       if (t && t.type === 'puzzle') {
@@ -664,7 +696,7 @@
     /* Libellé d'une case de l'enchaînement : « TRI : nom » ou, sans nom,
        « TRI - 1 » (numéro = position du tableau dans l'enchaînement). */
     tableLabel(i) {
-      const TL = { assoc: 'ASSOCIATIONS', tri: 'TRI', quizz: 'QUIZZ', puzzle: 'PUZZLE' };
+      const TL = { assoc: 'ASSOCIATIONS', tri: 'TRI', quizz: 'QUIZZ', puzzle: 'PUZZLE', memory: 'MEMORY' };
       const lab = TL[this.tableType(i)] || 'ASSOCIATIONS';
       const nm = this.tableName(i);
       return nm ? (lab + ' : ' + nm) : (lab + ' - ' + (i + 1));
@@ -702,6 +734,8 @@
         nt = { type: 'quizz', quizz: App.schema.defaultQuizz(), config: App.schema.defaultConfig(), rows: [] };
       } else if (type === 'puzzle') {
         nt = { type: 'puzzle', puzzle: App.schema.defaultPuzzle(), config: App.schema.defaultConfig(), rows: [] };
+      } else if (type === 'memory') {
+        nt = { type: 'memory', memory: App.schema.defaultMemory ? App.schema.defaultMemory() : { title: 'Memory', items: [], pairs: [] }, config: App.schema.defaultConfig(), rows: [] };
       } else {
         const conf = (inherit !== false)
           ? JSON.parse(JSON.stringify(this.data.config || {}))
