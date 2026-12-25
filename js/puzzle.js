@@ -785,7 +785,7 @@
       /* v135 : tableau de bord à ONGLETS. */
       '<div class="dash-tabs" id="pz-dash">' +
       '<div class="dash-tab-btns" role="tablist">' +
-      '<button type="button" class="dash-tab" data-pz-tab="style">Style général</button>' +
+      '<button type="button" class="dash-tab" data-pz-tab="style">Style de l\u2019activité</button>' +
       '<button type="button" class="dash-tab" data-pz-tab="consignes">Consignes</button>' +
       '<button type="button" class="dash-tab" data-pz-tab="puzzle">Puzzle</button>' +
       '<button type="button" class="dash-tab" data-pz-tab="score">Score et récompenses</button>' +

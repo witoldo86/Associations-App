@@ -190,7 +190,7 @@
          fusionne. */
       '<div class="dash-tabs" id="quizz-dash">' +
       '<div class="dash-tab-btns" role="tablist">' +
-      '<button type="button" class="dash-tab" data-quizz-tab="style">Style g\u00e9n\u00e9ral</button>' +
+      '<button type="button" class="dash-tab" data-quizz-tab="style">Style de l\u2019activit\u00e9</button>' +
       '<button type="button" class="dash-tab" data-quizz-tab="score">Score et r\u00e9compenses</button>' +
       '<button type="button" class="dash-tab" data-quizz-tab="maquette">Consignes &amp; maquette</button>' +
       '<button type="button" class="dash-tab" data-quizz-tab="resume">R\u00e9sum\u00e9</button>' +

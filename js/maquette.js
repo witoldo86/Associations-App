@@ -66,7 +66,7 @@
     return {
       title: c.title || '',
       subtitle: c.subtitle || '',
-      theme: T.resolve(c.theme),
+      theme: T.resolve(App.state.activeTheme ? App.state.activeTheme() : c.theme),
       poolsSide: ['bottom', 'left', 'right'].indexOf(c.layout && c.layout.poolsSide) !== -1 ? c.layout.poolsSide : 'top',
       /* v139 : ordre des bacs DANS les réserves, indépendant de l'ordre des
          colonnes du plateau (liste d'ids de modules ; [] = ordre naturel). */
@@ -101,14 +101,14 @@
       (maqTab === key ? '' : ' hidden') + '>' + inner + '</div>';
     return `<div class="dash-tabs" id="mq-dash">
       <div class="dash-tab-btns" role="tablist">
-        ${tab('style', 'Style général')}
+        ${tab('style', 'Style de l\'activité')}
         ${tab('score', 'Score et récompenses')}
         ${tab('consigne', 'Consigne')}
         ${tab('maquette', 'Maquette')}
         ${tab('rows', 'Lignes de l\'exercice')}
         ${tab('resume', 'Résumé')}
       </div>
-      ${pane('style', styleBarHtml() + '<div id="mq-imgmodal-slot"></div><div id="mq-wallpaper-slot"></div>')}
+      ${pane('style', styleBarHtml() + '<div id="mq-wallpaper-slot"></div>')}
       ${pane('score', scoreBarHtml())}
       ${pane('consigne', '<div class="inline tri-head-tools">' +
         '<button type="button" class="btn" data-mq-dialog="title">✎ Titre</button>' +
@@ -116,7 +116,7 @@
         '<button type="button" class="btn" data-mq-dialog="intro" title="Modale de consignes affichée à l\'élève à son arrivée sur l\'activité (option)">💬 Consignes au démarrage</button>' +
         '</div>' +
         '<p class="hint">Le titre et la consigne (bandeau de l\'élève) se règlent avec « ✎ Titre » et « ✎ Consigne ». La modale de consignes (optionnelle) s\'affiche à chaque arrivée sur le tableau.</p>')}
-      ${pane('maquette', '<div class="mq-preview-col" id="mq-preview"></div>')}
+      ${pane('maquette', '<div id="mq-imgmodal-slot"></div><div class="mq-preview-col" id="mq-preview"></div>')}
       ${pane('rows', '<div id="mq-pane-rows"></div>')}
       ${pane('resume', '<div id="mq-pane-resume"></div>')}
     </div>`;
@@ -158,9 +158,14 @@
   }
 
   function styleBarHtml() {
+    const own = !(App.state.themeIsOwn) || App.state.themeIsOwn();
     return `
-      <div class="mq-stylebar">
-        <span class="mq-stylebar-title">Style général</span>
+      <div class="mq-stylebar mq-stylebar-col">
+        <span class="mq-stylebar-title">Style de l’activité</span>
+        <label class="inline mq-own-check" style="gap:.45rem"><input type="checkbox" data-own-toggle${own ? ' checked' : ''}>
+          <strong>Personnaliser le style de cette activité</strong></label>
+        <span class="hint">${own ? 'Cette activité a son propre style.' : 'Cette activité suit le style commun du parcours (panneau de droite). Cochez la case pour la personnaliser.'}</span>
+        <fieldset class="mq-own-fields"${own ? '' : ' disabled'}><div class="mq-own-grid">
         <div class="field"><label for="mq-palette">Style de layout</label>
           <select id="mq-palette">${paletteOptions()}</select></div>
         <div class="inline inline-colors">
@@ -171,10 +176,13 @@
           <div class="field field-auto"><label for="mq-ink">Texte</label>
             <input id="mq-ink" type="color" data-mq="theme.ink"></div>
         </div>
+        <div class="field"><label for="mq-font">Police</label>
+          <select id="mq-font" data-mq="theme.font">${options(T.FONTS)}</select></div>
         <div class="field"><label for="mq-scale">Taille du texte</label>
           <select id="mq-scale" data-mq="theme.scale">${options(T.SCALES)}</select></div>
         <div class="field"><label for="mq-radius">Coins</label>
           <select id="mq-radius" data-mq="theme.radius">${options(T.RADII)}</select></div>
+        </div></fieldset>
       </div>`;
   }
 
@@ -334,15 +342,12 @@
     const head = flat ? '' : `
         <div class="mq-scorebar-head">
           <span class="mq-stylebar-title">Score &amp; récompenses</span>
-          <button type="button" class="btn small" id="mq-scorebar-toggle"
-                  aria-expanded="${scorebarOpen ? 'true' : 'false'}"
-                  title="Ouvrir ou fermer la barre Score">${scorebarOpen ? '▾ Replier' : '▸ Déplier'}</button>
         </div>`;
     return `
       <div class="mq-stylebar mq-scorebar${flat ? ' mq-scorebar-flat' : ''}" id="mq-scorebar">
       ${head}
-      ${flat ? '' : `<div class="mq-scorebar-body"${scorebarOpen ? '' : ' hidden'}>`}
-        <div class="mq-score-sec"><span class="mq-score-sec-title">Points</span></div>
+      <details class="mq-drawer" data-drawer="points"${scDrawer.points ? ' open' : ''}>
+        <summary>Points<span class="mq-drawer-sub"> — barème, chrono et bonus de temps</span></summary>
         ${modeField}
         ${questionsField}
         ${pzLine}
@@ -362,7 +367,9 @@
                   title="Ajouter un bonus de temps : points gagnés si l'activité est terminée dans le délai">＋ Ajouter un bonus de temps</button>
           <span class="hint">Plusieurs bonus possibles — si l'activité est terminée dans le délai, les points s'ajoutent au score et déclenchent les récompenses visuelles.</span>
         </div>
-        <div class="mq-score-sec"><span class="mq-score-sec-title">Récompenses visuelles</span></div>
+      </details>
+      <details class="mq-drawer" data-drawer="rewards"${scDrawer.rewards ? ' open' : ''}>
+        <summary>Récompenses visuelles<span class="mq-drawer-sub"> — effets, bulles de points, écran de fin</span></summary>
         <div class="mq-score-line mq-rewards-line">
           <label for="mq-rewards">Récompenses</label>
           <select id="mq-rewards" class="compact">
@@ -403,17 +410,22 @@
         <select id="mq-rewards-end-fx" class="compact" title="Type d'événement visuel à l'écran de fin">${rewardsPackOptions(l.rewardsEndFx || 'fireworks')}</select>
       </div>
       ${note}
-      ${flat ? '' : '</div>'}
+      </details>
       </div>`;
   }
 
   let scorebarOpen = true;
+  /* Tiroirs de la barre Score (communs à toutes les activités) : état gardé d'un rendu à l'autre. */
+  const scDrawer = { points: true, rewards: false };
   /* Onglet actif du tableau de bord Associations (v135). */
   let maqTab = 'maquette';
 
   function bindScoreBar(rootEl) {
     const bar = (rootEl || root).querySelector('#mq-scorebar');
     if (!bar) return;
+    bar.querySelectorAll('details.mq-drawer').forEach((d) => {
+      d.addEventListener('toggle', () => { scDrawer[d.dataset.drawer] = d.open; });
+    });
     const toggleBtn = bar.querySelector('#mq-scorebar-toggle');
     if (toggleBtn) toggleBtn.addEventListener('click', () => {
       scorebarOpen = !scorebarOpen;
@@ -844,6 +856,16 @@
   }
 
   function onFieldInput(e) {
+    const own = e.target.closest && e.target.closest('[data-own-toggle]');
+    if (own) {
+      /* Personnaliser / suivre le style commun du parcours. */
+      if (applyTimer != null) runApply();
+      const fs = own.closest('.mq-stylebar') && own.closest('.mq-stylebar').querySelector('.mq-own-fields');
+      if (fs) fs.disabled = !own.checked;
+      gateWallpaper(root.querySelector('#mq-wallpaper-slot'), own.checked);
+      App.state.setThemeOwn(own.checked);
+      return;
+    }
     const el = e.target.closest('[data-mq]');
     if (!el) return;
     const key = el.dataset.mq;
@@ -1082,7 +1104,14 @@
     const c = clone(App.state.config());
     c.title = draft.title.trim();
     c.subtitle = draft.subtitle.trim();
-    c.theme = T.resolve(draft.theme);
+    if (App.state.themeIsOwn && !App.state.themeIsOwn()) {
+      /* Activité qui suit le style commun : seuls les réglages de titre/consigne lui appartiennent. */
+      const keep = T.resolve(c.theme);
+      ['titleSize', 'titleColor', 'subtitleSize', 'titleFont', 'subtitleFont'].forEach((k) => { keep[k] = T.resolve(draft.theme)[k]; });
+      c.theme = keep;
+    } else {
+      c.theme = T.resolve(draft.theme);
+    }
     c.layout = Object.assign({}, c.layout, {
       poolsSide: draft.poolsSide, boardCols: draft.boardCols, poolsCols: draft.poolsCols
     });
@@ -1527,21 +1556,22 @@
         'title="Fenêtre affichée à la fin du dernier tableau : réussites et message de fin — cliquez pour la rédiger">🏁 Fenêtre finale' + (finOn ? '' : ' (désactivée)') + '</button>');
     }
     /* Outils : ajouter, tester… la poubelle toujours en dernier. */
-    tools.push('<button type="button" class="mq-tb-pill mq-tb-add" data-tb-act="add" title="Ajouter un tableau à la suite">＋ Tableau</button>');
+    tools.push('<button type="button" class="mq-tb-pill mq-tb-add" data-tb-act="add" title="Ajouter une activité à la suite du parcours"><span class="mq-add-ico">＋</span><span class="mq-tb-label">Ajouter une activité</span></button>');
     if (!blankMode) {
       tools.push('<button type="button" class="mq-tb-pill mq-tb-test" data-tb-act="test" data-tb-i="' + cur + '"' +
         ' title="Essayer « ' + esc(App.state.tableLabel(cur)) + ' » comme le verra l\'élève">▶ Tester</button>');
     }
     if (tables.length > 1) {
-      tools.push('<button type="button" class="mq-tb-pill mq-tb-del" data-tb-act="del" data-tb-i="' + cur + '" title="Supprimer le tableau courant">🗑</button>');
+      tools.push('<button type="button" class="mq-tb-pill mq-tb-del" data-tb-act="del" data-tb-i="' + cur + '" title="Supprimer l\'activité courante">🗑 Effacer</button>');
     }
     let courseName = '';
     try { courseName = App.state.course().name; } catch (err) {}
-    return '<div class="mq-tables"><span class="mq-tables-title">Enchaînement</span>' +
+    return '<div class="mq-tables"><div class="mq-seq-head"><span class="mq-tables-title">Parcours d\u2019activités</span>' +
+      '<button type="button" class="mq-seq-toggle" data-seq-toggle title="Replier ou déplier le parcours" aria-label="Replier ou déplier le parcours"></button></div>' +
       (blankMode ? '' : '<input type="text" class="mq-course-name" data-course-name maxlength="60" ' +
         'placeholder="Nom du parcours" aria-label="Nom du parcours" value="' + esc(courseName) + '">') +
       '<div class="mq-tb-zones">' +
-      '<div class="mq-seq-zone"><span class="mq-zone-cap">Tableaux et transitions</span>' +
+      '<div class="mq-seq-zone"><span class="mq-zone-cap">Activités et transition</span>' +
       '<div class="mq-seq-row">' + seq.join('') + '</div></div>' +
       '<div class="mq-tools-zone"><span class="mq-zone-cap">Outils</span>' +
       '<div class="mq-tools-row">' + tools.join('') + '</div></div>' +
@@ -1555,7 +1585,10 @@
   function renderPreview() {
     syncNameInput();
     const wpSlot = root && root.querySelector('#mq-wallpaper-slot');
-    if (wpSlot && !(App.state.isBlank && App.state.isBlank()) && !wpSlot.contains(document.activeElement)) M.renderWallpaper(wpSlot);
+    if (wpSlot && !(App.state.isBlank && App.state.isBlank()) && !wpSlot.contains(document.activeElement)) {
+      M.renderWallpaper(wpSlot);
+      gateWallpaper(wpSlot, !(App.state.themeIsOwn) || App.state.themeIsOwn());
+    }
     const rpane = root && root.querySelector('#mq-pane-resume');
     if (rpane) rpane.innerHTML = (App.state.isBlank && App.state.isBlank()) ? '' : tableSummaryHtml(App.state.tableIndex());
     /* =============================================================
@@ -2286,7 +2319,9 @@
      taille du texte, coins), posées en tête de CHAQUE tableau de bord
      (tri, quizz, puzzle). Écrites dans LA CONFIG DU TABLEAU COURANT. */
   function generalStyleHtml() {
-    const th = (App.state.config().theme) || {};
+    const own = !(App.state.themeIsOwn) || App.state.themeIsOwn();
+    /* Activité qui suit le style commun : on AFFICHE le style commun (grisé). */
+    const th = own ? ((App.state.config().theme) || {}) : (App.state.activeTheme ? App.state.activeTheme() : {});
     const cur = Object.keys(T.PALETTES).find((k) => {
       const p = T.PALETTES[k];
       return String(th.primary || '').toLowerCase() === p.primary &&
@@ -2297,34 +2332,60 @@
     Object.keys(T.PALETTES).forEach((k) => {
       pal += '<option value="' + k + '"' + (cur === k ? ' selected' : '') + '>' + esc(T.PALETTES[k].label) + '</option>';
     });
+    const optsSel = (map, sel) => Object.keys(map).map((k) =>
+      '<option value="' + k + '"' + (k === sel ? ' selected' : '') + '>' + esc(map[k].label) + '</option>').join('');
     return `
-      <div class="mq-stylebar mq-genstyle">
-        <span class="mq-stylebar-title">Style général</span>
+      <div class="mq-stylebar mq-genstyle mq-stylebar-col">
+        <span class="mq-stylebar-title">Style de l’activité</span>
+        <label class="inline mq-own-check" style="gap:.45rem"><input type="checkbox" data-own-toggle${own ? ' checked' : ''}>
+          <strong>Personnaliser le style de cette activité</strong></label>
+        <span class="hint">${own ? 'Cette activité a son propre style.' : 'Cette activité suit le style commun du parcours (panneau de droite). Cochez la case pour la personnaliser.'}</span>
+        <fieldset class="mq-own-fields"${own ? '' : ' disabled'}><div class="mq-own-grid">
         <div class="field"><label>Style de layout</label><select data-gs="palette">${pal}</select></div>
         <div class="inline inline-colors">
           <div class="field field-auto"><label>Principale</label><input type="color" data-gs="primary" value="${esc(th.primary || '#2563eb')}"></div>
           <div class="field field-auto"><label>Fond</label><input type="color" data-gs="bg" value="${esc(th.bg || '#ffffff')}"></div>
           <div class="field field-auto"><label>Texte</label><input type="color" data-gs="ink" value="${esc(th.ink || '#0f172a')}"></div>
         </div>
-        <div class="field"><label>Taille du texte</label><select data-gs="scale">${options(T.SCALES)}</select></div>
-        <div class="field"><label>Coins</label><select data-gs="radius">${options(T.RADII)}</select></div>
+        <div class="field"><label>Police</label><select data-gs="font">${optsSel(T.FONTS, th.font || 'system')}</select></div>
+        <div class="field"><label>Taille du texte</label><select data-gs="scale">${optsSel(T.SCALES, th.scale || 'normal')}</select></div>
+        <div class="field"><label>Coins</label><select data-gs="radius">${optsSel(T.RADII, th.radius || 'soft')}</select></div>
+        </div></fieldset>
       </div>`;
+  }
+  /* Papier peint d'une activité : grisé tant que le style n'est pas personnalisé. */
+  function gateWallpaper(slot, own) {
+    if (!slot) return;
+    slot.classList.toggle('is-disabled', !own);
+    slot.querySelectorAll('input, select, button').forEach((el) => { el.disabled = !own; });
   }
   M.renderGeneralStyle = function (container) {
     if (!container) return;
+    const own = !(App.state.themeIsOwn) || App.state.themeIsOwn();
     container.innerHTML = generalStyleHtml() + '<div data-wp-slot></div>';
-    M.renderWallpaper(container.querySelector('[data-wp-slot]'));
+    const slot = container.querySelector('[data-wp-slot]');
+    M.renderWallpaper(slot);
+    /* Papier peint de l'activité : grisé tant que le style n'est pas personnalisé. */
+    gateWallpaper(slot, own);
     if (container.__gsBound) return;
     container.__gsBound = true;
     container.addEventListener('change', (e) => {
+      const ownBox = e.target.closest && e.target.closest('[data-own-toggle]');
+      if (ownBox) { App.state.setThemeOwn(ownBox.checked); return; }
       if (!e.target.closest('[data-gs]')) return;
+      if (App.state.themeIsOwn && !App.state.themeIsOwn()) return;
       const c2 = JSON.parse(JSON.stringify(App.state.config()));
       const g = {};
       container.querySelectorAll('[data-gs]').forEach((el) => { g[el.dataset.gs] = el.value; });
-      const th = { primary: g.primary, bg: g.bg, ink: g.ink, scale: g.scale, radius: g.radius };
-      const pal = T.PALETTES[g.palette];
+      const th = { primary: g.primary, bg: g.bg, ink: g.ink, font: g.font, scale: g.scale, radius: g.radius };
+      /* La palette ne s'applique QUE si c'est le menu des palettes qui vient d'être changé :
+         sinon elle écrasait les couleurs choisies à la main. */
+      const changedPalette = !!(e.target.matches && e.target.matches('[data-gs="palette"]'));
+      const pal = changedPalette ? T.PALETTES[g.palette] : null;
       if (pal) { th.primary = pal.primary; th.bg = pal.bg; th.ink = pal.ink; }
-      c2.theme = T.resolve(th);
+      /* On conserve les réglages de titre / consigne déjà présents. */
+      c2.theme = T.resolve(Object.assign({}, c2.theme || {}, th));
+      c2.themeOwn = true;
       App.state.updateConfig(c2);
     });
   };
@@ -2336,10 +2397,10 @@
      TOUTES les activités (papier peint commun du parcours) ou propre à
      une activité. Rendu : js/wallpaper.js.
      ========================================================= */
-  function wallpaperHtml() {
+  function wallpaperHtml(common) {
     const St = App.state;
     const c = St.config() || {};
-    const use = (c.wallpaper && c.wallpaper.use) || 'common';
+    const use = common ? 'common' : ((c.wallpaper && c.wallpaper.use) || 'common');
     const own = use === 'own';
     const w = own ? (c.wallpaper || {}) : ((St.course && St.course().wallpaper) || {});
     const nz = (v, d) => (v != null && v !== '' && isFinite(Number(v))) ? Number(v) : d;
@@ -2373,18 +2434,24 @@
           <input type="number" min="40" max="800" step="10" data-wp="tile" value="${tile}" style="width:5rem"> px</label>
       </div>`;
     return `<div class="mq-stylebar mq-wallpaper">
-      <span class="mq-stylebar-title">Papier peint</span>
-      <div class="field"><label>Papier peint de cette activité</label>
+      <span class="mq-stylebar-title">${common ? 'Papier peint du parcours' : 'Papier peint'}</span>
+      ${common ? '' : `<div class="field"><label>Papier peint de cette activité</label>
         <select data-wp="use">
           <option value="common"${sel('common', use)}>Celui commun à toutes les activités</option>
           <option value="own"${sel('own', use)}>Un papier peint propre à cette activité</option>
           <option value="none"${sel('none', use)}>Aucun papier peint</option>
-        </select></div>
+        </select></div>`}
       ${edit}
     </div>`;
   }
-  function wpWrite(patch) {
+  function wpWrite(patch, common) {
     const St = App.state;
+    if (common) {
+      const course = St.course();
+      course.wallpaper = Object.assign({}, course.wallpaper || {}, patch);
+      St.saveCourse();
+      return;
+    }
     const c2 = JSON.parse(JSON.stringify(St.config()));
     const use = (c2.wallpaper && c2.wallpaper.use) || 'common';
     if (patch.use) {
@@ -2408,9 +2475,10 @@
       St.saveCourse();
     }
   }
-  M.renderWallpaper = function (container) {
+  M.renderWallpaper = function (container, opts) {
     if (!container) return;
-    container.innerHTML = wallpaperHtml();
+    const common = !!(opts && opts.common);
+    container.innerHTML = wallpaperHtml(common);
     if (container.__wpBound) return;
     container.__wpBound = true;
     container.addEventListener('input', (e) => {
@@ -2423,21 +2491,21 @@
       const t = e.target;
       const k = t && t.dataset && t.dataset.wp;
       if (!k) return;
-      if (k === 'use') wpWrite({ use: t.value });
-      else if (k === 'opacity' || k === 'zone' || k === 'tile') wpWrite({ [k]: Number(t.value) });
-      else if (k === 'mode') wpWrite({ mode: t.value });
-      else if (k === 'url') wpWrite({ img: String(t.value || '').trim() });
+      if (k === 'use') wpWrite({ use: t.value }, common);
+      else if (k === 'opacity' || k === 'zone' || k === 'tile') wpWrite({ [k]: Number(t.value) }, common);
+      else if (k === 'mode') wpWrite({ mode: t.value }, common);
+      else if (k === 'url') wpWrite({ img: String(t.value || '').trim() }, common);
       else if (k === 'file') {
         const file = t.files && t.files[0];
         if (!file) return;
-        const done = (ref) => wpWrite({ img: ref });
+        const done = (ref) => wpWrite({ img: ref }, common);
         const fb = () => { const fr = new FileReader(); fr.onload = () => done(String(fr.result)); fr.readAsDataURL(file); };
         if (App.media && typeof App.media.putFile === 'function') App.media.putFile(file).then(done).catch(fb);
         else fb();
       }
     });
     container.addEventListener('click', (e) => {
-      if (e.target.closest && e.target.closest('[data-wp-clear]')) { e.preventDefault(); wpWrite({ img: '' }); }
+      if (e.target.closest && e.target.closest('[data-wp-clear]')) { e.preventDefault(); wpWrite({ img: '' }, common); }
     });
   };
 

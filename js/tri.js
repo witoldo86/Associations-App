@@ -526,7 +526,7 @@
          accessibles par les boutons 🎨 de chaque zone. */
       '<div class="dash-tabs" id="tri-dash">' +
       '<div class="dash-tab-btns" role="tablist">' +
-      '<button type="button" class="dash-tab" data-tri-tab="style">Style général</button>' +
+      '<button type="button" class="dash-tab" data-tri-tab="style">Style de l\u2019activité</button>' +
       '<button type="button" class="dash-tab" data-tri-tab="score">Score et récompenses</button>' +
       '<button type="button" class="dash-tab" data-tri-tab="maquette">Consigne et maquette</button>' +
       '<button type="button" class="dash-tab" data-tri-tab="resume">Résumé</button>' +
@@ -639,9 +639,46 @@
     box.querySelectorAll('.tri-item').forEach((el) => { el.style.zoom = sT === 1 ? '' : String(sT); });
   }
 
+  /* Largeurs ADAPTATIVES (tri « bacs classiques ») : la zone de mélange épouse le nombre d'éléments
+     qu'elle contient ; chaque bac de tri est d'autant plus large qu'il contient d'éléments. */
+  function applyAdaptiveWidths(rootEl) {
+    const ws = rootEl && rootEl.querySelector('.tri-workspace');
+    if (!ws) return;
+    const on = !isTrain();
+    ws.classList.toggle('tri-adapt', on);
+    const box = ws.querySelector('.tri-bins');
+    if (!box) return;
+    Array.prototype.forEach.call(box.children, (bin) => {
+      if (!bin.classList || !bin.classList.contains('tri-bin')) return;
+      if (!on) { bin.style.flex = ''; bin.style.minWidth = ''; return; }
+      const n = bin.querySelectorAll('.tri-item').length;
+      /* Un MOT n'est jamais coupé : le bac est au moins aussi large que son plus long mot
+         (largeur « min-content » de chaque élément, césures désactivées par la feuille de style). */
+      const itemsBox = bin.querySelector('.tri-items');
+      let need = 0;
+      if (itemsBox) {
+        Array.prototype.forEach.call(itemsBox.querySelectorAll('.tri-item'), (el) => {
+          const pw = el.style.width, pm = el.style.maxWidth;
+          el.style.width = 'min-content';
+          el.style.maxWidth = 'none';
+          need = Math.max(need, el.getBoundingClientRect().width);
+          el.style.width = pw;
+          el.style.maxWidth = pm;
+        });
+        if (need) {
+          const chrome = Math.max(24, bin.getBoundingClientRect().width - itemsBox.clientWidth);
+          need = Math.ceil(need + chrome + 2);
+        }
+      }
+      bin.style.minWidth = need ? 'min(100%, ' + need + 'px)' : '';
+      bin.style.flex = (0.5 + n) + ' 1 ' + Math.max(150, need) + 'px';
+    });
+  }
+
   function fitTriTeacher() {
     if (!teacherRoot || teacherRoot.hidden) return;
     if (isTrain()) fitTriTeacherTrain();
+    applyAdaptiveWidths(teacherRoot);
     const ws = teacherRoot.querySelector('.tri-workspace');
     const mix = teacherRoot.querySelector('#tri-mix-teacher');
     const box = mix && mix.querySelector('.tri-items');
@@ -1220,6 +1257,7 @@
 
   function fitTriStudent() {
     if (!studentRoot || studentRoot.hidden) return;
+    applyAdaptiveWidths(studentRoot);
     const ws = studentRoot.querySelector('.tri-student-workspace');
     if (!ws) return;
     const top = ws.getBoundingClientRect().top;

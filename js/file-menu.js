@@ -62,6 +62,15 @@
     const on = () => { try { return localStorage.getItem(KEY) !== '0'; } catch (e) { return true; } };
     const apply = () => document.body.classList.toggle('seq-left', on());
     apply();
+    /* Repli de la colonne « Parcours d'activités » (réglage mémorisé). */
+    const COL_KEY = 'assoc3:seqCollapsed';
+    try { document.body.classList.toggle('seq-collapsed', localStorage.getItem(COL_KEY) === '1'); } catch (e) { /* ignoré */ }
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest || !e.target.closest('[data-seq-toggle]')) return;
+      const on = !document.body.classList.contains('seq-collapsed');
+      document.body.classList.toggle('seq-collapsed', on);
+      try { localStorage.setItem(COL_KEY, on ? '1' : '0'); } catch (err) { /* ignoré */ }
+    });
     const chk = document.getElementById('seq-left-mode');
     if (chk) {
       chk.checked = on();

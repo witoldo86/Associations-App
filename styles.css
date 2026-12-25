@@ -3031,10 +3031,10 @@ body.student-mode .slot .slot-hint{text-align:center}
 
 /* ===== Essai de layout : enchaînement des tableaux à gauche (empilé) ===== */
 @media (min-width: 1100px){
-  body.seq-left:not(.student-mode) #view-teacher{ padding-left:calc(var(--seq-w,330px) + 1rem); }
+  body.seq-left:not(.student-mode) #view-teacher{ padding-left:calc(var(--seq-w,290px) + 1rem); }
   body.seq-left:not(.student-mode) .mq-tables{
-    position:fixed; left:0; top:var(--app-header-h,70px); bottom:0; width:var(--seq-w,330px); z-index:30;
-    display:flex; flex-direction:column; gap:.5rem; box-sizing:border-box; padding:.6rem .7rem;
+    position:fixed; left:0; top:var(--app-header-h,70px); bottom:0; width:var(--seq-w,290px); z-index:30;
+    display:flex; flex-direction:column; flex-wrap:nowrap; align-items:stretch; gap:.5rem; box-sizing:border-box; padding:.6rem 10px;
     background:#f8fafc; border-right:1px solid #cbd5e1; overflow:hidden; margin:0;
   }
   body.seq-left:not(.student-mode) .mq-tables .mq-tables-title{ order:-3; font-weight:700; font-size:1rem; }
@@ -3068,3 +3068,141 @@ body.student-mode .slot .slot-hint{text-align:center}
   body.seq-left:not(.student-mode) .mq-tables .mq-tools-row .mq-tb-pill{ white-space:nowrap; padding-left:.55rem; padding-right:.55rem; }
   body.seq-left:not(.student-mode) .mq-tables .mq-seq-zone, body.seq-left:not(.student-mode) .mq-tables .mq-tools-zone{ min-width:0; box-sizing:border-box; }
 }
+
+/* ===== Tri : largeurs adaptatives (mélange et bacs classiques) ===== */
+.tri-workspace.tri-adapt.tri-layout-top > .tri-zone,
+.tri-workspace.tri-adapt.tri-layout-bottom > .tri-zone{
+  align-self:center; width:fit-content; max-width:100%; min-width:min(100%,280px);
+}
+.tri-workspace.tri-adapt.tri-layout-left > .tri-zone,
+.tri-workspace.tri-adapt.tri-layout-right > .tri-zone{
+  width:fit-content; min-width:220px; max-width:45%;
+}
+.tri-workspace.tri-adapt.tri-layout-top > .tri-bins,
+.tri-workspace.tri-adapt.tri-layout-bottom > .tri-bins{
+  display:flex; flex-wrap:wrap; gap:.75rem; align-content:stretch; align-items:stretch; width:100%;
+}
+.tri-workspace.tri-adapt.tri-layout-top > .tri-bins > .tri-bin,
+.tri-workspace.tri-adapt.tri-layout-bottom > .tri-bins > .tri-bin{ min-width:140px; }
+
+/* ===== Barre Score : deux tiroirs (Points / Récompenses visuelles) ===== */
+.mq-drawer{ border:1px solid #cbd5e1; border-radius:10px; background:#fff; margin:.45rem 0; padding:.2rem .8rem .6rem; }
+.mq-drawer > summary{ cursor:pointer; font-weight:700; padding:.45rem 0; list-style-position:inside; }
+.mq-drawer > summary:hover{ color:var(--primary,#2563eb); }
+.mq-drawer-sub{ font-weight:400; font-size:.82rem; color:#64748b; }
+.mq-drawer[open] > summary{ border-bottom:1px solid #e2e8f0; margin-bottom:.5rem; }
+
+/* ===== Parcours d'activités (colonne de gauche) : boîte à outils et boutons ===== */
+@media (min-width: 1100px){
+  body.seq-left:not(.student-mode) .mq-tables .mq-tables-title{ white-space:nowrap; text-transform:uppercase; letter-spacing:.03em; font-size:.95rem; }
+  body.seq-left:not(.student-mode) .mq-tables .mq-tools-zone{
+    background:#fff; border:1px solid #94a3b8; border-style:solid; border-radius:10px;
+  }
+  body.seq-left:not(.student-mode) .mq-tables .mq-tools-zone .mq-zone-cap{ color:#64748b; }
+  body.seq-left:not(.student-mode) .mq-tables .mq-tools-row{ display:grid; grid-template-columns:1fr 1fr; gap:.4rem; }
+  body.seq-left:not(.student-mode) .mq-tables .mq-tools-row .mq-tb-pill{
+    box-shadow:0 2px 4px rgba(15,23,42,.28); justify-content:center; text-align:center;
+  }
+  body.seq-left:not(.student-mode) .mq-tables .mq-tools-row .mq-tb-add{
+    grid-column:1 / -1; display:flex; align-items:center; gap:.5rem; justify-content:flex-start;
+    background:#2563eb; border-color:#1d4ed8; color:#fff; font-weight:600;
+  }
+  body.seq-left:not(.student-mode) .mq-tables .mq-tools-row .mq-tb-add:hover{ background:#1d4ed8; }
+  body.seq-left:not(.student-mode) .mq-tables .mq-tools-row .mq-add-ico{
+    flex:0 0 auto; min-width:1.5em; height:1.5em; border-radius:999px; background:#fff; color:#2563eb;
+    font-size:.8em; font-weight:700; display:inline-flex; align-items:center; justify-content:center;
+  }
+  body.seq-left:not(.student-mode) .mq-tables .mq-tools-row .mq-tb-test:last-child{ grid-column:1 / -1; }
+  body.seq-left:not(.student-mode) .mq-tables .mq-tools-row .mq-tb-del{
+    background:#dc2626; border-color:#b91c1c; color:#fff; font-weight:600;
+  }
+  body.seq-left:not(.student-mode) .mq-tables .mq-tools-row .mq-tb-del:hover{ background:#b91c1c; }
+}
+
+/* ===== Panneau « Style du parcours » (à droite) ===== */
+#course-style{ background:#f8fafc; border:1px solid #cbd5e1; border-radius:10px; padding:.7rem .85rem; margin:1rem 0; color:#1f2937; }
+#view-teacher[hidden] ~ #course-style, body.student-mode #course-style{ display:none !important; }
+#course-style .cs-head{ display:flex; justify-content:space-between; align-items:center; gap:.5rem; margin-bottom:.4rem; }
+#course-style .cs-title{ font-weight:700; text-transform:uppercase; letter-spacing:.03em; font-size:.95rem; white-space:nowrap; }
+#course-style .cs-toggle{ border:1px solid #cbd5e1; background:#fff; border-radius:6px; cursor:pointer; width:1.8rem; height:1.8rem; font-size:1.1rem; line-height:1; }
+#course-style .cs-body .field select{ width:100%; }
+.mq-wallpaper.is-disabled, [data-wp-slot].is-disabled{ opacity:.5; }
+.mq-own-fields{ border:0; padding:0; margin:.4rem 0 0; min-width:0; }
+.mq-own-fields:disabled{ opacity:.5; }
+.mq-own-check{ margin:.2rem 0; }
+@media (min-width: 1100px){
+  body.seq-left:not(.student-mode){ --cs-w:310px; }
+  body.seq-left.cs-collapsed:not(.student-mode){ --cs-w:48px; }
+  body.seq-left:not(.student-mode) #view-teacher{ padding-right:calc(var(--cs-w) + 1rem); }
+  body.seq-left:not(.student-mode) main{ max-width:none; }
+  body.seq-left:not(.student-mode) #course-style{
+    position:fixed; right:0; top:var(--app-header-h,70px); bottom:0; width:var(--cs-w); margin:0;
+    border-radius:0; border-width:0 0 0 1px; overflow-y:auto; z-index:30; box-sizing:border-box;
+  }
+  body.seq-left.cs-collapsed:not(.student-mode) #course-style .cs-body,
+  body.seq-left.cs-collapsed:not(.student-mode) #course-style .cs-title{ display:none; }
+  body.seq-left.cs-collapsed:not(.student-mode) #course-style{ padding:.5rem .4rem; }
+}
+
+/* ===== Tri (bacs classiques) : un mot n'est jamais coupé ; hauteur des bacs = contenu (maquette prof) ===== */
+body .tri-workspace.tri-adapt .tri-bin .item-text,
+body .tri-workspace.tri-adapt .tri-bin .item-info,
+body .tri-workspace.tri-adapt .tri-bin .item-info .rich,
+body .tri-workspace.tri-adapt .tri-bin .tri-bin-label,
+body .tri-workspace.tri-adapt .tri-zone .item-text,
+body .tri-workspace.tri-adapt .tri-zone .item-info,
+body .tri-workspace.tri-adapt .tri-zone .item-info .rich{
+  hyphens:manual !important; -webkit-hyphens:manual !important;
+  overflow-wrap:normal !important; word-break:normal !important;
+}
+.tri-teacher-inner .tri-workspace.tri-adapt.tri-layout-top > .tri-bins,
+.tri-teacher-inner .tri-workspace.tri-adapt.tri-layout-bottom > .tri-bins{ align-items:flex-start; align-content:flex-start; }
+.tri-teacher-inner .tri-workspace.tri-adapt .tri-bins > .tri-bin{ height:auto; }
+
+/* ===== Parcours à gauche : largeur ajustée, cadres de même largeur, repli ===== */
+.mq-seq-head{ display:flex; align-items:center; justify-content:space-between; gap:.4rem; }
+.mq-seq-toggle{ display:none; }
+@media (min-width: 1100px){
+  body.seq-left:not(.student-mode){ --seq-w:290px; }
+  body.seq-left.seq-collapsed:not(.student-mode){ --seq-w:48px; }
+  body.seq-left:not(.student-mode) .mq-tables .mq-seq-head{ order:-3; }
+  body.seq-left:not(.student-mode) .mq-tables .mq-tables-title{ margin:0; }
+  body.seq-left:not(.student-mode) .mq-tables .mq-seq-zone,
+  body.seq-left:not(.student-mode) .mq-tables .mq-tools-zone,
+  body.seq-left:not(.student-mode) .mq-tables .mq-course-name{ width:100%; max-width:none; margin:0; box-sizing:border-box; align-self:stretch; }
+  body.seq-left:not(.student-mode) .mq-tables .mq-seq-zone,
+  body.seq-left:not(.student-mode) .mq-tables .mq-tools-zone{ padding-left:.5rem; padding-right:.5rem; }
+  body.seq-left:not(.student-mode) .mq-seq-toggle{
+    display:inline-flex; align-items:center; justify-content:center; flex:0 0 auto;
+    width:1.8rem; height:1.8rem; border:1px solid #cbd5e1; background:#fff; border-radius:6px; cursor:pointer; font-size:1.1rem; line-height:1; padding:0;
+  }
+  body.seq-left:not(.student-mode) .mq-seq-toggle::before{ content:'‹'; }
+  body.seq-left.seq-collapsed:not(.student-mode) .mq-seq-toggle::before{ content:'›'; }
+  body.seq-left.seq-collapsed:not(.student-mode) .mq-tables{ padding:.6rem 6px; }
+  body.seq-left.seq-collapsed:not(.student-mode) .mq-tables > :not(.mq-seq-head),
+  body.seq-left.seq-collapsed:not(.student-mode) .mq-tables .mq-tables-title{ display:none !important; }
+  body.seq-left.seq-collapsed:not(.student-mode) .mq-tables .mq-seq-head{ justify-content:center; }
+}
+
+/* ===== Tri classique (maquette prof) : mélange et bacs collés, sans espace résiduel ===== */
+.tri-teacher-inner .tri-workspace.tri-adapt.tri-layout-top,
+.tri-teacher-inner .tri-workspace.tri-adapt.tri-layout-bottom{ min-height:0; }
+.tri-teacher-inner .tri-workspace.tri-adapt.tri-layout-top > .tri-bins,
+.tri-teacher-inner .tri-workspace.tri-adapt.tri-layout-bottom > .tri-bins,
+.tri-teacher-inner .tri-workspace.tri-adapt.tri-layout-top > .tri-zone,
+.tri-teacher-inner .tri-workspace.tri-adapt.tri-layout-bottom > .tri-zone{ flex:0 0 auto; }
+
+/* ===== Style de l'activité : bouton d'activation toujours en haut, options étalées sur la largeur ===== */
+.mq-stylebar.mq-stylebar-col{ display:block; }
+.mq-stylebar.mq-stylebar-col > .mq-stylebar-title{ display:block; margin:0 0 .5rem; }
+.mq-stylebar.mq-stylebar-col > .mq-own-check{ display:flex; margin:.2rem 0; }
+.mq-stylebar.mq-stylebar-col > .hint{ display:block; margin:.1rem 0 .6rem; }
+.mq-own-fields > .mq-own-grid{
+  display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:1rem 1.6rem; align-items:start;
+}
+.mq-own-grid .field{ margin:0; }
+.mq-own-grid .field select{ width:100%; }
+.mq-own-grid .inline-colors{ display:flex; gap:1.2rem; align-items:flex-end; }
+
+/* ===== Le menu « Fichier » (dans l'en-tête) passe AU-DESSUS des colonnes fixes gauche et droite ===== */
+.app-header{ z-index:60; }

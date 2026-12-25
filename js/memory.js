@@ -158,7 +158,7 @@
       '<div class="teacher memory-teacher-inner"><section class="panel">' +
       (App.maquette && App.maquette.titleHtml ? App.maquette.titleHtml('memory') : '<h2>MEMORY</h2>') +
       '<div class="dash-tabs"><div class="dash-tab-btns" role="tablist">' +
-      dashTab('style', 'Style général') + dashTab('score', 'Score et récompenses') + dashTab('maquette', 'Consigne et maquette') + dashTab('resume', 'Résumé') +
+      dashTab('style', 'Style de l\u2019activité') + dashTab('score', 'Score et récompenses') + dashTab('maquette', 'Consigne et maquette') + dashTab('resume', 'Résumé') +
       '</div>' +
       '<div class="dash-tabpane" data-mem-pane="style"><div id="mem-genstyle"></div></div>' +
       '<div class="dash-tabpane" data-mem-pane="score">' +

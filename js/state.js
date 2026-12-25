@@ -154,6 +154,7 @@
       delete cfg.layout.infoSide;
       if (['bottom', 'left', 'right'].indexOf(cfg.layout.poolsSide) === -1) cfg.layout.poolsSide = 'top';
       cfg.theme = App.theme.resolve(cfg.theme);
+      if (cfg.themeOwn !== undefined) cfg.themeOwn = !!cfg.themeOwn;
 
       // Consigne enrichie : on ne fait confiance au HTML reçu (import)
       // que s'il contient des balises ; sinon le texte brut garde ses sauts de ligne.
@@ -362,17 +363,52 @@
     /* Thème actif selon le type d'exercice (le tri a son propre réglage,
        valeurs par défaut tant que le prof ne l'a pas personnalisé). */
     activeTheme() {
-      /* v135 : le thème suit le TABLEAU courant — c'est celui que règle le
-         cadre « Style général » de son tableau de bord. Repli sur les
-         anciens thèmes d'atelier (documents d'avant v134). */
+      /* v151 : STYLE COMMUN DU PARCOURS + personnalisation par activité.
+         Une activité suit le style commun (course.theme) tant que « Personnaliser le style de
+         cette activité » n'est pas coché ; sinon elle utilise son propre thème (config.theme).
+         Les réglages de TITRE / CONSIGNE (taille, couleur, police) restent toujours propres à
+         l'activité (ils se règlent dans les fenêtres d'édition du titre et de la consigne). */
       const d = this.data;
       const t = d.tables && d.tables[this.tableIndex()];
-      const cfgTheme = t && t.config && t.config.theme;
-      if (cfgTheme && typeof cfgTheme === 'object' && Object.keys(cfgTheme).length) return cfgTheme;
-      if (this.docType() === 'tri') return (d.tri && d.tri.theme) || {};
-      if (this.docType() === 'quizz') return (d.quizz && d.quizz.theme) || {};
-      if (this.docType() === 'puzzle') return (d.puzzle && d.puzzle.theme) || {};
-      return (d.config && d.config.theme) || {};
+      const cfg = (t && t.config) || d.config || {};
+      const own = this.themeIsOwn(cfg);
+      const mine = App.theme.resolve(cfg.theme);
+      if (own) return mine;
+      const out = Object.assign({}, this.courseTheme());
+      ['titleSize', 'titleColor', 'subtitleSize', 'titleFont', 'subtitleFont'].forEach((k) => { out[k] = mine[k]; });
+      return out;
+    },
+    /* L'activité courante (ou cfg) personnalise-t-elle son style ?
+       Documents antérieurs : « oui » si leur thème ou leur papier peint s'écarte des valeurs par défaut. */
+    themeIsOwn(cfg) {
+      const c = cfg || (this.data && this.data.config) || {};
+      if (typeof c.themeOwn === 'boolean') return c.themeOwn;
+      const D = App.theme.DEFAULTS;
+      const th = App.theme.resolve(c.theme);
+      const differs = ['primary', 'bg', 'ink', 'font', 'scale', 'radius'].some((k) => String(th[k]) !== String(D[k]));
+      const wu = c.wallpaper && c.wallpaper.use;
+      return differs || wu === 'own' || wu === 'none';
+    },
+    setThemeOwn(on) {
+      const c = this.data.config;
+      if (!c) return;
+      on = !!on;
+      const was = this.themeIsOwn(c);
+      c.themeOwn = on;
+      if (on && !was) {
+        /* Point de départ : le style commun (les réglages de titre restent ceux de l'activité). */
+        const mine = App.theme.resolve(c.theme);
+        const base = this.courseTheme();
+        ['titleSize', 'titleColor', 'subtitleSize', 'titleFont', 'subtitleFont'].forEach((k) => { base[k] = mine[k]; });
+        c.theme = base;
+      }
+      if (!on && c.wallpaper) c.wallpaper.use = 'common';
+      this._normalize(); this._touch(); this.persist();
+    },
+    courseTheme() { return App.theme.resolve(this.course().theme); },
+    setCourseTheme(th) {
+      this.course().theme = App.theme.resolve(Object.assign({}, this.course().theme || {}, th || {}));
+      this.saveCourse();
     },
     /* Titre affiché dans la barre supérieure de l'application. */
     activeTitle() {
@@ -486,6 +522,7 @@
     _normalizeCourse() {
       const c = this.course();
       c.wallpaper = this._cleanWallpaper(c.wallpaper, false);
+      if (c.theme && typeof c.theme === 'object') c.theme = App.theme.resolve(c.theme); else delete c.theme;
       const san = (h) => (typeof h === 'string' && App.utils.sanitizeRich) ? App.utils.sanitizeRich(h) : '';
       const clean = (o) => {
         const h = (o && o.html && typeof o.html === 'object') ? o.html : {};
