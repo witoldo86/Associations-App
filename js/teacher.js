@@ -2708,7 +2708,12 @@ function onToggleFlattenAll() {
       <fieldset class="module-fieldset" data-module="${esc(m.id)}" data-kind="${esc(m.kind)}" data-label="${esc(m.label || '')}">
         <legend>${esc(m.label || m.id)} <span class="badge">${esc(type.label)}</span></legend>
         ${sharedBar}
-        <div class="rte-live-colors">${renderField(key, tcF)}${renderField(key, cbF)}</div>
+        <div class="rte-live-colors">${renderField(key, tcF)}${renderField(key, cbF)}
+          <div class="field"><label>Taille et disposition</label>
+            <button type="button" class="btn small" data-win-edit title="Régler la taille de la fenêtre (proportionnelle à l'écran) et placer le cadre du texte">⤢ Taille et disposition de la fenêtre</button>
+            <input id="f_${esc(key)}_layout" data-field="layout" type="hidden" value="${esc(String(F('layout') && F('layout').value ? F('layout').value : ''))}">
+          </div>
+        </div>
         <div class="rte-live">
           <div class="rte-live-modal">
             <div class="modal-head rte-live-head"><h3>${liveEd(F('title'), 'rte-live-title', 'Double-cliquez ici pour écrire le titre (facultatif)')}</h3><span class="modal-close rte-live-x" aria-hidden="true">✕</span></div>
@@ -3423,6 +3428,9 @@ function applyRteLineHeight(editor, lineHeightVal) {
         layer.innerHTML = questionsPreviewShell(m);
         bindQuestionsPreview(m);
       });
+    }
+    if (App.winlayout && App.winlayout.applyTo && kind === 'richtext' && value && value.layout) {
+      App.winlayout.applyTo(layer.querySelector('.modal'), value.layout);
     }
     layer.querySelector('.reading-preview-backdrop').addEventListener('click', (e) => {
       if (e.target.classList.contains('reading-preview-backdrop') || e.target.hasAttribute('data-preview-close')) {

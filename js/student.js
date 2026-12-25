@@ -555,7 +555,7 @@
     const actTitle = App.state.activeTitle ? App.state.activeTitle() : (c.title || '');
     const tHtml = String(data.title || '').trim();
     App.modal.open({
-      title: richHead(data).title, titleHtml: richHead(data).titleHtml, titleColor: richHead(data).titleColor,
+      title: richHead(data).title, titleHtml: richHead(data).titleHtml, titleColor: richHead(data).titleColor, layout: data && data.layout,
       html:
         '<div class="s-intro-body"' + richBgStyle(data) + '>' +
         (App.utils.resolveMediaInHtml ? App.utils.resolveMediaInHtml(String(data.html || '')) : String(data.html || '')) +
@@ -614,7 +614,7 @@
   function showCourseIntroModal() {
     const c = courseOf();
     App.modal.open({
-      title: richHead(c.intro.html).title, titleHtml: richHead(c.intro.html).titleHtml, titleColor: richHead(c.intro.html).titleColor,
+      title: richHead(c.intro.html).title, titleHtml: richHead(c.intro.html).titleHtml, titleColor: richHead(c.intro.html).titleColor, layout: c.intro.html && c.intro.html.layout,
       html: '<div class="s-intro-wrap"><div class="s-intro-inner">' + richBlock(c.intro.html) + '</div></div>' +
         '<div class="form-actions"><button type="button" class="btn primary" id="s-intro-start">C\'est parti !</button></div>',
       onClose: () => {
@@ -692,7 +692,7 @@
     }
     const msg = (f.html && (hasRich(f.html.html) || hasRich(f.html.title))) ? richBlock(f.html) : '';
     App.modal.open({
-      title: richHead(f.html).title, titleHtml: richHead(f.html).titleHtml, titleColor: richHead(f.html).titleColor,
+      title: richHead(f.html).title, titleHtml: richHead(f.html).titleHtml, titleColor: richHead(f.html).titleColor, layout: f.html && f.html.layout,
       html: msg + scores +
         '<div class="form-actions" style="justify-content:center">' +
         '<button type="button" class="btn primary" id="s-final-save">Enregistrer mes réponses</button>' +
@@ -1287,12 +1287,23 @@
   function showStepModal(st, next) {
     const qs = App.utils.qNormalize(st);
     const qaKey = 'qa_' + st.id;
-    const body = '<div class="tr-step-body">' + stepContentHtml(st) + '</div>';
+    const rawBody = stepContentHtml(st);
+    const body = '<div class="tr-step-body">' + rawBody + '</div>';
     const rh = (st.kind === 'richtext') ? richHead(st.data) : null;
+    /* Fenêtre sans contenu (ni texte, ni média) mais avec des questions : on passe DIRECTEMENT à la
+       fenêtre des questions ; sa fermeture fait continuer (étape suivante / fermeture). */
+    const emptyBody = !/<(img|audio|video|iframe)\b/i.test(rawBody) && !App.utils.stripHtml(rawBody).trim();
+    if (qs.length && emptyBody) {
+      gameFrame = null;
+      openQuestionsCore(qs, qaKey, (rh && rh.title) || st.label || 'Questions', st.qRewards,
+        { step: true, onClose: () => { next(); } });
+      return;
+    }
     App.modal.open({
       title: (rh && rh.title) || st.label || 'Transition',
       titleHtml: (rh && rh.titleHtml) || '',
       titleColor: (rh && rh.titleColor) || '',
+      layout: (st.kind === 'richtext' && st.data) ? st.data.layout : undefined,
       modalOpts: st.modalOpts,
       /* Fermeture automatique = « Continuer » (même chemin que le bouton). */
       onAutoClose: () => { const b = document.getElementById('tr-step-next'); if (b) b.click(); else App.modal.close(); },
@@ -1732,7 +1743,8 @@
       typeof App.schema.Types.richtext.modalTitleHtml === 'function')
       ? App.schema.Types.richtext.modalTitleHtml(v) : '';
     App.modal.open({ title: infoTitle, titleHtml, html: body || '<p>—</p>', wide: m.kind === 'url',
-      titleColor: (m.kind === 'richtext' && v && v.titleColor) || '', modalOpts: m.modalOpts });
+      titleColor: (m.kind === 'richtext' && v && v.titleColor) || '', modalOpts: m.modalOpts,
+      layout: (m.kind === 'richtext' && v) ? v.layout : undefined });
     /* Un panneau d'information peut lui aussi porter des questions. */
     injectQuestionsBadge(m.id, null);
   }

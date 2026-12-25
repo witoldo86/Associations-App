@@ -3211,6 +3211,7 @@ body .tri-workspace.tri-adapt .tri-zone .item-info .rich{
 
 
 
+
 /* ===== v151 — fenêtres et questions attachées aux éléments (Tri, Memory) + bouton Questions du titre ===== */
 .tri-item { position: relative; }
 .tri-item-fx {
@@ -3318,3 +3319,29 @@ body.rte-floating .rte-tb-grip:active { cursor: grabbing; }
 .rte-live-ed[contenteditable="true"] { outline: 2px solid #2563eb; outline-offset: -2px; cursor: text; }
 .rte-live-ed:empty::before { content: attr(data-placeholder); opacity: .55; font-style: italic; pointer-events: none; }
 .rte-live-hint { text-align: center; margin-top: .4rem; }
+
+/* ===== Taille et disposition de la fenêtre (mode plein écran d'édition) ===== */
+.rte-live.win-full { position: fixed; inset: 0; z-index: 1050; background: rgba(15, 23, 42, .6); padding: 0; margin: 0; overflow: hidden; }
+.rte-live.win-full .rte-live-modal { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  max-width: none; margin: 0; display: flex; flex-direction: column; overflow: visible; }
+.rte-live.win-full .rte-live-head { flex: 0 0 auto; }
+.rte-live.win-full .rte-live-body { flex: 1 1 auto; min-height: 0; position: relative; overflow: hidden; }
+.win-frame-edit { position: absolute; box-sizing: border-box; overflow: auto; outline: 2px dashed #2563eb; outline-offset: -2px; background: rgba(255,255,255,.0); }
+.win-frame-edit > .rte { height: 100%; }
+.win-frame-edit .rte-live-content { min-height: 100%; box-sizing: border-box; }
+.win-grip { position: sticky; top: 0; z-index: 3; cursor: grab; user-select: none; touch-action: none; font-size: .7rem;
+  background: #2563eb; color: #fff; padding: .1rem .5rem; width: max-content; border-radius: 0 0 6px 0; }
+.win-grip:active { cursor: grabbing; }
+.win-rs { position: sticky; bottom: 0; margin-left: auto; width: 18px; height: 18px; cursor: nwse-resize; touch-action: none;
+  background: linear-gradient(135deg, transparent 50%, #2563eb 50%); z-index: 3; }
+.win-corner { position: absolute; width: 22px; height: 22px; background: #2563eb; border: 2px solid #fff; border-radius: 50%; z-index: 5; touch-action: none; }
+.win-c-nw { left: -11px; top: -11px; cursor: nwse-resize; } .win-c-ne { right: -11px; top: -11px; cursor: nesw-resize; }
+.win-c-sw { left: -11px; bottom: -11px; cursor: nesw-resize; } .win-c-se { right: -11px; bottom: -11px; cursor: nwse-resize; }
+.win-bar { position: fixed; top: 8px; left: 50%; transform: translateX(-50%); z-index: 1060; display: flex; gap: .6rem; align-items: center;
+  flex-wrap: wrap; justify-content: center; background: #fff; border: 1px solid #cbd5e1; border-radius: 10px; padding: .4rem .8rem;
+  box-shadow: 0 6px 20px rgba(15, 23, 42, .3); max-width: 96vw; }
+.win-info { font-weight: 600; font-size: .85rem; }
+.win-hint { font-size: .75rem; color: #64748b; }
+.rte-live.win-full .rte-live-hint { display: none; }
+.win-frame { scrollbar-width: thin; }
+.win-frame > .modal-rich, .win-frame > .s-intro-wrap { min-height: 100%; box-sizing: border-box; }
