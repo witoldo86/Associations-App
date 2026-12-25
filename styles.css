@@ -3207,6 +3207,7 @@ body .tri-workspace.tri-adapt .tri-zone .item-info .rich{
 /* ===== Le menu « Fichier » (dans l'en-tête) passe AU-DESSUS des colonnes fixes gauche et droite ===== */
 .app-header{ z-index:60; }
 
+
 /* ===== v151 — fenêtres et questions attachées aux éléments (Tri, Memory) + bouton Questions du titre ===== */
 .tri-item { position: relative; }
 .tri-item-fx {
@@ -3226,3 +3227,17 @@ body .tri-workspace.tri-adapt .tri-zone .item-info .rich{
 .dash-title-row .dash-nav-btn { align-self: center; white-space: nowrap; }
 
 .mq-nav-course { display: block; width: 100%; margin: .35rem 0 .5rem; text-align: left; }
+
+/* ===== Onglet « Lignes de l'exercice » : poignée, dépôt, pastilles de questions ===== */
+.row-grip { cursor: grab; user-select: none; color: #64748b; padding: 0 .35rem; font-size: 1.1rem; align-self: center; }
+.row-grip:active { cursor: grabbing; }
+.row-tools .row-grip { margin-right: auto; }
+li.row-dragging { opacity: .45; }
+li.row-drop-before { box-shadow: 0 -3px 0 0 #2563eb; }
+li.row-drop-after { box-shadow: 0 3px 0 0 #2563eb; }
+.syn-q, .cell-label .syn-q {
+  margin-left: .3rem; padding: 0 .35rem; font-size: .75rem; line-height: 1.4;
+  border: 1px solid #f59e0b; background: #fef3c7; border-radius: 999px; cursor: pointer; color: #92400e;
+}
+.syn-q.is-empty { border-color: #cbd5e1; background: #fff; color: #64748b; opacity: .6; }
+.syn-q.is-empty:hover { opacity: 1; }

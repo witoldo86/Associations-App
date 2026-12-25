@@ -642,9 +642,9 @@
       'placeholder="Nom de l\u2019activit\u00e9" aria-label="Nom de l\u2019activit\u00e9" value="' + esc(nm) + '">' +
       ((type === 'tri' || type === 'puzzle' || type === 'memory')
         ? '<button type="button" class="btn small dash-q-btn" data-act-questions="' + type + '" style="margin-left:auto" title="Voir toutes les questions de l\u2019exercice et les \u00e9l\u00e9ments auxquels elles sont rattach\u00e9es">\u2753 Questions</button>' : '') +
-      '<button type="button" class="btn small dash-nav-btn" data-act-nav' +
+      (type === 'assoc' ? '' : '<button type="button" class="btn small dash-nav-btn" data-act-nav' +
         ((type === 'tri' || type === 'puzzle' || type === 'memory') ? ' style="margin-left:.4rem"' : ' style="margin-left:auto"') +
-        ' title="Choisir quels boutons de navigation (pr\u00e9c\u00e9dent, suivant, enregistrer, recommencer) sont accessibles \u00e0 l\u2019\u00e9l\u00e8ve dans CETTE activit\u00e9">\uD83E\uDDED Navigation</button>' +
+        ' title="Choisir quels boutons de navigation (pr\u00e9c\u00e9dent, suivant, enregistrer, recommencer) sont accessibles \u00e0 l\u2019\u00e9l\u00e8ve dans CETTE activit\u00e9">\uD83E\uDDED Navigation</button>') +
       '</div>';
   };
   /* Un seul écouteur pour tous les types : enregistrement à la validation. */
@@ -722,7 +722,7 @@
         <div class="tools">
           <button type="button" class="btn small" id="mq-questions-btn"
                   title="Voir toutes les questions de l'exercice et les modules auxquels elles sont rattachées">❓ Questions</button>
-          <button type="button" class="btn small" id="mq-reset-style">Style par défaut</button>
+          <button type="button" class="btn small" data-act-nav title="Choisir quels boutons de navigation (précédent, suivant, enregistrer, recommencer) sont accessibles à l'élève dans CETTE activité">🧭 Navigation</button>
           <span id="mq-status" class="mq-status" role="status" aria-live="polite"></span>
         </div>
       </div>
@@ -732,7 +732,7 @@
         avec <strong>✎ 📄 🗑</strong> au survol des blocs, modifiez le titre, la consigne
         et les grilles avec les deux boutons <strong>⌗</strong> (un pour le plateau,
         un pour les réserves), voyez toutes les questions avec <strong>❓ Questions</strong>,
-        et mélangez les lignes avec <strong>🔀</strong> (espace « Ordre des lignes »).
+        réordonnez ou mélangez les lignes dans l'onglet <strong>Lignes de l'exercice</strong>.
         Enchaînez plusieurs tableaux d'exercices avec la barre <strong>Enchaînement</strong>
         (le bouton <strong>⛓</strong> entre deux tableaux règle la transition). Les couleurs,
         la taille du texte et les coins se règlent dans le cadre « Style général » ;
@@ -1097,10 +1097,7 @@
     }
     const btn = e.target.closest('button[id]');
     if (!btn) return;
-    if (btn.id === 'mq-reset-style') {
-      draft.theme = T.resolve({});
-      syncControls(); syncPalette(); renderPreview(); scheduleApply();
-    }
+    /* (le bouton « Style par défaut » a été retiré : décochez « Personnaliser le style de cette activité ») */
   }
 
   /* Applique le brouillon aux données officielles ; renvoie false si
@@ -1824,8 +1821,7 @@
                 : poolsZone('pools-top', 'top') + mainRow + besideRow)
             : poolsZone('pools-top', 'top') + mainRow + poolsZone('pools-bottom', 'bottom')) +
       '</div>' +
-      zoneHtml('hidden', 'Modules masqués (non affichés à l\'élève)', inZone('hidden').map(moduleChip).join(''), 'mq-hidden mq-cards') +
-      zoneHtml('rows', 'Ordre des lignes', rowChips(), 'mq-rows', '', SHUFFLE_BTN);
+      zoneHtml('hidden', 'Modules masqués (non affichés à l\'élève)', inZone('hidden').map(moduleChip).join(''), 'mq-hidden mq-cards');
     } catch (err) {
       /* Un contenu inhabituel ne doit JAMAIS faire perdre la navigation :
          le bloc « Enchaînement » vit hors de l'aperçu (il est déjà rendu

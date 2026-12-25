@@ -2194,12 +2194,78 @@ function panelRows() {
             <button type="button" class="btn small" data-rows-view="compact" title="Vue synthétique : lignes compactes, comme l'ancienne présentation">Vue synthétique</button>
             <button type="button" class="btn small" data-rows-view="modules" title="Vue en modules : cellules détaillées, une boîte par module">Vue modules</button>
           </div>
+          <button type="button" class="btn small" id="rows-shuffle" title="Mélanger l'ordre des lignes (le nouvel ordre est conservé)">🔀 Mélanger</button>
           <button type="button" class="btn primary" id="row-add">+ Nouvelle ligne</button>
         </div>
       </div>
       <p class="hint" id="row-empty" hidden>Aucune ligne. Cliquez sur « Nouvelle ligne ».</p>
       <ol class="triplet-list" id="row-list"></ol>
     </section>`;
+  }
+
+/* Mélange l'ordre des lignes (ordre conservé ensuite). */
+  function onShuffleRows() {
+    const ids = App.state.rows().map((r) => String(r.id));
+    if (ids.length < 2) return;
+    if (!confirm('Mélanger l\u2019ordre des lignes ? Le nouvel ordre sera conserv\u00e9.')) return;
+    let out = ids;
+    for (let k = 0; k < 6 && out.join('|') === ids.join('|'); k++) out = App.utils.shuffle(ids.slice());
+    App.state.reorderRows(out);
+  }
+
+  /* Glisser-déposer des lignes par la poignée ⠿ (HTML5 : la ligne n'est « draggable » que pendant
+     l'appui sur sa poignée, pour ne pas gêner les clics et les champs). */
+  function bindRowDnd(list) {
+    if (!list) return;
+    let dragId = null;
+    const clearMarks = () => list.querySelectorAll('.row-drop-before, .row-drop-after, .row-dragging')
+      .forEach((x) => x.classList.remove('row-drop-before', 'row-drop-after', 'row-dragging'));
+    list.addEventListener('pointerdown', (e) => {
+      const g = e.target.closest('[data-row-grip]');
+      const li = g && g.closest('li[data-row-id]');
+      if (li) li.draggable = true;
+    });
+    document.addEventListener('pointerup', () => {
+      list.querySelectorAll('li[draggable="true"]').forEach((x) => { if (dragId == null) x.draggable = false; });
+    });
+    list.addEventListener('dragstart', (e) => {
+      const li = e.target.closest && e.target.closest('li[data-row-id]');
+      if (!li || !li.draggable) return;
+      dragId = li.dataset.rowId;
+      try { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', dragId); } catch (err) { /* ignoré */ }
+      setTimeout(() => li.classList.add('row-dragging'), 0);
+    });
+    list.addEventListener('dragover', (e) => {
+      if (dragId == null) return;
+      const li = e.target.closest('li[data-row-id]');
+      if (!li || li.dataset.rowId === dragId) return;
+      e.preventDefault();
+      const r = li.getBoundingClientRect();
+      const after = (e.clientY - r.top) > r.height / 2;
+      list.querySelectorAll('.row-drop-before, .row-drop-after').forEach((x) => x.classList.remove('row-drop-before', 'row-drop-after'));
+      li.classList.add(after ? 'row-drop-after' : 'row-drop-before');
+    });
+    list.addEventListener('drop', (e) => {
+      if (dragId == null) return;
+      const li = e.target.closest('li[data-row-id]');
+      if (!li || li.dataset.rowId === dragId) { clearMarks(); return; }
+      e.preventDefault();
+      const r = li.getBoundingClientRect();
+      const after = (e.clientY - r.top) > r.height / 2;
+      const ids = App.state.rows().map((x) => String(x.id)).filter((x) => x !== String(dragId));
+      let at = ids.indexOf(String(li.dataset.rowId));
+      if (at < 0) { clearMarks(); return; }
+      if (after) at += 1;
+      ids.splice(at, 0, String(dragId));
+      dragId = null;
+      clearMarks();
+      App.state.reorderRows(ids);
+    });
+    list.addEventListener('dragend', () => {
+      dragId = null;
+      clearMarks();
+      list.querySelectorAll('li[draggable="true"]').forEach((x) => { x.draggable = false; });
+    });
   }
 
 function onToggleFlattenAll() {
@@ -2246,7 +2312,7 @@ function onToggleFlattenAll() {
      inspirée de l'ancienne présentation : vignette + résumé court). */
   function rowModulesHtml(r, i) {
       const mods = allMods().filter((m) => m.role === 'associate');
-      const cellsHtml = mods.map((m) => cellPreviewHtml(m, r.cells[m.id])).join('');
+      const cellsHtml = mods.map((m) => cellPreviewHtml(m, r.cells[m.id], r)).join('');
       const isSel = String(r.id) === String(selectedRowId);
       const isFlat = flattenedRowIds.has(String(r.id));
       const total = App.state.rows().length;
@@ -2254,6 +2320,7 @@ function onToggleFlattenAll() {
         <li class="triplet-item${isSel?' selected':''}${isFlat?' is-flattened':''}" data-row-id="${esc(r.id)}">
           <div class="triplet-body">
             <div class="row-tools">
+              <span class="row-grip" data-row-grip title="Glisser pour réordonner les lignes" aria-label="Glisser pour réordonner">⠿</span>
               <button type="button" class="btn small${isFlat?' primary':''}" data-row-act="flatten"
                       title="${isFlat ? 'Déplier la ligne' : 'Aplatir la ligne'}"
                       aria-label="${isFlat ? 'Déplier cette ligne' : 'Aplatir cette ligne'}"
@@ -2277,17 +2344,30 @@ function onToggleFlattenAll() {
      SANS les boutons ↑↓ ✎ 🗑 : ils restent dans la vue détaillée. */
   function rowCompactHtml(r, i) {
     const mods = allMods().filter((m) => m.role === 'associate');
-    const cellsHtml = mods.map((m) => compactCellHtml(m, r.cells[m.id])).join('');
+    const cellsHtml = mods.map((m) => compactCellHtml(m, r.cells[m.id], r)).join('');
     const isSel = String(r.id) === String(selectedRowId);
     return `
       <li class="triplet-item${isSel ? ' selected' : ''}" data-row-id="${esc(r.id)}">
         <div class="triplet-body">
+          <span class="row-grip" data-row-grip title="Glisser pour réordonner les lignes" aria-label="Glisser pour réordonner">⠿</span>
           <div class="row-cells compact">${cellsHtml || '<em class="muted">ligne vide</em>'}</div>
         </div>
       </li>`;
   }
 
-  function compactCellHtml(m, v) {
+  /* Pastille « questions » d'un élément (module × ligne) : ❓n si l'élément a des questions,
+     ＋ sinon ; un clic ouvre la fenêtre de la ligne sur l'onglet de ce module. */
+  function rowQBadge(m, r) {
+    if (!r) return '';
+    const rowQ = (r.questions && Array.isArray(r.questions[m.id])) ? r.questions[m.id].length : 0;
+    const n = rowQ || App.utils.qNormalize(m).length;
+    const tip = rowQ ? 'Questions propres à cet élément'
+      : (n ? 'Questions générales du module (cliquez pour en donner de propres à cet élément)' : 'Ajouter une question à cet élément');
+    return '<button type="button" class="syn-q' + (n ? '' : ' is-empty') + '" data-rowq-row="' + esc(r.id) +
+      '" data-rowq-mod="' + esc(m.id) + '" title="' + tip + '">' + (n ? '\u2753' + n : '\uff0b') + '</button>';
+  }
+
+  function compactCellHtml(m, v, r) {
     const type = App.schema.Types[m.kind];
     const valid = Boolean(v != null && type && (!type.validate || type.validate(v)));
     const modAttr = ` data-module-id="${esc(m.id)}" title="${valid ? 'Modifier' : 'Ajouter'} ${esc(m.label || m.id)}"`;
@@ -2295,7 +2375,7 @@ function onToggleFlattenAll() {
     if (m.kind === 'image') {
       return `<div class="syn-cell image"${modAttr}>` +
         `<span class="syn-thumb"><img src="${esc(resolveSrc(v && v.src))}" alt="" loading="lazy" decoding="async"></span>` +
-        `<span class="syn-name">${esc(m.label || m.id)}</span></div>`;
+        `<span class="syn-name">${esc(m.label || m.id)}</span>${rowQBadge(m, r)}</div>`;
     }
     let main = '';
     if (m.kind === 'text') main = esc(String(v).trim());
@@ -2308,17 +2388,18 @@ function onToggleFlattenAll() {
       const icon = m.kind === 'audio' ? '🔊' : (m.kind === 'video' ? '🎬' : '🌐');
       main = icon + ' ' + esc(String(cap || '').slice(0, 60));
     }
-    return `<div class="syn-cell"${modAttr}><span class="syn-text">${main}</span><span class="syn-name">${esc(m.label || m.id)}</span></div>`;
+    return `<div class="syn-cell"${modAttr}><span class="syn-text">${main}</span><span class="syn-name">${esc(m.label || m.id)}</span>${rowQBadge(m, r)}</div>`;
   }
 
   /* Vignette d'aperçu d'une cellule (module × ligne) */
-  function cellPreviewHtml(m, v) {
+  function cellPreviewHtml(m, v, r) {
     const type = App.schema.Types[m.kind];
-    const label = `<div class="cell-label">${esc(m.label || m.id)}</div>`;
+    let label = `<div class="cell-label">${esc(m.label || m.id)}</div>`;
     const grow = Math.max(0.5, Number(m.span) || 1);
     const styleAttr = ` style="flex-grow:${grow}"`;
     const valid = Boolean(v != null && type && (!type.validate || type.validate(v)));
     const modAttr = ` data-module-id="${esc(m.id)}" title="${valid ? 'Modifier' : 'Ajouter'} ${esc(m.label || m.id)}"`;
+    if (valid && r) label = label.replace('</div>', rowQBadge(m, r) + '</div>');
     const copyBtn = valid
       ? `<button type="button" class="cell-copy btn small" data-cell-copy="1" data-module-id="${esc(m.id)}"
            title="Copier ce contenu sur d'autres lignes" aria-label="Copier ce contenu sur d'autres lignes">⧉</button>`
@@ -3510,6 +3591,13 @@ function applyRteLineHeight(editor, lineHeightVal) {
   }
 
   function onRowListClick(e) {
+    const qb = e.target.closest('[data-rowq-row]');
+    if (qb) {
+      e.stopPropagation();
+      clearTimeout(rowClickTimer);
+      startEditRow(qb.dataset.rowqRow, qb.dataset.rowqMod);
+      return;
+    }
     const copyBtn = e.target.closest('.cell-copy[data-module-id]');
     if (copyBtn) {
       e.stopPropagation();
@@ -3568,7 +3656,7 @@ function applyRteLineHeight(editor, lineHeightVal) {
 
   function onRowListDblClick(e) {
     clearTimeout(rowClickTimer);
-    if (e.target.closest('button[data-row-act]')) return;
+    if (e.target.closest('button[data-row-act], [data-rowq-row], [data-row-grip]')) return;
     if (e.target.closest('.cell-box[data-module-id], .syn-cell[data-module-id]')) return;
     const li = e.target.closest('li[data-row-id]');
     if (!li) return;
@@ -4153,6 +4241,8 @@ function applyRteLineHeight(editor, lineHeightVal) {
     $('#cfg-imgmodal').addEventListener('change', saveConfig);
     $('#row-add').addEventListener('click', startAddRow);
     $('#rows-toggle-flatten').addEventListener('click', onToggleFlattenAll);
+    $('#rows-shuffle').addEventListener('click', onShuffleRows);
+    bindRowDnd($('#row-list'));
     root.addEventListener('click', (e) => {
       const b = e.target.closest('[data-rows-view]');
       if (!b || rowsView === b.dataset.rowsView) return;
