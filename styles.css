@@ -3210,6 +3210,7 @@ body .tri-workspace.tri-adapt .tri-zone .item-info .rich{
 
 
 
+
 /* ===== v151 — fenêtres et questions attachées aux éléments (Tri, Memory) + bouton Questions du titre ===== */
 .tri-item { position: relative; }
 .tri-item-fx {
@@ -3299,3 +3300,21 @@ body.rte-floating .rte-tb-grip:active { cursor: grabbing; }
 .modal-head h3 > div, .modal-head h3 > p { margin: 0; }
 .modal-body:has(> .modal-rich[style*="background"]) { padding: 0; }
 .modal-body > .modal-rich[style*="background"] { border-radius: 0 0 12px 12px; margin: 0; padding: 1rem 1.1rem; }
+
+/* ===== Édition en place du texte enrichi : fenêtre de lecture éditable ===== */
+.rte-live-colors { display: flex; gap: 1.5rem; flex-wrap: wrap; margin-bottom: .5rem; }
+.rte-live-colors .field { margin: 0; }
+.rte-live { padding: .25rem 0 .5rem; }
+.rte-live-modal { max-width: 680px; margin: 0 auto; background: #fff; border: 1px solid #cbd5e1; border-radius: 12px;
+  overflow: hidden; box-shadow: 0 6px 20px rgba(15, 23, 42, .15); }
+.rte-live-head { min-height: 2.4rem; }
+.rte-live-x { cursor: default; opacity: .6; }
+.rte-live-body { padding: 0; }
+.rte-live .rte-live-ed { border: 0 !important; border-radius: 0 !important; box-shadow: none; background: transparent; margin: 0; }
+.rte-live .rte-live-title { padding: .15rem .3rem; min-height: 1.5rem; font-size: 1rem; font-weight: 600; }
+.rte-live .rte-live-content { padding: 1rem 1.1rem; min-height: 8rem; }
+.rte-live-ed[contenteditable="false"] { cursor: pointer; }
+.rte-live-ed[contenteditable="false"]:hover { outline: 2px dashed #93c5fd; outline-offset: -2px; }
+.rte-live-ed[contenteditable="true"] { outline: 2px solid #2563eb; outline-offset: -2px; cursor: text; }
+.rte-live-ed:empty::before { content: attr(data-placeholder); opacity: .55; font-style: italic; pointer-events: none; }
+.rte-live-hint { text-align: center; margin-top: .4rem; }

@@ -557,7 +557,7 @@
     App.modal.open({
       title: richHead(data).title, titleHtml: richHead(data).titleHtml, titleColor: richHead(data).titleColor,
       html:
-        '<div class="s-intro-body">' +
+        '<div class="s-intro-body"' + richBgStyle(data) + '>' +
         (App.utils.resolveMediaInHtml ? App.utils.resolveMediaInHtml(String(data.html || '')) : String(data.html || '')) +
         '</div>' +
         '<div class="form-actions"><button type="button" class="btn primary" id="s-intro-start">C\'est parti !</button></div>',
@@ -601,9 +601,15 @@
     const idx = App.state.tableIndex ? App.state.tableIndex() : 0;
     return idx >= nT - 1;
   }
+  /* Fond du contenu choisi par le prof (texte enrichi) : style du bloc de contenu. */
+  function richBgStyle(data) {
+    const c = data && data.contentBg;
+    return (typeof c === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(c))
+      ? ' style="background:' + c + ';color:' + App.utils.contrastText(c) + ';padding:.9rem 1rem;border-radius:10px"' : '';
+  }
   function richBlock(data) {
     const r = (x) => (App.utils.resolveMediaInHtml ? App.utils.resolveMediaInHtml(String(x || '')) : String(x || ''));
-    return '<div class="s-intro-body">' + r(data && data.html) + '</div>';
+    return '<div class="s-intro-body"' + richBgStyle(data) + '>' + r(data && data.html) + '</div>';
   }
   function showCourseIntroModal() {
     const c = courseOf();
@@ -1179,8 +1185,9 @@
           App.utils.webFrameBar(v.src)
         : '';
     }
+    const richBg = (st.kind === 'richtext') ? richBgStyle(v) : '';
     const rich = v.html
-      ? '<div class="modal-rich" style="margin-top:.75rem">' + App.utils.resolveMediaInHtml(v.html) + '</div>' : '';
+      ? '<div class="modal-rich"' + (richBg || ' style="margin-top:.75rem"') + '>' + App.utils.resolveMediaInHtml(v.html) + '</div>' : '';
     return body + rich;
   }
   /* =========================================================
@@ -1281,8 +1288,11 @@
     const qs = App.utils.qNormalize(st);
     const qaKey = 'qa_' + st.id;
     const body = '<div class="tr-step-body">' + stepContentHtml(st) + '</div>';
+    const rh = (st.kind === 'richtext') ? richHead(st.data) : null;
     App.modal.open({
-      title: st.label || 'Transition',
+      title: (rh && rh.title) || st.label || 'Transition',
+      titleHtml: (rh && rh.titleHtml) || '',
+      titleColor: (rh && rh.titleColor) || '',
       modalOpts: st.modalOpts,
       /* Fermeture automatique = « Continuer » (même chemin que le bouton). */
       onAutoClose: () => { const b = document.getElementById('tr-step-next'); if (b) b.click(); else App.modal.close(); },

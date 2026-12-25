@@ -2695,6 +2695,30 @@ function onToggleFlattenAll() {
            à la place. Ce n'est pas un dysfonctionnement — l'élève verra toujours un
            bouton « Ouvrir dans un nouvel onglet » sous la page pour l'ouvrir en
            pleine page. Un fichier local (ex. jeu.html) s'affiche toujours.</p>` : '';
+    /* ÉDITION EN PLACE (texte enrichi) : la fenêtre s'affiche telle que l'élève la verra ; un
+       double-clic sur le titre ou le contenu les rend modifiables, avec la barre volante. */
+    const F = (n) => fields.find((f) => f.name === n);
+    if (m.kind === 'richtext' && F('title') && F('html') && F('titleColor') && F('contentBg')) {
+      const liveEd = (f, cls, ph) =>
+        `<div class="rte" data-rte-module="${esc(key)}" data-rte-field="${esc(f.name)}">` +
+        `<div class="rte-editor rte-live-ed ${cls}" contenteditable="false" data-placeholder="${esc(ph)}">${rteEditorHtml(String(f.value == null ? '' : f.value))}</div></div>`;
+      const tcF = Object.assign({}, F('titleColor'), { label: 'Couleur de l\u2019étiquette (bandeau)', hint: '' });
+      const cbF = Object.assign({}, F('contentBg'), { label: 'Couleur de fond du contenu', hint: '' });
+      return `
+      <fieldset class="module-fieldset" data-module="${esc(m.id)}" data-kind="${esc(m.kind)}" data-label="${esc(m.label || '')}">
+        <legend>${esc(m.label || m.id)} <span class="badge">${esc(type.label)}</span></legend>
+        ${sharedBar}
+        <div class="rte-live-colors">${renderField(key, tcF)}${renderField(key, cbF)}</div>
+        <div class="rte-live">
+          <div class="rte-live-modal">
+            <div class="modal-head rte-live-head"><h3>${liveEd(F('title'), 'rte-live-title', 'Double-cliquez ici pour écrire le titre (facultatif)')}</h3><span class="modal-close rte-live-x" aria-hidden="true">✕</span></div>
+            <div class="modal-body rte-live-body">${liveEd(F('html'), 'rte-live-content', 'Double-cliquez ici pour écrire le contenu')}</div>
+          </div>
+        </div>
+        <p class="hint rte-live-hint">Cette fenêtre montre ce que verra l\u2019élève. Double-cliquez sur le titre ou sur le contenu pour les modifier ; la barre de mise en forme apparaît alors. Titre vide : fenêtre sans bandeau.</p>
+        ${preview}
+      </fieldset>`;
+    }
     return `
       <fieldset class="module-fieldset" data-module="${esc(m.id)}" data-kind="${esc(m.kind)}" data-label="${esc(m.label || '')}">
         <legend>${esc(m.label || m.id)} <span class="badge">${esc(type.label)}</span></legend>
@@ -2912,15 +2936,24 @@ function onToggleFlattenAll() {
     const ed = (scope || document).querySelector('[data-rte-field="html"] .rte-editor');
     if (!ed) return;
     const ok = typeof color === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(color);
-    ed.style.background = ok ? color : '';
-    ed.style.color = ok ? App.utils.contrastText(color) : '';
+    if (ok) {
+      ed.style.setProperty('background', color, 'important');
+      ed.style.setProperty('color', App.utils.contrastText(color), 'important');
+    } else { ed.style.removeProperty('background'); ed.style.removeProperty('color'); }
   }
 
   /* Aperçu DIRECT de la couleur d'étiquette : l'éditeur « Titre » prend la couleur du bandeau. */
   function previewTitleBg(scope, color) {
+    const ok = typeof color === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(color);
+    const head = (scope || document).querySelector('.rte-live-head');
+    if (head) {            // édition en place : c'est le BANDEAU de la fenêtre qui prend la couleur
+      [['background', color], ['color', ok ? App.utils.contrastText(color) : ''], ['border-bottom-color', color]].forEach((p) => {
+        if (ok) head.style.setProperty(p[0], p[1], 'important'); else head.style.removeProperty(p[0]);
+      });
+      return;
+    }
     const ed = (scope || document).querySelector('[data-rte-field="title"] .rte-editor');
     if (!ed) return;
-    const ok = typeof color === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(color);
     ed.style.background = ok ? color : '';
     ed.style.color = ok ? App.utils.contrastText(color) : '';
   }

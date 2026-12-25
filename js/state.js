@@ -179,6 +179,9 @@
           title: typeof h.title === 'string' ? App.utils.sanitizeRich(h.title) : '',
           html: typeof h.html === 'string' ? App.utils.sanitizeRich(h.html) : ''
         };
+        /* Couleur d'étiquette (bandeau) et fond du contenu : conservés (validés). */
+        if (typeof h.titleColor === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(h.titleColor)) it.html.titleColor = h.titleColor;
+        if (typeof h.contentBg === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(h.contentBg)) it.html.contentBg = h.contentBg;
         if (!it.on && !it.html.title && !it.html.html) delete cfg.intro;
       } else if (cfg.intro !== undefined) {
         delete cfg.intro;
@@ -543,7 +546,11 @@
       const san = (h) => (typeof h === 'string' && App.utils.sanitizeRich) ? App.utils.sanitizeRich(h) : '';
       const clean = (o) => {
         const h = (o && o.html && typeof o.html === 'object') ? o.html : {};
-        return { title: san(h.title), html: san(h.html) };
+        const hex = (v) => (typeof v === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(v)) ? v : '';
+        const out = { title: san(h.title), html: san(h.html) };
+        if (hex(h.titleColor)) out.titleColor = hex(h.titleColor);      // couleur d'étiquette (bandeau)
+        if (hex(h.contentBg)) out.contentBg = hex(h.contentBg);         // fond du contenu
+        return out;
       };
       if (c.intro && typeof c.intro === 'object') c.intro = { on: !!c.intro.on, html: clean(c.intro) };
       else delete c.intro;
